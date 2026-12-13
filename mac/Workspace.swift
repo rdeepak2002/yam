@@ -198,6 +198,9 @@ final class Workspace: ObservableObject {
         for (id, view) in views where !ids.contains(id) { release(view) }
         views = views.filter { ids.contains($0.key) }
         let prior = state?.attention ?? []
+        for pane in next.panes where pane.isTerminal && views[pane.id] == nil {
+            views[pane.id] = TerminalView(pane, workspace: self)
+        }
         state = next
         if next.attention.contains(where: { item in !prior.contains { $0.id == item.id && $0.message == item.message } }) {
             NSApp.requestUserAttention(.informationalRequest)

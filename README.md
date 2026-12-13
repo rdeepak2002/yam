@@ -24,6 +24,15 @@ Startup checks Screen Recording and Accessibility before opening a workspace. Wh
 
 YAM starts with a Ghostty terminal in the launch folder. Use ⌘N for a space, ⌘T for a tab, ⌘D for a right split or ⇧⌘D for a downward split. Add Option to pick a preset. Switch spaces with ⌘1–9, tabs with ⌥1–9 and panes with ⌘[ or ⌘]. Drag a divider to resize. Quit preserves running tmux sessions and the last WebKit address. Closing a terminal ends its session.
 
+If the work machine restarted, YAM restores recent terminal output and per-pane zsh or bash history. Interactive `nvim` can also restore tabs, splits, cursor position and unsaved edits. See [recovery limits and storage](docs/architecture/06-terminal-recovery.md).
+
+<details>
+<summary>Neovim after losing the editor process and tmux server</summary>
+
+![Two unsaved Neovim buffers after a cold start](docs/nvim-recovered.png)
+
+</details>
+
 The sidebar lists tabs under Spaces. Agents appears when YAM detects a recognized agent process. A plain terminal does not count as an agent. SSH panes show their host, connection state and a retry action during outages.
 
 Use the window button on the left rail to select an existing window or Chrome tab. Screen Recording allows the live view. Accessibility allows resizing and interaction. Chrome tab selection also requires Automation permission for Google Chrome. The gear button opens Settings. Focused app panes receive shortcuts by default. The keyboard button on each app pane overrides that choice. Click a different pane to return to YAM shortcuts.
@@ -58,6 +67,7 @@ cargo build --locked
 cargo test --locked
 cargo clippy --all-targets --locked -- -D warnings
 python3 tests/sessions.py
+python3 tests/recovery.py
 ```
 
 For remote verification, run `python3 tests/sessions.py --ssh your-ssh-alias` on a trusted disposable account with tmux and Python 3.9+. The test uses a unique session and checks cleanup. It restarts the workspace owner and kills the test tmux server to exercise the resume command.

@@ -43,7 +43,7 @@ def server():
 
 
 @contextlib.contextmanager
-def attached(pane):
+def attached(pane, marker=b"yam_probe_ready"):
     master, slave = pty.openpty()
     child = subprocess.Popen([executable, "attach", pane], stdin=slave, stdout=slave, stderr=slave)
     os.close(slave)
@@ -55,7 +55,7 @@ def attached(pane):
                 output.extend(os.read(master, 65536))
         if child.poll() is not None:
             raise AssertionError(f"attach exited: {bytes(output[-1500:])!r}")
-        return b"yam_probe_ready" in output
+        return marker in output if marker else bool(output)
 
     try:
         wait_for(ready, "test process")

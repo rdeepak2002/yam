@@ -36,7 +36,7 @@ flowchart LR
     Retry --> Open
 ```
 
-A surviving tmux server preserves process memory through a UI restart. After host restart the adapter can only recover what each program records. Codex records conversation IDs through lifecycle events, Claude and Pi use an explicit session ID, and a custom preset accepts separate launch and resume commands. Ordinary shell startup restores the folder. A terminal's generated adapter and preset live under `~/.yam-session-<uuid>` on its own machine until the pane is closed.
+A surviving tmux server preserves process memory through a UI restart. After host restart the adapter can only recover what each program records. Codex records conversation IDs through lifecycle events, Claude and Pi use an explicit session ID, and a custom preset accepts separate launch and resume commands. Ordinary shell startup restores the folder and [per-pane history, output and compatible editor checkpoints](06-terminal-recovery.md). A terminal's generated adapter and preset live under `~/.yam-session-<uuid>` on its own machine until the pane is closed.
 
 ### Evidence and limits
 

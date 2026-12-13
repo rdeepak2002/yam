@@ -11,6 +11,8 @@ use std::thread;
 use std::time::Duration;
 
 const DRIVER: &str = include_str!("../runtime/driver.py");
+const RECOVERY: &str = include_str!("../runtime/recovery.py");
+const NEOVIM: &str = include_str!("../runtime/nvim.lua");
 const INSTRUCTIONS: &str = include_str!("../runtime/AGENTS.md");
 
 pub fn forward(pane: &Pane) -> Result<()> {
@@ -90,13 +92,20 @@ fn bootstrap(root: &Path, pane: &Pane) -> Result<String> {
         r#"set -eu
 umask 077
 mkdir -p "$YAM_DIR/bin"
+printf %s {} > "$YAM_DIR/bin/recovery.py.tmp"
+mv "$YAM_DIR/bin/recovery.py.tmp" "$YAM_DIR/bin/recovery.py"
+printf %s {} > "$YAM_DIR/nvim.lua.tmp"
+mv "$YAM_DIR/nvim.lua.tmp" "$YAM_DIR/nvim.lua"
 printf %s {} > "$YAM_DIR/bin/yam.tmp"
 chmod 700 "$YAM_DIR/bin/yam.tmp"
 mv "$YAM_DIR/bin/yam.tmp" "$YAM_DIR/bin/yam"
+if command -v nvim >/dev/null; then ln -sfn yam "$YAM_DIR/bin/nvim"; fi
 printf %s {} > "$YAM_DIR/preset.tmp"
 mv "$YAM_DIR/preset.tmp" "$YAM_DIR/preset.json"
 export TERM=xterm-256color
 exec "$YAM_DIR/bin/yam" _attach"#,
+        quote(RECOVERY),
+        quote(NEOVIM),
         quote(DRIVER),
         quote(&config.to_string())
     );

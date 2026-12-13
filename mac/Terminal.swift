@@ -103,6 +103,7 @@ final class TerminalView: NSView {
             return ghostty_surface_new(TerminalEngine.shared.app, &config)
         }
         if surface == nil { workspace?.error = "Could not initialize the terminal" }
+        if let surface { ghostty_surface_set_occlusion(surface, window != nil) }
         updateSize()
     }
 

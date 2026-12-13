@@ -5,7 +5,7 @@ use clap::Parser;
 use serde_json::{Value, json};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -34,8 +34,13 @@ fn initialize(root: &Path) -> Result<Workspace> {
     if root.join("workspace.json").try_exists()? {
         return load(root);
     }
-    let cwd =
-        std::env::var("YAM_CWD").unwrap_or(std::env::current_dir()?.to_string_lossy().into_owned());
+    let cwd = std::env::var("YAM_CWD").unwrap_or_else(|_| {
+        std::env::current_dir()
+            .ok()
+            .filter(|path| path.parent().is_some())
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "~".into())
+    });
     let state = Workspace::new(&cwd);
     save(root, &state)?;
     Ok(state)
@@ -113,12 +118,18 @@ fn accept(socket: UnixListener, sender: mpsc::Sender<Message>) {
 }
 
 pub fn serve(root: PathBuf) -> Result<()> {
-    fs::create_dir_all(&root)?;
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&root)?;
     ensure!(
         root.is_dir() && !root.is_symlink(),
         "Use a dedicated YAM data directory"
     );
-    fs::set_permissions(&root, fs::Permissions::from_mode(0o700))?;
+    ensure!(
+        root.metadata()?.permissions().mode() & 0o077 == 0,
+        "Use a private YAM data directory accessible only to your account (mode 700)"
+    );
     let lock = OpenOptions::new()
         .write(true)
         .create(true)

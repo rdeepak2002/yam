@@ -10,6 +10,8 @@ import subprocess
 import sys
 import time
 import uuid
+import recovery
+from recovery import atomic
 
 root = Path(__file__).resolve().parents[1]
 pane = root.name.removeprefix(".yam-session-")
@@ -18,12 +20,6 @@ tmux = ["tmux", "-L", "yam-" + pane]
 driver = root / "bin" / "yam"
 record = root / "conversation"
 preset = json.loads((root / "preset.json").read_text())
-
-
-def atomic(path, text):
-    temp = root / (".writing-" + uuid.uuid4().hex)
-    temp.write_text(text)
-    temp.replace(path)
 
 
 def emit(args):
@@ -67,13 +63,21 @@ def observe():
     print(json.dumps(["_attached"]), flush=True)
     previous = None
     previous_agent = None
+    saved = None
     parent = os.getppid()
     while parent != 1 and os.getppid() == parent:
         info = subprocess.run([*tmux, "display-message", "-p", "-t", "main",
-                               "#{pane_current_command}\t#{pane_current_path}"], capture_output=True, text=True)
+                               "#{pane_current_command}\t#{alternate_on}\t#{window_activity}:#{history_size}:"
+                               "#{cursor_x}:#{cursor_y}\t#{pane_current_path}"], capture_output=True, text=True)
         if info.returncode:
             return
-        name, _, cwd = info.stdout.rstrip("\n").partition("\t")
+        name, alternate, activity, cwd = info.stdout.rstrip("\n").split("\t", 3)
+        if alternate == "0" and activity != saved:
+            try:
+                recovery.snapshot(root, tmux)
+                saved = activity
+            except OSError as error:
+                print(f"Could not save terminal output: {error}", file=sys.stderr)
         agent = {"codex": "Codex", "claude": "Claude Code", "pi": "Pi",
                  "aider": "Aider", "gemini": "Gemini", "opencode": "OpenCode"}.get(name.lower(), "")
         if agent != previous_agent:
@@ -116,6 +120,7 @@ def codex_event(event):
 
 
 def launch():
+    recovery.restore_output(root)
     os.environ["PATH"] = str(root / "bin") + os.pathsep + os.environ["PATH"]
     for key in ("CODEX_THREAD_ID", "CODEX_SHELL", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"):
         os.environ.pop(key, None)
@@ -123,7 +128,10 @@ def launch():
     instructions = preset["instructions"]
     session = record.read_text().strip() if record.exists() else ""
     shell = os.environ.get("SHELL") or "/bin/sh"
-    if kind == "codex":
+    if (root / "nvim.json").is_file() and shutil.which("nvim"):
+        command = [str(root / "bin" / "nvim")]
+        os.environ["YAM_NVIM_RESUME"] = "1"
+    elif kind == "codex":
         hook = json.dumps([str(driver), "_codex"])
         start = 'hooks.SessionStart=[{hooks=[{type="command",command=' + json.dumps(
             shlex.join([str(driver), "_codex"])) + '}]}]'
@@ -150,11 +158,14 @@ def launch():
                 print(f"{kind} exited with status {result.returncode}.")
         except FileNotFoundError:
             print(f"{kind} is unavailable on this machine. Check your login PATH.")
-    os.execvp(shell, [shell, "-il"])
+    os.environ.pop("YAM_NVIM_RESUME", None)
+    recovery.interactive_shell(root, shell)
 
 
 def main(args):
-    if args == ["_attach"]:
+    if Path(sys.argv[0]).name == "nvim":
+        recovery.nvim(root, args)
+    elif args == ["_attach"]:
         attach()
     elif args == ["_launch"]:
         launch()
