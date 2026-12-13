@@ -1,6 +1,6 @@
-# YAM
+# YAM — Yet Another (Agent) Multiplexer
 
-Yet Another (Agent) Multiplexer is a native macOS workspace for people running coding agents across several machines. A space contains tabs. Each tab can mix local and SSH terminals, a browser, an editor, a review, and application windows in a resizable split tree.
+YAM is a native macOS workspace for people running coding agents across several machines. A space contains tabs. Each tab has a resizable tree of panels.
 
 ![YAM rendering a Linux web service beside its SSH terminal](docs/ssh-preview.png)
 
