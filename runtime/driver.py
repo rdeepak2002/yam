@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Portable tmux-side adapter. The same file runs on macOS and SSH hosts."""
+import json
+import os
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+import uuid
+
+root = Path(__file__).resolve().parents[1]
+pane = root.name.removeprefix(".yam-session-")
+uuid.UUID(pane)
+tmux = ["tmux", "-L", "yam-" + pane]
+driver = root / "bin" / "yam"
+record = root / "conversation"
+preset = json.loads((root / "preset.json").read_text())
+
+
+def atomic(path, text):
+    temp = root / (".writing-" + uuid.uuid4().hex)
+    temp.write_text(text)
+    temp.replace(path)
+
+
+def emit(args):
+    if preset["local"]:
+        executable = os.environ["YAM_EXECUTABLE"]
+        os.execv(executable, [executable, "--from", pane, *args])
+    event = root / ("event-%020d-%s" % (time.time_ns(), uuid.uuid4().hex))
+    atomic(event, json.dumps(args))
+
+
+def attach():
+    os.environ.update(YAM_PANE=pane, YAM_DIR=str(root), TERM="xterm-256color")
+    folder = Path(preset["cwd"]).expanduser()
+    if not folder.is_dir():
+        print(f"Folder unavailable: {folder}. Starting in home.", file=sys.stderr)
+        folder = Path.home()
+    if not shutil.which("tmux"):
+        sys.exit("Install tmux on this machine to run terminals in YAM.")
+    config = root / "tmux.conf"
+    atomic(config, """set -g status off
+set -g prefix None
+unbind-key -a -T prefix
+set -g mouse on
+set -g focus-events on
+set -g set-titles on
+set -g set-titles-string '#{pane_title}'
+set -g history-limit 50000
+set -g default-terminal tmux-256color
+set -as terminal-features ',xterm-256color:RGB'
+set -sg escape-time 5
+set -g allow-passthrough on
+""")
+    os.execvp("tmux", [*tmux, "-u", "-f", str(config), "new-session", "-A",
+                         "-s", "main", "-c", str(folder), str(driver), "_launch"])
+
+
+def observe():
+    previous = None
+    while True:
+        info = subprocess.run([*tmux, "display-message", "-p", "-t", "main",
+                               "#{pane_current_path}"], capture_output=True, text=True)
+        if info.returncode:
+            return
+        cwd = info.stdout.rstrip("\n")
+        if cwd and cwd != previous:
+            if previous is not None or preset["cwd"] == "~":
+                print(json.dumps(["cwd", cwd]), flush=True)
+            previous = cwd
+        for event in sorted(root.glob("event-*-*")):
+            print(event.read_text(), flush=True)
+            event.unlink(missing_ok=True)
+        time.sleep(2)
+
+
+def codex_event(event):
+    thread = event.get("thread-id") or event.get("session_id")
+    if thread:
+        atomic(record, str(uuid.UUID(thread)))
+    if event.get("type") == "agent-turn-complete":
+        emit(["notify", "Codex finished its turn"])
+
+
+def launch():
+    os.environ["PATH"] = str(root / "bin") + os.pathsep + os.environ["PATH"]
+    for key in ("CODEX_THREAD_ID", "CODEX_SHELL", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"):
+        os.environ.pop(key, None)
+    kind = preset["kind"]
+    instructions = preset["instructions"]
+    session = record.read_text().strip() if record.exists() else ""
+    shell = os.environ.get("SHELL") or "/bin/sh"
+    if kind == "codex":
+        hook = json.dumps([str(driver), "_codex"])
+        start = 'hooks.SessionStart=[{hooks=[{type="command",command=' + json.dumps(
+            shlex.join([str(driver), "_codex"])) + '}]}]'
+        command = ["codex", "-c", "developer_instructions=" + json.dumps(instructions),
+                   "-c", "notify=" + hook, "-c", start]
+        if session:
+            command.extend(["resume", session])
+    elif kind in ("claude", "pi"):
+        identifier = session or pane
+        flag = "--resume" if kind == "claude" and session else "--session-id"
+        command = [kind, flag, identifier, "--append-system-prompt", instructions]
+        if shutil.which(kind):
+            atomic(record, identifier)
+    elif kind == "command":
+        script = (preset["resume"] if session else "") or preset["command"]
+        command = [shell, "-lc", script]
+        atomic(record, pane)
+    else:
+        command = []
+    if command:
+        try:
+            result = subprocess.run(command)
+            if result.returncode:
+                print(f"{kind} exited with status {result.returncode}.")
+        except FileNotFoundError:
+            print(f"{kind} is unavailable on this machine. Check your login PATH.")
+    os.execvp(shell, [shell, "-il"])
+
+
+def main(args):
+    if args == ["_attach"]:
+        attach()
+    elif args == ["_launch"]:
+        launch()
+    elif args == ["_observe"]:
+        observe()
+    elif args and args[0] == "_codex":
+        codex_event(json.loads(args[1]) if len(args) > 1 else json.load(sys.stdin))
+    elif not args:
+        print(preset["instructions"])
+    else:
+        if args[0] == "cwd" and len(args) == 2:
+            args[1] = str(Path(args[1]).expanduser().resolve(strict=True))
+        emit(args)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

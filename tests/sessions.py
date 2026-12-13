@@ -1,0 +1,128 @@
+"""Exercise the actual CLI, a pseudoterminal, a server restart and session loss."""
+import argparse
+import contextlib
+import json
+import os
+from pathlib import Path
+import pty
+import select
+import shlex
+import subprocess
+import tempfile
+import time
+
+executable = Path("target/debug/yam").resolve()
+
+
+def wait_for(condition, label, timeout=18):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if condition():
+            return
+        time.sleep(0.25)
+    raise AssertionError("Timed out waiting for " + label)
+
+
+def run(*args, check=True):
+    return subprocess.run(args, capture_output=True, text=True, check=check, timeout=15)
+
+
+def cli(*args):
+    return run(executable, *args).stdout.strip()
+
+
+@contextlib.contextmanager
+def server():
+    child = subprocess.Popen([executable, "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    try:
+        assert "state" in json.loads(child.stdout.readline())
+        yield
+    finally:
+        child.stdin.close()
+        assert child.wait(timeout=5) == 0
+
+
+@contextlib.contextmanager
+def attached(pane):
+    master, slave = pty.openpty()
+    child = subprocess.Popen([executable, "attach", pane], stdin=slave, stdout=slave, stderr=slave)
+    os.close(slave)
+    output = bytearray()
+
+    def ready():
+        if select.select([master], [], [], 0.15)[0]:
+            with contextlib.suppress(OSError):
+                output.extend(os.read(master, 65536))
+        if child.poll() is not None:
+            raise AssertionError(f"attach exited: {bytes(output[-1500:])!r}")
+        return b"yam_probe_ready" in output
+
+    try:
+        wait_for(ready, "test process")
+        yield
+    finally:
+        os.close(master)
+        try:
+            child.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            child.terminate()
+            child.wait(timeout=5)
+
+
+def exercise(host):
+    def machine(*args):
+        if host:
+            return run("ssh", "-oBatchMode=yes", "--", host, shlex.join(args), check=False)
+        return run(*args, check=False)
+
+    def capture():
+        return cli("capture", pane)
+
+    def alert():
+        state = json.loads(cli("list"))
+        return state["spaces"][0]["tabs"][-1]["root"]["alert"]
+
+    with tempfile.TemporaryDirectory(prefix="yam-", dir="/tmp") as temp:
+        os.environ.update(YAM_HOME=temp, YAM_CWD="/tmp", TERM="xterm-256color")
+        os.environ.pop("YAM_PANE", None)
+        command = "echo yam_probe_ready; exec /bin/bash --noprofile --norc -i"
+        with server():
+            args = ["tab", "command", "--value", command, "--resume", "echo restored; " + command]
+            if host:
+                args.extend(["--ssh", host])
+            pane = cli(*args)
+        session = ["tmux", "-L", "yam-" + pane]
+        folder = ".yam-session-" + pane
+        try:
+            with server(), attached(pane):
+                cli("send", pane, "export YAM_PROBE=alive; yam notify probe-ready", "--enter")
+                wait_for(lambda: alert() == "probe-ready", "agent notification")
+                print("Agent control passed", flush=True)
+            with server(), attached(pane):
+                cli("send", pane, 'echo "marker-$YAM_PROBE"', "--enter")
+                wait_for(lambda: "marker-alive" in capture(), "surviving shell")
+                print("Reattach after UI restart passed", flush=True)
+            assert machine(*session, "kill-server").returncode == 0
+            with server():
+                with attached(pane):
+                    assert "restored" in capture()
+                    print("Cold resume passed", flush=True)
+                cli("close", pane)
+                wait_for(lambda: machine("test", "!", "-e", folder if host else str(Path.home() / folder)).returncode == 0,
+                         "automatic cleanup")
+        finally:
+            machine(*session, "kill-server")
+            if host:
+                machine("rm", "-rf", "--", folder)
+            else:
+                import shutil
+                shutil.rmtree(Path.home() / folder, ignore_errors=True)
+            assert machine(*session, "has-session").returncode != 0
+            assert machine("test", "!", "-e", folder if host else str(Path.home() / folder)).returncode == 0
+            print(f"Verified cleanup for {host or 'local'} / {pane}", flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--ssh")
+    exercise(parser.parse_args().ssh)

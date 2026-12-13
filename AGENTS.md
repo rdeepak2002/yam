@@ -47,4 +47,6 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ## Current state
 
-Initial push to main verified through GitHub. Xcode 26.6 with Metal compiler, project Rust 1.100.1, tmux 3.4, Codex, Claude and Pi. The authorized SSH target hermes-test has tmux, python3, git, Codex and Claude in a login shell. Use isolated fixtures. Leave existing user sessions and services alone. Ghostty 1.4.0 compiled from source. Initial Rust layout tests passed. Wire up session transport and the native host next. No UI acceptance checks completed yet.
+Xcode 26.6 with Metal compiler, project Rust 1.100.1, tmux 3.4, Codex, Claude and Pi. The authorized SSH target hermes-test has tmux, python3, git, Codex and Claude in a login shell. Use isolated fixtures. Leave existing user sessions and services alone. Ghostty 1.4.0 compiled from source.
+
+Five Rust tests and strict Clippy passed. Both local and hermes-test PTY integration runs passed for agent notification, retaining a live shell variable after controller restart, custom resume after tmux server loss, and verified cleanup. This covers the command adapter. Individual agent conversation IDs and UI paths still need verification. Next build and exercise the native host.

@@ -1,0 +1,39 @@
+mod server;
+mod session;
+mod workspace;
+
+use anyhow::{Context, Result};
+use clap::Parser;
+use std::{env, path::PathBuf};
+use workspace::{Action, Request};
+
+fn main() -> Result<()> {
+    let root = env::var_os("YAM_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            PathBuf::from(env::var_os("HOME").expect("Set HOME or YAM_HOME")).join(".yam")
+        });
+    let mut args = env::args().skip(1).collect::<Vec<_>>();
+    match args.first().map(String::as_str) {
+        Some("serve") => server::serve(root),
+        Some("attach") => {
+            let state = server::load(&root)?;
+            let pane = state
+                .pane(args.get(1).context("Specify a pane")?)
+                .context("Pane closed")?;
+            session::attach(&root, pane)
+        }
+        _ => {
+            let request = Request::parse();
+            if let Action::Send { .. } | Action::Capture { .. } = request.command {
+                return session::interact(&server::load(&root)?, &request.command);
+            }
+            if request.from.is_none()
+                && let Ok(id) = env::var("YAM_PANE")
+            {
+                args.splice(0..0, ["--from".into(), id]);
+            }
+            server::client(&root, &args)
+        }
+    }
+}

@@ -1,0 +1,203 @@
+use crate::session;
+use crate::workspace::{Request, Workspace};
+use anyhow::{Context, Result, bail, ensure};
+use clap::Parser;
+use serde_json::{Value, json};
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
+use tempfile::NamedTempFile;
+
+pub fn load(root: &Path) -> Result<Workspace> {
+    let file = File::open(root.join("workspace.json"))?;
+    let state: Workspace = serde_json::from_reader(file).context("Reading workspace.json")?;
+    state.validate()?;
+    Ok(state)
+}
+
+fn save(root: &Path, state: &Workspace) -> Result<()> {
+    state.validate()?;
+    let mut temp = NamedTempFile::new_in(root)?;
+    serde_json::to_writer(&mut temp, state)?;
+    temp.as_file().sync_all()?;
+    temp.persist(root.join("workspace.json"))?;
+    File::open(root)?.sync_all()?;
+    Ok(())
+}
+
+fn initialize(root: &Path) -> Result<Workspace> {
+    if root.join("workspace.json").try_exists()? {
+        return load(root);
+    }
+    let cwd =
+        std::env::var("YAM_CWD").unwrap_or(std::env::current_dir()?.to_string_lossy().into_owned());
+    let state = Workspace::new(&cwd);
+    save(root, &state)?;
+    Ok(state)
+}
+
+fn apply(root: &Path, state: &mut Workspace, line: &str) -> Result<bool> {
+    let args: Vec<String> = serde_json::from_str(line)?;
+    let request = Request::try_parse_from(std::iter::once("yam".to_string()).chain(args))?;
+    let mut next = state.clone();
+    next.apply(&request)?;
+    if next == *state {
+        return Ok(false);
+    }
+    save(root, &next)?;
+    for id in state.pane_ids() {
+        if next.pane(&id).is_none()
+            && let Some(pane) = state.pane(&id).filter(|pane| pane.kind.is_terminal())
+        {
+            let pane = pane.clone();
+            thread::spawn(move || {
+                if let Err(err) = session::cleanup(&pane) {
+                    eprintln!("Closing {}: {err:#}", pane.id);
+                }
+            });
+        }
+    }
+    *state = next;
+    Ok(true)
+}
+
+fn publish(event: &Value) -> Result<()> {
+    let mut output = io::stdout().lock();
+    serde_json::to_writer(&mut output, event)?;
+    writeln!(output)?;
+    output.flush()?;
+    Ok(())
+}
+
+enum Message {
+    Request(String, Option<UnixStream>),
+    Quit,
+}
+
+fn accept(socket: UnixListener, sender: mpsc::Sender<Message>) {
+    for mut stream in socket.incoming().flatten() {
+        let sender = sender.clone();
+        thread::spawn(move || {
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+            let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
+            let mut line = String::new();
+            if BufReader::new(&mut stream)
+                .take(1024 * 1024)
+                .read_line(&mut line)
+                .is_ok()
+                && line.ends_with('\n')
+            {
+                let _ = sender.send(Message::Request(line, Some(stream)));
+            }
+        });
+    }
+}
+
+pub fn serve(root: PathBuf) -> Result<()> {
+    fs::create_dir_all(&root)?;
+    ensure!(
+        root.is_dir() && !root.is_symlink(),
+        "Use a dedicated YAM data directory"
+    );
+    fs::set_permissions(&root, fs::Permissions::from_mode(0o700))?;
+    let lock = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(root.join("lock"))?;
+    lock.try_lock()
+        .context("A YAM window already owns this workspace")?;
+    let mut state = initialize(&root)?;
+    let socket_path = root.join("yam.sock");
+    if socket_path.try_exists()? {
+        fs::remove_file(&socket_path)?;
+    }
+    let socket = UnixListener::bind(&socket_path)?;
+    let (sender, receiver) = mpsc::channel();
+    let cli_sender = sender.clone();
+    thread::spawn(move || accept(socket, cli_sender));
+    thread::spawn(move || {
+        for line in io::stdin().lock().lines().map_while(Result::ok) {
+            if sender.send(Message::Request(line, None)).is_err() {
+                return;
+            }
+        }
+        let _ = sender.send(Message::Quit);
+    });
+    publish(&json!({"state":state}))?;
+    while let Ok(Message::Request(line, client)) = receiver.recv() {
+        let reply = match apply(&root, &mut state, &line) {
+            Ok(changed) => {
+                let event = json!({"state":state});
+                if changed {
+                    publish(&event)?;
+                }
+                event
+            }
+            Err(error) => {
+                let event = json!({"error":error.to_string()});
+                if client.is_none() {
+                    publish(&event)?;
+                }
+                event
+            }
+        };
+        if let Some(mut stream) = client {
+            thread::spawn(move || {
+                let _ = serde_json::to_writer(&mut stream, &reply);
+            });
+        }
+    }
+    fs::remove_file(socket_path)?;
+    Ok(())
+}
+
+pub fn submit(root: &Path, args: &[String]) -> Result<Value> {
+    let mut stream = UnixStream::connect(root.join("yam.sock")).context("Open YAM first")?;
+    serde_json::to_writer(&mut stream, args)?;
+    writeln!(stream)?;
+    let response: Value = serde_json::from_reader(stream)?;
+    if let Some(message) = response["error"].as_str() {
+        bail!("{message}");
+    }
+    Ok(response)
+}
+
+pub fn client(root: &Path, args: &[String]) -> Result<()> {
+    let response = submit(root, args)?;
+    if args.iter().any(|arg| arg == "list") {
+        println!("{}", serde_json::to_string_pretty(&response["state"])?);
+    } else {
+        let state: Workspace = serde_json::from_value(response["state"].clone())?;
+        println!("{}", state.selected().id);
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn invalid_edits_and_invalid_snapshots_do_not_destroy_work() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let mut state = initialize(root.path())?;
+        apply(
+            root.path(),
+            &mut state,
+            r#"["split","shell","--ssh","hermes-test"]"#,
+        )?;
+        assert!(apply(root.path(), &mut state, r#"["close","missing"]"#).is_err());
+        assert_eq!(load(root.path())?, state);
+        let snapshot = root.path().join("workspace.json");
+        fs::write(&snapshot, b"incomplete")?;
+        assert!(initialize(root.path()).is_err());
+        assert_eq!(fs::read(snapshot)?, b"incomplete");
+        Ok(())
+    }
+}

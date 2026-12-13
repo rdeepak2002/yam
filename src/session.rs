@@ -1,0 +1,207 @@
+use crate::server;
+use crate::workspace::{Action, Pane, Workspace};
+use anyhow::{Context, Result, bail, ensure};
+use std::fs;
+use std::io::{BufRead, BufReader};
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::thread;
+use std::time::Duration;
+
+const DRIVER: &str = include_str!("../runtime/driver.py");
+const INSTRUCTIONS: &str = include_str!("../runtime/AGENTS.md");
+
+fn quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+fn shell(pane: &Pane, script: &str, tty: bool) -> Command {
+    let setup = format!(
+        "export YAM_PANE={} YAM_DIR=\"$HOME/.yam-session-{}\"; unset TMUX TMUX_PANE; {script}",
+        quote(&pane.id),
+        pane.id
+    );
+    if pane.host == "local" {
+        let mut command = Command::new("/bin/bash");
+        if let Ok(executable) = std::env::current_exe() {
+            command.env("YAM_EXECUTABLE", executable);
+        }
+        command.args(["-c", &setup]);
+        command
+    } else {
+        let mut command = Command::new("/usr/bin/ssh");
+        command.args([
+            if tty { "-tt" } else { "-T" },
+            "-oBatchMode=yes",
+            "-oConnectTimeout=8",
+            "-oServerAliveInterval=10",
+            "-oServerAliveCountMax=3",
+            "--",
+            &pane.host,
+            &format!("bash -lc {}", quote(&setup)),
+        ]);
+        command
+    }
+}
+
+fn bootstrap(root: &Path, pane: &Pane) -> Result<String> {
+    let instructions = match fs::read_to_string(root.join("AGENTS.md")) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => INSTRUCTIONS.to_string(),
+        Err(error) => return Err(error.into()),
+    };
+    let config = serde_json::json!({
+        "kind": pane.kind, "cwd": pane.cwd, "command": pane.value, "resume": pane.resume,
+        "instructions": instructions, "local": pane.host == "local"
+    });
+    let script = format!(
+        r#"set -eu
+umask 077
+mkdir -p "$YAM_DIR/bin"
+printf %s {} > "$YAM_DIR/bin/yam.tmp"
+chmod 700 "$YAM_DIR/bin/yam.tmp"
+mv "$YAM_DIR/bin/yam.tmp" "$YAM_DIR/bin/yam"
+printf %s {} > "$YAM_DIR/preset.tmp"
+mv "$YAM_DIR/preset.tmp" "$YAM_DIR/preset.json"
+export TERM=xterm-256color
+exec "$YAM_DIR/bin/yam" _attach"#,
+        quote(DRIVER),
+        quote(&config.to_string())
+    );
+    ensure!(
+        script.len() < 100_000,
+        "YAM instructions and preset exceed the SSH command limit"
+    );
+    Ok(script)
+}
+
+fn observe(root: &Path, pane: &Pane) -> Result<std::process::Child> {
+    let script = r#"for attempt in {1..60}; do
+    if test -x "$YAM_DIR/bin/yam" && tmux -L "yam-$YAM_PANE" has-session -t main 2>/dev/null; then
+        exec "$YAM_DIR/bin/yam" _observe
+    fi
+    sleep 0.2
+done"#;
+    let mut child = shell(pane, script, false)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .spawn()?;
+    let output = child.stdout.take().unwrap();
+    let root = root.to_owned();
+    let id = pane.id.clone();
+    let remote = pane.host != "local";
+    thread::spawn(move || {
+        for line in BufReader::new(output).lines().map_while(Result::ok) {
+            let Ok(mut args) = serde_json::from_str::<Vec<String>>(&line) else {
+                continue;
+            };
+            if args.is_empty() {
+                continue;
+            }
+            if remote {
+                match args[0].as_str() {
+                    "title" | "notify" | "cwd" | "clear" => {}
+                    "split" | "space" | "tab"
+                        if !args.iter().any(|arg| {
+                            arg.starts_with("--local")
+                                || arg.starts_with("--ssh")
+                                || matches!(arg.as_str(), "browser" | "window")
+                        }) => {}
+                    _ => continue,
+                }
+                if args.iter().any(|arg| arg.starts_with("--from")) {
+                    continue;
+                }
+            }
+            args.splice(0..0, ["--from".to_owned(), id.clone()]);
+            if let Err(error) = server::submit(&root, &args) {
+                eprintln!("YAM event: {error}");
+            }
+        }
+    });
+    Ok(child)
+}
+
+pub fn attach(root: &Path, pane: &Pane) -> Result<()> {
+    ensure!(pane.kind.is_terminal(), "Expected a terminal pane");
+    let mut delay = 1;
+    loop {
+        let state = server::load(root)?;
+        let Some(current) = state.pane(&pane.id) else {
+            return Ok(());
+        };
+        let script = bootstrap(root, current)?;
+        let mut client = shell(current, &script, true).spawn()?;
+        let mut observer = observe(root, current).ok();
+        let status = client.wait()?;
+        if let Some(ref mut child) = observer {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        if status.success() {
+            return Ok(());
+        }
+        if pane.host == "local" || status.code() != Some(255) {
+            bail!("{} session ended with {status}", pane.host);
+        }
+        eprintln!(
+            "\r\n{} disconnected. Reconnecting in {delay}s…\r",
+            pane.host
+        );
+        thread::sleep(Duration::from_secs(delay));
+        delay = (2 * delay).min(30);
+    }
+}
+
+pub fn cleanup(pane: &Pane) -> Result<()> {
+    let status = shell(
+        pane,
+        r#"tmux -L "yam-$YAM_PANE" kill-server 2>/dev/null || true
+rm -rf -- "$YAM_DIR""#,
+        false,
+    )
+    .stdin(Stdio::null())
+    .stdout(Stdio::null())
+    .status()?;
+    ensure!(status.success(), "Could not reach {}", pane.host);
+    Ok(())
+}
+
+pub fn interact(state: &Workspace, action: &Action) -> Result<()> {
+    let (id, command) = match action {
+        Action::Capture { id } => (id, "capture-pane -p -J -t main".to_string()),
+        Action::Send { id, text, enter } => {
+            let suffix = if *enter {
+                r#" \; send-keys -t main Enter"#
+            } else {
+                ""
+            };
+            (
+                id,
+                format!("send-keys -t main -l -- {}{suffix}", quote(text)),
+            )
+        }
+        _ => bail!("Expected capture or send"),
+    };
+    let pane = state.pane(id).context("Unknown pane")?;
+    ensure!(pane.kind.is_terminal(), "Expected a terminal");
+    let status = shell(
+        pane,
+        &format!(r#"exec tmux -L "yam-$YAM_PANE" {command}"#),
+        false,
+    )
+    .stdin(Stdio::null())
+    .status()?;
+    ensure!(status.success(), "Session unavailable");
+    Ok(())
+}
+
+#[test]
+fn shell_quoting_round_trips_metacharacters() {
+    let text = "don't expand $HOME, `uname` or \n$(echo secret)";
+    let output = Command::new("sh")
+        .args(["-c", &format!("printf %s {}", quote(text))])
+        .output()
+        .unwrap();
+    assert_eq!(output.stdout, text.as_bytes());
+}
