@@ -10,7 +10,8 @@
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>LSMinimumSystemVersion</key><string>15.0</string>
     <key>NSHighResolutionCapable</key><true/>
-    <key>NSAppleEventsUsageDescription</key><string>YAM uses automation to attach the Chrome tab you select.</string>
+    <key>NSScreenCaptureUsageDescription</key><string>Show a live view of the windows you attach to YAM. Audio is excluded.</string>
+    <key>NSAppleEventsUsageDescription</key><string>List Chrome tabs, display the tab you choose in YAM and restore the previous tab when you detach it.</string>
     <key>NSAppTransportSecurity</key>
     <dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict>

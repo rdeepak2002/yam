@@ -71,10 +71,12 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
     func windowWillClose(_ notification: Notification) { NSApp.terminate(nil) }
     func applicationWillTerminate(_ notification: Notification) { workspace.stop() }
-    func applicationDidBecomeActive(_ notification: Notification) { ghostty_app_set_focus(TerminalEngine.shared.app, true) }
+    func applicationDidBecomeActive(_ notification: Notification) {
+        if workspace.state != nil { ghostty_app_set_focus(TerminalEngine.shared.app, true) }
+    }
     func applicationDidResignActive(_ notification: Notification) {
         workspace.modifier = []
-        ghostty_app_set_focus(TerminalEngine.shared.app, false)
+        if workspace.state != nil { ghostty_app_set_focus(TerminalEngine.shared.app, false) }
     }
 
     private func handle(_ event: NSEvent) -> Bool {

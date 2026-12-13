@@ -1,0 +1,102 @@
+import AppKit
+import CoreServices
+
+enum Permission: String, CaseIterable, Identifiable {
+    case screen = "Screen & System Audio Recording"
+    case accessibility = "Accessibility"
+    case chrome = "Automation · Google Chrome"
+    var id: Self { self }
+    var reason: String {
+        switch self {
+        case .screen: "Display live windows you attach to panes. YAM requests video frames for those windows and does not record audio."
+        case .accessibility: "Fit the selected window to its pane and send it your clicks, drags, scrolls and keyboard shortcuts."
+        case .chrome: "Show and control the Chrome tab you choose. YAM may launch Google Chrome in the background to check access."
+        }
+    }
+    var settingsID: String {
+        switch self {
+        case .screen: "ScreenCapture"
+        case .accessibility: "Accessibility"
+        case .chrome: "Automation"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .screen: "rectangle.on.rectangle"
+        case .accessibility: "cursorarrow.motionlines"
+        case .chrome: "globe"
+        }
+    }
+
+    static let chromeID = "com.google.Chrome"
+    static func chromeAccess(prompt: Bool) -> Bool {
+        let target = NSAppleEventDescriptor(bundleIdentifier: chromeID)
+        return AEDeterminePermissionToAutomateTarget(target.aeDesc, typeWildCard, typeWildCard, prompt) == noErr
+    }
+
+    @MainActor func granted() async -> Bool {
+        switch self {
+        case .screen: CGPreflightScreenCaptureAccess()
+        case .accessibility: AXIsProcessTrusted() && CGPreflightPostEventAccess()
+        case .chrome: await Task.detached { Self.chromeAccess(prompt: false) }.value
+        }
+    }
+    @MainActor func openSystemSettings() {
+        let path = "x-apple.systempreferences:com.apple.preference.security?Privacy_" + settingsID
+        if let url = URL(string: path) { NSWorkspace.shared.open(url) }
+    }
+    @MainActor func request() async {
+        switch self {
+        case .screen:
+            _ = CGRequestScreenCaptureAccess()
+        case .accessibility:
+            if AXIsProcessTrusted() {
+                _ = CGRequestPostEventAccess()
+            } else {
+                let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
+                _ = AXIsProcessTrustedWithOptions(options)
+            }
+        case .chrome:
+            if NSRunningApplication.runningApplications(withBundleIdentifier: Self.chromeID).isEmpty,
+               let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.chromeID) {
+                let config = NSWorkspace.OpenConfiguration()
+                config.activates = false
+                config.arguments = ["--no-startup-window"]
+                _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: config)
+            }
+            _ = await Task.detached { Self.chromeAccess(prompt: true) }.value
+        }
+    }
+}
+
+
+/// Only a fresh process with capture access at first preflight can restore panes.
+struct AccessPlan: Equatable {
+    let required: [Permission]
+    private(set) var granted: Set<Permission> = []
+    private(set) var requested: Set<Permission> = []
+    private(set) var requiresRelaunch = false
+    private(set) var checked = false
+
+    init(chromeInstalled: Bool) {
+        required = chromeInstalled ? [.screen, .accessibility, .chrome] : [.screen, .accessibility]
+    }
+
+    mutating func check(_ allowed: Set<Permission>) {
+        checked = true
+        granted = allowed
+        if !allowed.contains(.screen) { requiresRelaunch = true }
+    }
+
+    mutating func requesting(_ permission: Permission) {
+        requested.insert(permission)
+    }
+
+    var next: Permission? {
+        required.first { !granted.contains($0) && !requested.contains($0) }
+    }
+
+    var ready: Bool {
+        checked && !requiresRelaunch && required.allSatisfy(granted.contains)
+    }
+}

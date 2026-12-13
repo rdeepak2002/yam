@@ -13,7 +13,14 @@ bash scripts/build.sh
 dist/YAM.app/Contents/MacOS/YAM
 ```
 
-Startup checks Screen Recording and Accessibility before opening a workspace. It also checks Automation for Google Chrome once tab integration is enabled. The setup screen explains why each permission is needed and offers System Settings and Relaunch. [Permission details](docs/architecture/05-permissions.md)
+Startup checks Screen Recording and Accessibility before opening a workspace. When Google Chrome is installed, it also checks Automation before starting. Chrome may start in the background for this check. The setup screen explains why each permission is needed and offers System Settings and Relaunch. [Permission details](docs/architecture/05-permissions.md)
+
+<details>
+<summary>See the setup screen with all permissions denied in the test build</summary>
+
+![Setup before opening a workspace](docs/startup.png)
+
+</details>
 
 YAM starts with a Ghostty terminal in the launch folder. Use ⌘N for a space, ⌘T for a tab, ⌘D for a right split or ⇧⌘D for a downward split. Add Option to pick a preset. Switch spaces with ⌘1–9, tabs with ⌥1–9 and panes with ⌘[ or ⌘]. Drag a divider to resize. Quit preserves running tmux sessions and the last WebKit address. Closing a terminal ends its session.
 

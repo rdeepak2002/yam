@@ -188,7 +188,6 @@ struct WindowChooser: View {
             guard !Task.isCancelled else { return }
             if tabs {
                 items = try Chrome.tabs(in: windows)
-                if Permission.chrome.granted() { workspace.settings.chromeIntegration = true }
             } else { items = windows }
             if items.isEmpty { error = "No accessible \(tabs ? "Chrome tabs" : "windows") found." }
         } catch {

@@ -3,7 +3,6 @@ import SwiftUI
 struct Settings: Codable {
     var appShortcuts = true
     var fitApps = true
-    var chromeIntegration: Bool?
     var overrides: [String: Bool] = [:]
     var compatibility: [String: Bool]?
     func needsFocus(_ source: WindowSource) -> Bool {

@@ -53,7 +53,7 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ### Developer tools, extensions and delivery
 
-- [ ] Startup must explain and request every necessary macOS permission and keep the workspace offline until confirmed. Check first run, denied, revoked, already granted, relaunch, and Chrome Automation when enabled.
+- [ ] Startup must explain and request every necessary macOS permission and keep the workspace offline until confirmed. Check first run, denied, revoked, already granted, relaunch, and Chrome Automation when Chrome is installed.
 
 - [ ] Verify syntax highlighting, editor color schemes and ANSI, 256-color and truecolor terminal output on dark and light backgrounds. When zoomed keep a single tab bar with Restore split.
 
@@ -72,7 +72,7 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ## Current state
 
-WebKit restored /details?view=live#metrics after navigating away from /status?view=live#host, terminating the QA process and relaunching. The page itself confirmed the restored location. Verify SSH navigation, browser history and other persistence cases separately. The permission gate has passed an already-authorized launch.
+WebKit restored /details?view=live#metrics after navigating away from /status?view=live#host, terminating the QA process and relaunching. The page itself confirmed the restored location. Verify SSH navigation, browser history and other persistence cases separately. Permission testing covered a real authorized launch and a simulated denial with all three explanations. The denied test profile stayed empty, without even a control socket. AccessTests covers partial, revoked and relaunch states. Real macOS prompts and change of grants still need a clean test machine. Do not reset a user’s grants.
 
 Eight Rust tests and Clippy pass. The expanded local and Hermes PTY tests verified scoped inspection, agent app requests, shell persistence, custom recovery and cleanup. Calculator relaunched under the same pane ID after killing only the test Calculator process. Its fixed-size view was centered at 230 × 408 pt and accepted the sequence 89 + 1 = 90. Verify window order with tests/WindowOrder.swift, including immediately after mouse-up. Keep the user's interactive YAM-Dev profile separate from YAM_DEVELOPMENT=qa.
 

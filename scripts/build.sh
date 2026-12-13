@@ -12,6 +12,7 @@ identifier=dev.yam.workspace
 case ${YAM_DEVELOPMENT:-0} in
     1) name=YAM-Dev; identifier=dev.yam.workspace.dev ;;
     qa) name=YAM-QA; identifier=dev.yam.workspace.qa ;;
+    denied) name=YAM-Denied; identifier=dev.yam.workspace.denied; flags+=(-D YAM_TEST_DENIAL) ;;
     *) name=YAM ;;
 esac
 bundle=dist/$name.app
