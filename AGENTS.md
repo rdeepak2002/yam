@@ -4,16 +4,47 @@ Build Yet Another (Agent) Multiplexer autonomously in ~/projects/yam-vibe-coded-
 
 ## Acceptance checklist
 
-- [ ] Rust workspace model, durable atomic state, layout tests, stable identities and restore.
-- [ ] JetBrains-style native macOS UI, spaces, tabs, recursive adjustable splits, keyboard navigation, modifier presets, pane controls and machine labels.
-- [ ] GPU Ghostty terminals, arbitrary shells and agent presets, per-pane SSH, remote disconnect/restart recovery, local app crash and machine reboot recovery, explicit session identity per harness.
-- [ ] Auto titles with manual overrides, attention list and notifications, customizable agent instructions and CLI control including cwd following.
-- [ ] Embedded browser and interactive native window panels including Chrome and Blender. Exercise focus, resizing and lifecycle.
-- [ ] Project files, editing, navigation and intelligent completion, GitHub-style code review before committing. Respect the selected pane's machine and cwd.
-- [ ] Python mods and rich user-defined themes with a working example inspired by the user's Whisker Quest.
-- [ ] Mobile companion and automatic updates, with end-to-end checks.
-- [ ] Run the app repeatedly, inspect real screenshots, test clean startup and restoration, profile, tune and polish. Verify every item against the original brief.
+Preserve the entire brief across sessions. Keep unchecked items open until verified through their normal entry points. Capture behavior and evidence in the relevant architecture record or test. A model test alone only covers the model.
+
+### Live applications and browser
+
+- [ ] Pick any already-running macOS app window and embed its interactive UI as a panel inside a space. Support mouse, drag, keyboard, focus, resize, hiding, switching tabs/spaces, reattachment and safe release back to the desktop. Preserve unsaved app state.
+- [ ] Verify specifically with **an existing Blender window**, its live viewport, input and current scene. Opening an external app or showing a static preview fails this test.
+- [ ] Pick **one already-open Chrome tab**, including a background tab among others. Embed that exact live tab with in-memory state, input, navigation and session intact. Verify by changing page state before attachment, interacting after attachment and releasing it without losing other tabs. Reloading its URL in another browser fails this test.
+- [ ] Independently provide a built-in browser pane with navigation, live web apps and local dev previews. Existing UIs should be usable directly without recreating them in mods.
+- [ ] Demonstrate a remote coding agent alongside a local browser or embedded Blender in the same tab. Each pane independently owns its host.
+
+### Workspace and interaction
+
+- [ ] Match JetBrains New UI styling **and** interaction conventions, tool windows, typography, density, keyboard navigation and focus. Compare real renderings, including narrow and Retina layouts.
+- [ ] Multiple spaces with multiple tabs inside each. Create, switch, rename and close. Preserve focus and allow arbitrary nested splits in both directions, drag resizing and pane switching buttons.
+- [ ] Hold Command to navigate spaces, Option to navigate tabs. Expose shortcuts and equivalent visible controls for pane switching.
+- [ ] A modifier on each normal new-space, new-tab and split shortcut opens a preset chooser (Codex, Claude, Pi, shell, custom command, etc.). Check both split directions.
+- [ ] Every panel displays its machine label, including local panels.
+- [ ] Auto-title sessions until a manual name is set. Preserve manual names across activity and restarts.
+- [ ] Notify when an agent needs a response. Show which agents need attention across all spaces and navigate directly to them.
+
+### Terminals, remote machines and recovery
+
+- [ ] Native GPU rendering with actual Ghostty terminal surfaces. Exercise keyboard, clipboard, scrollback, resize, focus and interactive full-screen programs.
+- [ ] Agent-agnostic terminals handle arbitrary commands, shells and harnesses. Exercise Codex, Claude and Pi and provide configurable launch/resume commands for other harnesses.
+- [ ] Connect remote machines via SSH. Mix different hosts in one workspace. Reconnect after lost network/SSH.
+- [ ] Persist the whole layout, proportions, titles, cwd and machine per pane. Reopen after app quit, crash, update and Mac restart. Reattach surviving processes by stable ID.
+- [ ] Recover after the host or work machine restarts and the underlying process is gone. Verify the right conversation resumes in each local and remote pane, including simultaneous sessions from the same cwd. Exercise every supported harness and custom resume adapter.
+- [ ] Agent-customizable AGENTS.md instructions injected into harnesses. The agent can create panes, tabs and spaces and interact with YAM through a documented CLI.
+- [ ] Follow shell cwd and explicit agent project changes. Test starting at home, creating a new project and pointing Files, Changes, editor and review at the new location on the correct host.
+
+### Developer tools, extensions and delivery
+
+- [ ] Built-in project explorer and editor with JetBrains-level code navigation and IntelliSense. Check project search, definitions, references, completion, diagnostics, editing and saving.
+- [ ] GitHub-style pre-commit review. Verify patch fidelity, changed files, additions/deletions and review progress for working tree, staged and new files before commit.
+- [ ] Python mods for behavior and layout. Customize the whole UI, including rich themes and dynamic scenes like github.com/rdeepak2002/herdr-whisker-quest.
+- [ ] Functional mobile app with access to the desktop workspace and agent interaction. Test pairing and reconnection.
+- [ ] Automatic updates without manual reinstall. Verify the upgrade path, recovery on failure and session preservation.
+- [ ] Efficient native app with Rust-first dependencies where practical. Use current stable Rust and up-to-date compatible dependencies. Profile, optimize and check UI for artifacts after feature work.
+- [ ] Maintain per-feature decisions and GitHub-rendered Mermaid diagrams under docs/architecture.
+- [ ] Push frequently, update README with real screenshots and usage, keep this handoff current. Run, interact, inspect, fix and repeat. Remove every remote fixture and temporary file after testing.
 
 ## Current state
 
-The private repo started empty on main. The development Mac has Xcode 26.6, Rust 1.92, tmux 3.4, Codex, Claude and Pi. The authorized SSH target hermes-test has tmux, python3 and git. Use unique disposable fixtures and remove all remote test state. Leave existing user sessions and services alone. Current work starts with the pinned GhosttyKit build, Rust model and native host. No application features verified yet.
+Initial push to main verified through GitHub. Xcode 26.6 with Metal compiler, project Rust 1.100.1, tmux 3.4, Codex, Claude and Pi. The authorized SSH target hermes-test has tmux, python3, git, Codex and Claude in a login shell. Use isolated fixtures. Leave existing user sessions and services alone. Ghostty 1.4.0 compiled from source. Initial Rust layout tests passed. Wire up session transport and the native host next. No UI acceptance checks completed yet.

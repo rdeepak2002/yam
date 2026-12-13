@@ -1,0 +1,6 @@
+# Architecture decisions
+
+These records describe the tradeoffs behind YAM's features. The [acceptance checklist](../../AGENTS.md) tracks runtime verification separately.
+
+- [01 · Native host, workspace and control](01-workspace.md)
+- [02 · Live application windows and Chrome tabs](02-embedding.md)
