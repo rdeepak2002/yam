@@ -78,7 +78,7 @@ fn shell(pane: &Pane, script: &str, tty: bool) -> Command {
     }
 }
 
-fn bootstrap(root: &Path, pane: &Pane) -> Result<String> {
+fn bootstrap(root: &Path, pane: &Pane, generation: uuid::Uuid) -> Result<String> {
     let instructions = match fs::read_to_string(root.join("AGENTS.md")) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => INSTRUCTIONS.to_string(),
@@ -102,6 +102,7 @@ mv "$YAM_DIR/bin/yam.tmp" "$YAM_DIR/bin/yam"
 if command -v nvim >/dev/null; then ln -sfn yam "$YAM_DIR/bin/nvim"; fi
 printf %s {} > "$YAM_DIR/preset.tmp"
 mv "$YAM_DIR/preset.tmp" "$YAM_DIR/preset.json"
+printf %s '{generation}' > "$YAM_DIR/generation"
 export TERM=xterm-256color
 exec "$YAM_DIR/bin/yam" _attach"#,
         quote(RECOVERY),
@@ -116,14 +117,17 @@ exec "$YAM_DIR/bin/yam" _attach"#,
     Ok(script)
 }
 
-fn observe(root: &Path, pane: &Pane) -> Result<std::process::Child> {
-    let script = r#"for attempt in {1..60}; do
-    if test -x "$YAM_DIR/bin/yam" && tmux -L "yam-$YAM_PANE" has-session -t main 2>/dev/null; then
+fn observe(root: &Path, pane: &Pane, generation: uuid::Uuid) -> Result<std::process::Child> {
+    // A reconnect can race with deployment if a previous driver is still on disk.
+    let script = format!(
+        r#"for attempt in {{1..80}}; do
+    if test "$(cat "$YAM_DIR/generation" 2>/dev/null)" = '{generation}' && tmux -L "yam-$YAM_PANE" has-session -t main 2>/dev/null; then
         exec "$YAM_DIR/bin/yam" _observe
     fi
     sleep 0.2
-done"#;
-    let mut child = shell(pane, script, false)
+done"#
+    );
+    let mut child = shell(pane, &script, false)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()?;
@@ -210,11 +214,12 @@ pub fn attach(root: &Path, pane: &Pane) -> Result<()> {
         let Some(current) = state.pane(&pane.id) else {
             return Ok(());
         };
-        let script = bootstrap(root, current)?;
+        let generation = uuid::Uuid::new_v4();
+        let script = bootstrap(root, current, generation)?;
         report("connecting", 0);
         let started = std::time::Instant::now();
         let mut client = shell(current, &script, true).spawn()?;
-        let mut observer = observe(root, current).ok();
+        let mut observer = observe(root, current, generation).ok();
         let status = client.wait()?;
         if let Some(ref mut child) = observer {
             let _ = child.kill();
@@ -265,7 +270,8 @@ pub fn interact(state: &Workspace, action: &Action) -> Result<()> {
         Action::Capture { id } => (id, "capture-pane -p -J -t main".to_string()),
         Action::Send { id, text, enter } => {
             let suffix = if *enter {
-                r#" \; send-keys -t main Enter"#
+                // Let terminal UIs finish recognizing a paste before submission.
+                r#" && sleep 0.15 && tmux -L "yam-$YAM_PANE" send-keys -t main Enter"#
             } else {
                 ""
             };
@@ -280,7 +286,7 @@ pub fn interact(state: &Workspace, action: &Action) -> Result<()> {
     ensure!(pane.kind.is_terminal(), "Expected a terminal");
     let status = shell(
         pane,
-        &format!(r#"exec tmux -L "yam-$YAM_PANE" {command}"#),
+        &format!(r#"tmux -L "yam-$YAM_PANE" {command}"#),
         false,
     )
     .stdin(Stdio::null())

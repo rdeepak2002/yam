@@ -7,6 +7,40 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import uuid
+
+
+def codex_identity(pid):
+    """Only consider files held open by this pane's Codex, never the latest session in a folder."""
+    if not pid:
+        return None
+    names = []
+    try:
+        if sys.platform == "darwin":
+            proc = subprocess.run(["/usr/sbin/lsof", "-nP", "-p", str(int(pid)), "-Fn"],
+                                  timeout=2, capture_output=True, text=True, errors="replace")
+            names = [line[1:] for line in proc.stdout.splitlines() if line.startswith("n/")]
+        else:
+            for fd in Path(f"/proc/{int(pid)}/fd").iterdir():
+                try:
+                    names.append(os.readlink(fd))
+                except OSError:
+                    continue
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    active = set()
+    for name in names:
+        if "/thread-writer-locks/" in name and name.endswith(".lock"):
+            candidate = Path(name).stem
+        elif "/sessions/" in name and "/rollout-" in name and name.endswith(".jsonl"):
+            candidate = Path(name).stem[-36:]
+        else:
+            continue
+        try:
+            active.add(str(uuid.UUID(candidate)))
+        except ValueError:
+            continue
+    return active.pop() if len(active) == 1 else None
 
 
 def atomic(path, text):

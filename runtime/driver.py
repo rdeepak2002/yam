@@ -4,7 +4,6 @@ import json
 import os
 import select
 from pathlib import Path
-import shlex
 import shutil
 import subprocess
 import sys
@@ -47,6 +46,7 @@ set -g prefix None
 unbind-key -a -T prefix
 set -g mouse on
 set -g focus-events on
+set -s extended-keys on
 set -g set-titles on
 set -g set-titles-string '#{pane_title}'
 set -g history-limit 50000
@@ -59,27 +59,55 @@ set -g allow-passthrough on
                          "-s", "main", "-c", str(folder), str(driver), "_launch"])
 
 
+agents = {"codex": "Codex", "claude": "Claude Code", "pi": "Pi",
+          "aider": "Aider", "gemini": "Gemini", "opencode": "OpenCode"}
+
+
+def foreground_agent(name, tty):
+    name = name.lower()
+    if name != "codex" and name in agents:
+        return agents[name], None
+    if not name.startswith(("python", "node", "bun", "deno", "codex")) or not tty.startswith("/dev/"):
+        return "", None
+    # tmux can report a preset's interpreter. Inspect only executable names
+    # in this tty's foreground group. Never collect prompts or process argv.
+    processes = subprocess.run(["ps", "-t", tty[5:], "-o", "pgid=,tpgid=,pid=,comm="],
+                               capture_output=True, text=True)
+    for row in processes.stdout.splitlines():
+        fields = row.split(None, 3)
+        if len(fields) == 4 and fields[0] == fields[1]:
+            agent = agents.get(Path(fields[3]).name.lower())
+            if agent:
+                return agent, int(fields[2])
+    return agents.get(name, ""), None
+
+
 def observe():
     print(json.dumps(["_attached"]), flush=True)
     previous = None
     previous_agent = None
+    check_identity = 0
     saved = None
     parent = os.getppid()
     while parent != 1 and os.getppid() == parent:
         info = subprocess.run([*tmux, "display-message", "-p", "-t", "main",
-                               "#{pane_current_command}\t#{alternate_on}\t#{window_activity}:#{history_size}:"
+                               "#{pane_current_command}\t#{pane_tty}\t#{alternate_on}\t#{window_activity}:#{history_size}:"
                                "#{cursor_x}:#{cursor_y}\t#{pane_current_path}"], capture_output=True, text=True)
         if info.returncode:
             return
-        name, alternate, activity, cwd = info.stdout.rstrip("\n").split("\t", 3)
+        name, tty, alternate, activity, cwd = info.stdout.rstrip("\n").split("\t", 4)
         if alternate == "0" and activity != saved:
             try:
                 recovery.snapshot(root, tmux)
                 saved = activity
             except OSError as error:
                 print(f"Could not save terminal output: {error}", file=sys.stderr)
-        agent = {"codex": "Codex", "claude": "Claude Code", "pi": "Pi",
-                 "aider": "Aider", "gemini": "Gemini", "opencode": "OpenCode"}.get(name.lower(), "")
+        agent, pid = foreground_agent(name, tty)
+        if agent == "Codex" and preset["kind"] == "codex" and time.monotonic() >= check_identity:
+            session = recovery.codex_identity(pid)
+            if session and (not record.exists() or record.read_text().strip() != session):
+                atomic(record, session)
+            check_identity = time.monotonic() + (30 if session else 4)
         if agent != previous_agent:
             print(json.dumps(["_agent", agent]), flush=True)
             previous_agent = agent
@@ -112,7 +140,8 @@ def inspect_space():
 
 
 def codex_event(event):
-    thread = event.get("thread-id") or event.get("session_id")
+    # Some releases report a different backend thread UUID in notify.
+    thread = recovery.codex_identity(os.getppid()) or event.get("thread-id") or event.get("session_id")
     if thread:
         atomic(record, str(uuid.UUID(thread)))
     if event.get("type") == "agent-turn-complete":
@@ -133,10 +162,8 @@ def launch():
         os.environ["YAM_NVIM_RESUME"] = "1"
     elif kind == "codex":
         hook = json.dumps([str(driver), "_codex"])
-        start = 'hooks.SessionStart=[{hooks=[{type="command",command=' + json.dumps(
-            shlex.join([str(driver), "_codex"])) + '}]}]'
         command = ["codex", "-c", "developer_instructions=" + json.dumps(instructions),
-                   "-c", "notify=" + hook, "-c", start]
+                   "-c", "notify=" + hook, "-c", "check_for_update_on_startup=false"]
         if session:
             command.extend(["resume", session])
     elif kind in ("claude", "pi"):

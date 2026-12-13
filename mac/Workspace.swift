@@ -177,7 +177,12 @@ final class Workspace: ObservableObject {
                     connections[connection.id] = connection
                     if connection.phase != "ready" { agents.removeValue(forKey: connection.id) }
                 }
-                if let agent = event.agent { agents[agent.id] = agent.name.isEmpty ? nil : agent.name }
+                if let agent = event.agent {
+                    agents[agent.id] = agent.name.isEmpty ? nil : agent.name
+                    if !agent.name.isEmpty, let node = state?.panes.first(where: { $0.id == agent.id }) {
+                        (views[agent.id] as? TerminalView)?.promoteCaption(node.display)
+                    }
+                }
                 if let next = event.state { update(next) }
             } catch { self.error = error.localizedDescription }
         }

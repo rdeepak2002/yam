@@ -46,7 +46,7 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [ ] Show per-pane loading, connection, retry and error status with concrete recovery actions. Show which remote machine is pending when SSH is unavailable or rebooting. Make browser, window, file, review and editor loading states equally clear.
 - [ ] Persist the whole layout, proportions, titles, cwd and machine per pane. Reopen after app quit, crash, update and Mac restart. Reattach surviving processes by stable ID.
 - [ ] Recover after the host or work machine restarts and the underlying process is gone. Verify the right conversation resumes in each local and remote pane, including simultaneous sessions from the same cwd. Exercise every supported harness and custom resume adapter.
-- [ ] User explicitly requested a **real reboot of the Hermes EC2 machine** plus closing and reopening YAM. Check for unrelated active work first. Record boot ID, per-agent conversation IDs and unique context, verify a new boot ID and automatic recovery of those same conversations through the GUI. Clean all remote fixtures. A tmux kill is only a preliminary test.
+- [x] User explicitly requested a **real reboot of the Hermes EC2 machine** plus closing and reopening YAM. Check for unrelated active work first. Record boot ID, per-agent conversation IDs and unique context, verify a new boot ID and automatic recovery of those same conversations through the GUI. Clean all remote fixtures. A tmux kill is only a preliminary test.
 - [ ] Do **not** restart this laptop. Simulate a cold local start by removing only test process state, then reload disk state and verify layout, cwd and session identities. Report this separately from a real machine reboot.
 - [ ] Agent-customizable AGENTS.md instructions injected into harnesses. The agent can create panes, tabs and spaces and interact with YAM through a documented CLI.
 - [ ] Follow shell cwd and explicit agent project changes. Test starting at home, creating a new project and pointing Files, Changes, editor and review at the new location on the correct host.
@@ -71,6 +71,8 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [ ] README title must expand YAM to Yet Another (Agent) Multiplexer. Gallery should show the unique features, including an interactive Blender panel and a real attached Chrome tab. A single pane uses the tab row for its title and controls so "Terminal" does not appear twice above its content.
 
 ## Current state
+
+December 13 verification in [03](docs/architecture/03-sessions.md) covered cold local Codex, Claude and Pi and a real Hermes EC2 reboot with both Codex and Claude running. Unique phrases recalled after reopening the Mac QA app. Foreground groups correctly identified five agents and excluded the plain terminal. During preview verification the remote Codex shell sandbox could not initialize loopback. Add direct workspace tools, then test natural language preview again and finish cleaning every fixture.
 
 Local zsh and Hermes bash recovered colored scrollback and history without replaying commands. Both Neovim tests passed, with and without local init. The native QA app restored two unsaved buffers in a fresh editor after terminating the test editor and tmux. The background shell reattached while the browser tab stayed active. See [limits](docs/architecture/06-terminal-recovery.md). No laptop restart.
 

@@ -33,6 +33,8 @@ If the work machine restarted, YAM restores recent terminal output and per-pane 
 
 </details>
 
+The Mac QA build reconnected to Codex and Claude after a real reboot of the SSH machine. Both recovered their separate conversations. Local cold-start tests also covered Pi. See [test evidence and limitations](docs/architecture/03-sessions.md).
+
 The sidebar lists tabs under Spaces. Agents appears when YAM detects a recognized agent process. A plain terminal does not count as an agent. SSH panes show their host, connection state and a retry action during outages.
 
 Use the window button on the left rail to select an existing window or Chrome tab. Screen Recording allows the live view. Accessibility allows resizing and interaction. Chrome tab selection also requires Automation permission for Google Chrome. The gear button opens Settings. Focused app panes receive shortcuts by default. The keyboard button on each app pane overrides that choice. Click a different pane to return to YAM shortcuts.

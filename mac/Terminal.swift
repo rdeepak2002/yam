@@ -109,9 +109,27 @@ final class TerminalView: NSView {
 
     deinit { if let surface { ghostty_surface_free(surface) } }
 
+    func promoteCaption(_ caption: String) {
+        guard let agent = workspace?.agents[id], let pane = workspace?.state?.panes.first(where: { $0.id == id }) else { return }
+        let progress = CharacterSet(charactersIn: Unicode.Scalar(0x2800)!...Unicode.Scalar(0x28ff)!)
+        var title = caption.trimmingCharacters(in: progress.union(.whitespacesAndNewlines))
+        if agent == "Codex" { title = title.components(separatedBy: " | ").first ?? title }
+        if agent == "Claude Code" {
+            title = title.trimmingCharacters(in: CharacterSet(charactersIn: "✳✻✽✶✢✱⠂⠐⠈⠁ "))
+        }
+        let folder = (pane.directory as NSString).lastPathComponent
+        guard !title.isEmpty, ![agent, pane.type.capitalized, folder, "Terminal", "π - " + folder].contains(title),
+              title != pane.label else { return }
+        workspace?.send(["--from", id, "title", String(title.prefix(160))])
+    }
+
     func event(_ name: String, _ text: String) {
         if name == "title" && (text.isEmpty || text == ProcessInfo.processInfo.hostName || text.hasSuffix(".local")) { return }
-        let event = name == "title" && workspace?.agents[id] == nil ? "caption" : name
+        if name == "title", workspace?.agents[id] != nil {
+            promoteCaption(text)
+            return
+        }
+        let event = name == "title" ? "caption" : name
         workspace?.send(["--from", id, event, String(text.prefix(200))])
     }
 
