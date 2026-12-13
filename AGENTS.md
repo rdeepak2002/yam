@@ -53,6 +53,8 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ### Developer tools, extensions and delivery
 
+- [ ] Startup must explain and request every necessary macOS permission and keep the workspace offline until confirmed. Check first run, denied, revoked, already granted, relaunch, and Chrome Automation when enabled.
+
 - [ ] Verify syntax highlighting, editor color schemes and ANSI, 256-color and truecolor terminal output on dark and light backgrounds. When zoomed keep a single tab bar with Restore split.
 
 - [ ] Built-in project explorer and editor with JetBrains-level code navigation and IntelliSense. Check project search, definitions, references, completion, diagnostics, editing and saving.
@@ -69,6 +71,8 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [ ] README title must expand YAM to Yet Another (Agent) Multiplexer. Gallery should show the unique features, including an interactive Blender panel and a real attached Chrome tab. A single pane uses the tab row for its title and controls so "Terminal" does not appear twice above its content.
 
 ## Current state
+
+WebKit restored /details?view=live#metrics after navigating away from /status?view=live#host, terminating the QA process and relaunching. The page itself confirmed the restored location. Verify SSH navigation, browser history and other persistence cases separately. The permission gate has passed an already-authorized launch.
 
 Eight Rust tests and Clippy pass. The expanded local and Hermes PTY tests verified scoped inspection, agent app requests, shell persistence, custom recovery and cleanup. Calculator relaunched under the same pane ID after killing only the test Calculator process. Its fixed-size view was centered at 230 × 408 pt and accepted the sequence 89 + 1 = 90. Verify window order with tests/WindowOrder.swift, including immediately after mouse-up. Keep the user's interactive YAM-Dev profile separate from YAM_DEVELOPMENT=qa.
 

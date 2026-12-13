@@ -8,7 +8,6 @@ case "$mode" in
     release) cargo build --locked --release; flags=(-O -whole-module-optimization) ;;
     *) echo "Usage: bash scripts/build.sh [debug|release]" >&2; exit 1 ;;
 esac
-bundle=dist/YAM.app
 identifier=dev.yam.workspace
 case ${YAM_DEVELOPMENT:-0} in
     1) name=YAM-Dev; identifier=dev.yam.workspace.dev ;;

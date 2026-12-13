@@ -186,7 +186,10 @@ struct WindowChooser: View {
         do {
             let windows = try await WindowSource.windows()
             guard !Task.isCancelled else { return }
-            items = tabs ? try Chrome.tabs(in: windows) : windows
+            if tabs {
+                items = try Chrome.tabs(in: windows)
+                if Permission.chrome.granted() { workspace.settings.chromeIntegration = true }
+            } else { items = windows }
             if items.isEmpty { error = "No accessible \(tabs ? "Chrome tabs" : "windows") found." }
         } catch {
             self.error = error.localizedDescription

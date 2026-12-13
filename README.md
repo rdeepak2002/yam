@@ -13,7 +13,9 @@ bash scripts/build.sh
 dist/YAM.app/Contents/MacOS/YAM
 ```
 
-YAM starts with a Ghostty terminal in the launch folder. Use ⌘N for a space, ⌘T for a tab, ⌘D for a right split or ⇧⌘D for a downward split. Add Option to pick a preset. Switch spaces with ⌘1–9, tabs with ⌥1–9 and panes with ⌘[ or ⌘]. Drag a divider to resize. Quit preserves running tmux sessions. Closing a terminal ends its session.
+Startup checks Screen Recording and Accessibility before opening a workspace. It also checks Automation for Google Chrome once tab integration is enabled. The setup screen explains why each permission is needed and offers System Settings and Relaunch. [Permission details](docs/architecture/05-permissions.md)
+
+YAM starts with a Ghostty terminal in the launch folder. Use ⌘N for a space, ⌘T for a tab, ⌘D for a right split or ⇧⌘D for a downward split. Add Option to pick a preset. Switch spaces with ⌘1–9, tabs with ⌥1–9 and panes with ⌘[ or ⌘]. Drag a divider to resize. Quit preserves running tmux sessions and the last WebKit address. Closing a terminal ends its session.
 
 The sidebar lists tabs under Spaces. Agents appears when YAM detects a recognized agent process. A plain terminal does not count as an agent. SSH panes show their host, connection state and a retry action during outages.
 

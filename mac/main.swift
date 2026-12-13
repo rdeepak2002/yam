@@ -24,7 +24,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.acceptsMouseMovedEvents = true
         window.backgroundColor = NSColor(Ink.chrome)
         window.isReleasedWhenClosed = false
-        let content = NSHostingView(rootView: WorkspaceView(workspace: workspace))
+        let content = NSHostingView(rootView: PermissionGate(workspace: workspace))
         content.sizingOptions = []
         window.contentView = content
         window.center()
@@ -34,7 +34,6 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if ProcessInfo.processInfo.environment["YAM_PRINT_WINDOW"] == nil {
             NSApp.activate(ignoringOtherApps: true)
         }
-        workspace.start()
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown, .keyUp, .leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
             self?.handle(event) ?? false ? nil : event
         }

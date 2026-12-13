@@ -14,8 +14,11 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
     private var failures = 0
     private var retry: Task<Void, Never>?
     private var titleObserver: NSKeyValueObservation?
+    private var urlObserver: NSKeyValueObservation?
+    private var persistedURL: String
 
     init(_ pane: Node, workspace: Workspace) {
+        persistedURL = pane.source
         self.pane = pane
         self.workspace = workspace
         super.init(frame: NSRect(x: 0, y: 0, width: 680, height: 480))
@@ -47,6 +50,9 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
         web.uiDelegate = self
         web.allowsBackForwardNavigationGestures = true
         web.isInspectable = true
+        urlObserver = web.observe(\.url, options: [.new]) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.recordLocation() }
+        }
         titleObserver = web.observe(\.title, options: [.new]) { [weak self] _, _ in
             DispatchQueue.main.async {
                 guard let self, let title = self.web.title, !title.isEmpty else { return }
@@ -83,6 +89,8 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
     required init?(coder: NSCoder) { nil }
 
     func stop() {
+        urlObserver?.invalidate()
+        titleObserver?.invalidate()
         retry?.cancel()
         web.stopLoading()
         tunnel?.terminationHandler = nil
@@ -155,18 +163,27 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
         else { web.reload() }
     }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+    private func recordLocation() {
         guard var url = web.url.flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: true) }) else { return }
-        status.stringValue = ""
+        guard ["http", "https"].contains(url.scheme?.lowercased()) else { return }
         if let localPort, url.port == localPort, url.host == "127.0.0.1",
            let origin = URLComponents(string: pane.source) {
             url.host = origin.host
             url.port = origin.port
+        } else if pane.via != nil {
+            // Do not turn an external redirect into a new SSH destination.
+            address.stringValue = url.string ?? ""
+            return
         }
         address.stringValue = url.string ?? ""
-        if pane.via == nil, let value = url.string, value != pane.source {
+        if let value = url.string, value != persistedURL {
+            persistedURL = value
             workspace?.send(["--from", pane.id, "navigate", value])
         }
+    }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        status.stringValue = ""
+        recordLocation()
     }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         if (error as NSError).code != NSURLErrorCancelled { status.stringValue = error.localizedDescription }

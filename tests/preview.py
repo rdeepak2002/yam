@@ -2,6 +2,7 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
 import platform
+import socketserver
 import subprocess
 
 page = """<!doctype html><meta charset="utf-8"><title>Service monitor</title>
@@ -24,7 +25,9 @@ output{font-size:13px;color:#23714e;margin-left:11px}
 <div><span>Architecture</span><strong>ARCH</strong></div>
 <div><span>Server process</span><strong>PID</strong></div>
 <div><span>Route</span><strong id="path"></strong></div></section><br>
-<button onclick="ping()">Check connection</button><output id="result"></output></main>
+<button onclick="ping()">Check connection</button><output id="result"></output>
+<div><input aria-label="Unsaved note" placeholder="Unsaved note">
+<a href="/details?view=live#metrics">View metrics</a></div></main>
 <script>
 path.innerText=location.pathname+location.search+location.hash
 let count=0
@@ -50,8 +53,15 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
 
-with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+class LoopbackServer(ThreadingHTTPServer):
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address
+
+
+with LoopbackServer(("127.0.0.1", 0), Handler) as server:
     address = f"http://127.0.0.1:{server.server_port}/status?view=live#host"
     print("Serving on", address, flush=True)
-    subprocess.run(["yam", "preview", address], check=True)
+    if os.environ.get("YAM_PANE"):
+        subprocess.run(["yam", "preview", address], check=True)
     server.serve_forever()

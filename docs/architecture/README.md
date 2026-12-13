@@ -6,3 +6,4 @@ These records describe the tradeoffs behind YAM's features. The [acceptance chec
 - [02 · Live application windows and Chrome tabs](02-embedding.md)
 - [03 · Sessions and agent-driven previews](03-sessions.md)
 - [04 · Agent space inspection and application launches](04-agent-control.md)
+- [05 · macOS startup permissions](05-permissions.md)
