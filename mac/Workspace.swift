@@ -27,11 +27,21 @@ struct Tab: Decodable, Identifiable {
     var display: String {
         if !name.isEmpty { return name }
         if root.children == nil { return root.display }
-        return root.leaves.map { $0.appSource?.application ?? ($0.isTerminal && $0.type == "command" ? "Terminal" : $0.display) }.joined(separator: " · ")
+        let labels = root.leaves.map { $0.appSource?.application ?? ($0.isTerminal && $0.type == "command" ? "Terminal" : $0.display) }
+        var seen = Set<String>()
+        return labels.filter { seen.insert($0).inserted }.map { label in
+            let count = labels.filter { $0 == label }.count
+            return count == 1 ? label : "\(label) × \(count)"
+        }.joined(separator: " · ")
     }
 }
 
 struct Node: Decodable, Identifiable {
+    struct Launch: Decodable {
+        let application: String
+        let file, url: String?
+    }
+    let launch: Launch?
     let id: String
     let children: [Node]?
     let down: Bool?
@@ -101,6 +111,7 @@ final class Workspace: ObservableObject {
         }
     }
     @Published var connections = [String: Connection]()
+    @Published var minimums = [String: CGSize]()
     @Published var state: WorkspaceSnapshot?
     @Published var error: String?
     @Published var sidebar: String? = "Spaces"
@@ -112,6 +123,10 @@ final class Workspace: ObservableObject {
 
     func forEachVisibleWindow(_ action: (EmbeddedWindow) -> Void) {
         for case let view as EmbeddedWindow in views.values where view.window != nil { action(view) }
+    }
+
+    func parkWindows(_ parked: Bool) {
+        for case let view as EmbeddedWindow in views.values { view.setParked(parked) }
     }
 
     private let process = Process()
@@ -172,6 +187,9 @@ final class Workspace: ObservableObject {
         let changed = state?.pane.id != next.pane.id
         if changed { zoom = nil }
         let ids = Set(next.panes.map(\.id))
+        if minimums.keys.contains(where: { !ids.contains($0) }) {
+            minimums = minimums.filter { ids.contains($0.key) }
+        }
         if settings.overrides.keys.contains(where: { !ids.contains($0) }) {
             settings.overrides = settings.overrides.filter { ids.contains($0.key) }
         }
@@ -228,6 +246,9 @@ final class Workspace: ObservableObject {
     func rename(_ id: String, _ name: String) {
         let alert = NSAlert()
         alert.messageText = "Rename"
+        if state?.spaces.contains(where: { $0.id == id }) == true {
+            alert.informativeText = "Leave the name blank to follow the agent’s work title."
+        }
         let input = NSTextField(string: name)
         input.frame.size = NSSize(width: 300, height: 25)
         alert.accessoryView = input

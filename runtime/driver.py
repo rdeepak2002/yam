@@ -2,6 +2,7 @@
 """Portable tmux-side adapter. The same file runs on macOS and SSH hosts."""
 import json
 import os
+import select
 from pathlib import Path
 import shlex
 import shutil
@@ -85,7 +86,25 @@ def observe():
         for event in sorted(root.glob("event-*-*")):
             print(event.read_text(), flush=True)
             event.unlink(missing_ok=True)
-        time.sleep(2)
+        if select.select([sys.stdin], [], [], 1.2)[0]:
+            line = sys.stdin.readline()
+            if not line:
+                return
+            token, data = json.loads(line)
+            atomic(root / ("reply-" + str(uuid.UUID(token))), json.dumps(data))
+
+
+def inspect_space():
+    token = str(uuid.uuid4())
+    reply = root / ("reply-" + token)
+    emit(["_inspect", token])
+    for _ in range(150):
+        if reply.is_file():
+            print(json.dumps(json.loads(reply.read_text()), indent=2))
+            reply.unlink(missing_ok=True)
+            return
+        time.sleep(0.1)
+    sys.exit("YAM is offline. Reconnect the pane and retry.")
 
 
 def codex_event(event):
@@ -141,6 +160,8 @@ def main(args):
         launch()
     elif args == ["_observe"]:
         observe()
+    elif args == ["inspect"] and not preset["local"]:
+        inspect_space()
     elif args and args[0] == "_codex":
         codex_event(json.loads(args[1]) if len(args) > 1 else json.load(sys.stdin))
     elif not args:

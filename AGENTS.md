@@ -23,6 +23,8 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ### Workspace and interaction
 
+- [ ] Space titles follow the agent's work until explicitly named. Clearing a manual name restores automatic naming. Test background updates, restarts and multiple agents. No repeated tab and pane icons or stuck blue divider.
+
 - [ ] Show only detected live agents in Agents. Do not count idle shells, ordinary commands or stopped agents. Check manual agent launches and agent presets.
 
 - [ ] Match JetBrains New UI styling **and** interaction conventions, tool windows, typography, density, keyboard navigation and focus. Compare real renderings, including narrow and Retina layouts.
@@ -34,6 +36,9 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [ ] Notify when an agent needs a response. Show which agents need attention across all spaces and navigate directly to them.
 
 ### Terminals, remote machines and recovery
+
+- [ ] Persist individual shell history and scrollback without replaying commands. Exercise terminal Neovim sessions including files, splits, tabs, cursor, modified text and safe recovery after loss of process state.
+- [ ] Restore the last WebKit page, including navigation from the original address, history and scroll where possible. Reopen Chrome by URL if the live tab is gone. Keep native panes alive while their YAM pane exists. Persist structured app launches including Blender project paths. Do not discard a pane when the app exits.
 
 - [ ] Native GPU rendering with actual Ghostty terminal surfaces. Exercise keyboard, clipboard, scrollback, resize, focus and interactive full-screen programs.
 - [ ] Agent-agnostic terminals handle arbitrary commands, shells and harnesses. Exercise Codex, Claude and Pi and provide configurable launch/resume commands for other harnesses.
@@ -64,6 +69,8 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [ ] README title must expand YAM to Yet Another (Agent) Multiplexer. Gallery should show the unique features, including an interactive Blender panel and a real attached Chrome tab. A single pane uses the tab row for its title and controls so "Terminal" does not appear twice above its content.
 
 ## Current state
+
+Eight Rust tests and Clippy pass. The expanded local and Hermes PTY tests verified scoped inspection, agent app requests, shell persistence, custom recovery and cleanup. Calculator relaunched under the same pane ID after killing only the test Calculator process. Its fixed-size view was centered at 230 × 408 pt and accepted the sequence 89 + 1 = 90. Verify window order with tests/WindowOrder.swift, including immediately after mouse-up. Keep the user's interactive YAM-Dev profile separate from YAM_DEVELOPMENT=qa.
 
 The AppKit host supports ScreenCaptureKit window panes and a Chrome tab chooser. With an isolated YAM-Dev profile, a native input probe verified down, drag, up, right click and wheel coordinates. In Blender 5.0.1 a tool click, transform, Command-Z undo and frame selection changed scene state. The new divider changed 0.36 to 0.2988 and Blender resized to 710 pt. Further verify native focus, hardware cursor grabs, per-pane overrides, duplicate Chrome tabs and the lifecycle matrix. Use Settings for auto-fit and shortcut defaults. The Agents list now uses observed processes. Verify each harness. Local and SSH session tests passed again after adding connection events. Finish with a maintainability pass, eliminate duplication and recheck all workflows.
 

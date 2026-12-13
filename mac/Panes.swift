@@ -53,7 +53,8 @@ struct Pane: View {
     var body: some View {
         VStack(spacing: 0) {
             if workspace.state?.tab.root.children != nil && workspace.zoom == nil {
-                header
+                GeometryReader { geometry in header(compact: geometry.size.width < 345) }
+                    .frame(height: 30)
                 Rectangle().fill(Ink.border).frame(height: 1)
             }
             NativePane(pane: node, workspace: workspace).id(node.id)
@@ -66,7 +67,7 @@ struct Pane: View {
                 }
         }.background(Ink.base).clipped()
     }
-    private var header: some View {
+    private func header(compact: Bool) -> some View {
             HStack(spacing: 7) {
                 PaneSymbol(icon: node.symbol, source: node.appSource).foregroundStyle(selected ? Ink.accent : Ink.muted)
                 Text(node.display).lineLimit(1).truncationMode(.middle)
@@ -74,10 +75,20 @@ struct Pane: View {
                 if !node.message.isEmpty { Circle().fill(Ink.amber).frame(width: 7, height: 7).help(node.message) }
                 Spacer(minLength: 0)
                 MachineLabel(node: node)
-                SplitControls(node: node, workspace: workspace)
-                ToolButton(workspace.zoom == nil ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left", "Toggle Zoom  ⌘↩", size: 22) {
-                    workspace.focus(node.id)
-                    workspace.zoom = workspace.zoom == nil ? node.id : nil
+                if compact {
+                    if node.type == "window" { InputMenu(id: node.id, workspace: workspace) }
+                    Menu {
+                        Button("Split Right") { workspace.send(["--from", node.id, "split"]) }
+                        Button("Split Down") { workspace.send(["--from", node.id, "split", "--down"]) }
+                        Button("Zoom Pane") { workspace.focus(node.id); workspace.zoom = node.id }
+                    } label: { Image(systemName: "ellipsis") }
+                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                } else {
+                    SplitControls(node: node, workspace: workspace)
+                    ToolButton(workspace.zoom == nil ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left", "Toggle Zoom  ⌘↩", size: 22) {
+                        workspace.focus(node.id)
+                        workspace.zoom = workspace.zoom == nil ? node.id : nil
+                    }
                 }
                 ToolButton("xmark", "Close Pane  ⌘W", size: 22) { workspace.close(node.id) }
             }
@@ -93,6 +104,18 @@ struct Pane: View {
     }
 }
 
+extension Node {
+    func minimumSpan(vertical: Bool, sizes: [String: CGSize]) -> CGFloat {
+        if let children {
+            let a = children[0].minimumSpan(vertical: vertical, sizes: sizes)
+            let b = children[1].minimumSpan(vertical: vertical, sizes: sizes)
+            return down == vertical ? a + 9 + b : max(a, b)
+        }
+        let native = sizes[id] ?? .zero
+        return vertical ? max(115, native.height + 31) : max(235, native.width)
+    }
+}
+
 struct PaneTree: View {
     let node: Node
     @ObservedObject var workspace: Workspace
@@ -104,8 +127,12 @@ struct PaneTree: View {
             GeometryReader { proxy in
                 let down = node.down == true
                 let available = max(1, (down ? proxy.size.height : proxy.size.width) - 9)
-                let minimum = min(0.45, (down ? 95.0 : 195.0) / available)
-                let ratio = max(minimum, min(1 - minimum, liveRatio ?? node.ratio ?? 0.5))
+                let a = parts[0].minimumSpan(vertical: down, sizes: workspace.minimums)
+                let b = parts[1].minimumSpan(vertical: down, sizes: workspace.minimums)
+                let span = max(available, a + b)
+                let minimum = max(0.02, min(0.98, a / span))
+                let maximum = max(minimum, min(0.98, 1 - b / span))
+                let ratio = max(minimum, min(maximum, liveRatio ?? node.ratio ?? 0.5))
                 let first = (available * ratio).rounded()
                 let layout = down ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
                 layout {
@@ -113,7 +140,7 @@ struct PaneTree: View {
                         .frame(width: down ? nil : first, height: down ? first : nil)
                     SplitDivider(verticalStack: down, onDrag: { delta, finished in
                         if dragOrigin == nil { dragOrigin = ratio }
-                        let next = max(minimum, min(1 - minimum, (dragOrigin ?? ratio) + delta / available))
+                        let next = max(minimum, min(maximum, (dragOrigin ?? ratio) + delta / available))
                         liveRatio = next
                         if finished {
                             workspace.send(["resize", node.id, String(Double(next))])

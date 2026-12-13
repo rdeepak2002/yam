@@ -32,6 +32,22 @@ fn main() -> Result<()> {
         }
         _ => {
             let request = Request::parse();
+            if let Action::App {
+                file: Some(file), ..
+            } = &request.command
+                && let Some(i) = args.iter().position(|s| s == "--file")
+            {
+                args[i + 1] = std::fs::canonicalize(file)?.to_string_lossy().into_owned();
+            }
+            if let Action::Inspect = request.command {
+                let state = server::load(&root)?;
+                let id = request
+                    .from
+                    .or_else(|| env::var("YAM_PANE").ok())
+                    .unwrap_or_else(|| state.selected().id.clone());
+                println!("{}", serde_json::to_string_pretty(&state.inspect(&id)?)?);
+                return Ok(());
+            }
             if let Action::Send { .. } | Action::Capture { .. } = request.command {
                 return session::interact(&server::load(&root)?, &request.command);
             }

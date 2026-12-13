@@ -1,0 +1,80 @@
+import AppKit
+
+/// Launch applications through Launch Services. Never interpret an agent's
+/// requested app name as a path, URL, shell command or command line argument.
+@MainActor
+enum ApplicationSource {
+    private static func appURL(_ name: String, prior: WindowSource?) throws -> URL {
+        let system = NSWorkspace.shared
+        if let prior {
+            if let path = prior.appPath, let bundle = Bundle(path: path),
+               bundle.bundleIdentifier == prior.bundle { return bundle.bundleURL }
+            if let url = system.urlForApplication(withBundleIdentifier: prior.bundle) { return url }
+            throw AttachError(reason: "Reinstall \(prior.application) to restore this pane.")
+        }
+        guard !name.contains("/"), !name.isEmpty else { throw AttachError(reason: "Enter an application name.") }
+        if let url = system.urlForApplication(withBundleIdentifier: name) { return url }
+        let leaf = name.hasSuffix(".app") ? name : name + ".app"
+        for folder in ["/Applications", "/System/Applications", "/System/Applications/Utilities",
+                       NSHomeDirectory() + "/Applications"] {
+            let url = URL(filePath: folder).appendingPathComponent(leaf)
+            if Bundle(url: url)?.bundleIdentifier != nil { return url }
+        }
+        throw AttachError(reason: "Could not find \(name). Install it in Applications or use its bundle ID.")
+    }
+
+    static func resolve(_ name: String, previous: WindowSource?, launch: Node.Launch?, parent: NSWindow?) async throws -> WindowSource {
+        if previous == nil && launch?.file == nil && launch?.url == nil {
+            let matches = try await WindowSource.windows().filter { $0.application.caseInsensitiveCompare(name) == .orderedSame }
+            if matches.count == 1 { return matches[0] }
+        }
+        let url = try appURL(name, prior: previous)
+        guard let bundle = Bundle(url: url)?.bundleIdentifier,
+              bundle != Bundle.main.bundleIdentifier, !bundle.hasPrefix("dev.yam.workspace") else {
+            throw AttachError(reason: "Choose another application.")
+        }
+        let windows = try await WindowSource.windows().filter { $0.bundle == bundle }
+        let priorDocument = (previous?.document.flatMap { URL(string: $0) } ?? launch?.file.map { URL(filePath: $0) }).flatMap {
+            $0.isFileURL && FileManager.default.fileExists(atPath: $0.path) ? $0 : nil
+        }
+        func match(_ list: [WindowSource]) -> WindowSource? {
+            if let priorDocument {
+                return list.first { WindowPlacement($0)?.document == priorDocument.absoluteString
+                    || $0.title.contains(priorDocument.path(percentEncoded: false)) }
+            }
+            if let previous {
+                let exact = list.filter { $0.title == previous.title }
+                if exact.count == 1 { return exact.first }
+                if previous.document != nil { return nil }
+                if !windows.isEmpty { return nil }
+            }
+            return list.count == 1 ? list.first : nil
+        }
+        let page = launch?.url.flatMap { URL(string: $0) }
+        if page == nil, let source = match(windows) { return source }
+        if !windows.isEmpty && priorDocument == nil && page == nil {
+            throw AttachError(reason: "Choose the right \(name) document from the window picker.")
+        }
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = false
+        config.addsToRecentItems = false
+        let app: NSRunningApplication
+        if let target = priorDocument ?? page {
+            app = try await NSWorkspace.shared.open([target], withApplicationAt: url, configuration: config)
+        } else {
+            guard previous?.document == nil, launch?.file == nil else { throw AttachError(reason: "The saved document has moved.") }
+            app = try await NSWorkspace.shared.openApplication(at: url, configuration: config)
+        }
+        for _ in 0..<48 {
+            try await Task.sleep(for: .milliseconds(250))
+            if app.isTerminated { break }
+            let list = try await WindowSource.windows().filter { $0.pid == app.processIdentifier && $0.bundle == bundle }
+            let created = list.filter { item in !windows.contains { $0.window == item.window } }
+            if let target = match(list) ?? (created.count == 1 ? created.first : nil) {
+                if NSApp.isActive { parent?.orderFrontRegardless() }
+                return target
+            }
+        }
+        throw AttachError(reason: "Waiting for a usable \(name) window. Finish startup or choose a window.")
+    }
+}

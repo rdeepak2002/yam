@@ -109,8 +109,9 @@ final class TerminalView: NSView {
     deinit { if let surface { ghostty_surface_free(surface) } }
 
     func event(_ name: String, _ text: String) {
-        if name == "title" && (text.isEmpty || text == ProcessInfo.processInfo.hostName) { return }
-        workspace?.send(["--from", id, name, String(text.prefix(200))])
+        if name == "title" && (text.isEmpty || text == ProcessInfo.processInfo.hostName || text.hasSuffix(".local")) { return }
+        let event = name == "title" && workspace?.agents[id] == nil ? "caption" : name
+        workspace?.send(["--from", id, event, String(text.prefix(200))])
     }
 
     func didExit() {

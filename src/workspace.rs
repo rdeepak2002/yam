@@ -64,6 +64,18 @@ pub struct Request {
 #[derive(Debug, Subcommand)]
 pub enum Action {
     List,
+    /// Describe the caller's space, its tabs and what each pane is displaying.
+    Inspect,
+    /// Open or reuse a live local application pane next to the caller.
+    App {
+        name: String,
+        /// Local project document to reopen after the source process exits.
+        #[arg(long, conflicts_with = "url")]
+        file: Option<String>,
+        /// HTTP(S) page to open in the user's installed browser.
+        #[arg(long)]
+        url: Option<String>,
+    },
     Space(Preset),
     Tab(Preset),
     Split(Preset),
@@ -85,6 +97,10 @@ pub enum Action {
         path: String,
     },
     Title {
+        title: String,
+    },
+    #[command(hide = true)]
+    Caption {
         title: String,
     },
     Notify {
@@ -123,6 +139,15 @@ pub struct Pane {
     pub alert: String,
     #[serde(default)]
     pub via: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launch: Option<Box<AppLaunch>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AppLaunch {
+    pub application: String,
+    pub file: Option<String>,
+    pub url: Option<String>,
 }
 
 impl Pane {
@@ -172,6 +197,7 @@ impl Pane {
             resume: preset.resume.clone().unwrap_or_default(),
             alert: String::new(),
             via: None,
+            launch: None,
         })
     }
 }
@@ -268,15 +294,19 @@ impl Tab {
 pub struct Space {
     pub id: String,
     pub name: String,
+    // Treat names from older snapshots as user-owned.
+    #[serde(default)]
+    pub automatic: bool,
     pub active: String,
     pub tabs: Vec<Tab>,
 }
 
 impl Space {
-    fn new(tab: Tab, name: String) -> Self {
+    fn new(tab: Tab, name: String, automatic: bool) -> Self {
         Self {
             id: id(),
             name,
+            automatic,
             active: tab.id.clone(),
             tabs: vec![tab],
         }
@@ -291,6 +321,35 @@ pub struct Workspace {
 }
 
 impl Workspace {
+    /// Agent-visible metadata only. Commands, environment, alerts, capture
+    /// handles and URL credentials do not belong in the remote control plane.
+    pub fn inspect(&self, source: &str) -> Result<serde_json::Value> {
+        use serde_json::json;
+        let space = self
+            .spaces
+            .iter()
+            .find(|s| s.tabs.iter().any(|t| t.root.pane(source).is_some()))
+            .context("Unknown pane")?;
+        let tabs: Vec<_> = space.tabs.iter().map(|tab| {
+            let mut keys = Vec::new();
+            tab.root.visit(&mut keys);
+            let panes: Vec<_> = keys.iter().filter_map(|id| tab.root.pane(id)).map(|pane| {
+                let url = (pane.kind == Kind::Browser).then(|| url::Url::parse(&pane.value).ok()).flatten()
+                    .filter(|url| matches!(url.scheme(), "http" | "https"))
+                    .map(|url| format!("{}{}", url.origin().ascii_serialization(), url.path()));
+                json!({
+                    "id":pane.id, "kind":pane.kind, "host":pane.host, "via":pane.via, "url":url,
+                    "name":pane.name, "title":pane.title, "cwd":pane.cwd, "needs_attention":!pane.alert.is_empty()
+                })
+            }).collect();
+            json!({"id":tab.id, "name":tab.name, "active_pane":tab.active, "panes":panes})
+        }).collect();
+        Ok(
+            json!({"id":space.id, "name":space.name, "in_foreground":self.active==space.id,
+            "your_pane":source, "active_tab":space.active, "tabs":tabs}),
+        )
+    }
+
     pub fn new(cwd: &str) -> Self {
         let folder = Path::new(cwd)
             .file_name()
@@ -304,7 +363,7 @@ impl Workspace {
             None,
         )
         .expect("local shell is valid");
-        let space = Space::new(Tab::new(pane), folder.to_owned());
+        let space = Space::new(Tab::new(pane), folder.to_owned(), true);
         Self {
             version: 1,
             active: space.id.clone(),
@@ -450,7 +509,83 @@ impl Workspace {
             .clone()
             .unwrap_or_else(|| self.selected().id.clone());
         match &request.command {
-            Action::List => {}
+            Action::List | Action::Inspect => {}
+            Action::App { name, file, url } => {
+                let name = name.trim();
+                let name = if name.eq_ignore_ascii_case("chrome") {
+                    "Google Chrome"
+                } else {
+                    name
+                };
+                ensure!(
+                    !name.is_empty()
+                        && name.len() < 160
+                        && name.chars().any(char::is_alphanumeric)
+                        && name
+                            .chars()
+                            .all(|c| c.is_alphanumeric() || ".-_ ()+".contains(c)),
+                    "Use an installed application name or bundle ID"
+                );
+                self.focus(&key)?;
+                let file = file
+                    .as_deref()
+                    .map(|path| {
+                        ensure!(
+                            self.selected().host == "local",
+                            "Documents must already be on the Mac"
+                        );
+                        let path = Path::new(path);
+                        ensure!(
+                            path.is_absolute() && path.is_file(),
+                            "Supply the full path of a local document"
+                        );
+                        Ok::<_, anyhow::Error>(path.canonicalize()?.to_string_lossy().into_owned())
+                    })
+                    .transpose()?;
+                if let Some(target) = url {
+                    let parsed = url::Url::parse(target)?;
+                    ensure!(
+                        matches!(parsed.scheme(), "http" | "https")
+                            && parsed.has_host()
+                            && parsed.username().is_empty()
+                            && parsed.password().is_none(),
+                        "Expected an HTTP or HTTPS address without credentials"
+                    );
+                }
+                let launch = AppLaunch {
+                    application: name.to_owned(),
+                    file,
+                    url: url.clone(),
+                };
+                let space = self.spaces.iter().find(|s| s.id == self.active).unwrap();
+                let tab = space.tabs.iter().find(|t| t.id == space.active).unwrap();
+                let mut ids = Vec::new();
+                tab.root.visit(&mut ids);
+                let value = format!("app:{name}");
+                for id in ids {
+                    let pane = tab.root.pane(&id).unwrap();
+                    if pane.kind == Kind::Window
+                        && (pane.launch.as_deref() == Some(&launch)
+                            || (launch.file.is_none()
+                                && launch.url.is_none()
+                                && (pane.value.eq_ignore_ascii_case(&value)
+                                    || pane.title.eq_ignore_ascii_case(name))))
+                    {
+                        return self.focus(&id);
+                    }
+                }
+                self.apply(&Request {
+                    from: Some(key),
+                    command: Action::Split(Preset {
+                        kind: Some(Kind::Window),
+                        value: Some(value),
+                        name: Some(name.to_owned()),
+                        ..Preset::default()
+                    }),
+                })?;
+                let id = self.selected().id.clone();
+                self.pane_mut(&id)?.launch = Some(Box::new(launch));
+            }
             Action::Preview { url } => {
                 let origin = self
                     .pane(&key)
@@ -493,12 +628,13 @@ impl Workspace {
                     .unwrap();
                 match request.command {
                     Action::Space(_) => {
-                        let name = if pane.name.is_empty() {
+                        let automatic = pane.name.is_empty();
+                        let name = if automatic {
                             format!("Space {}", self.spaces.len() + 1)
                         } else {
                             std::mem::take(&mut pane.name)
                         };
-                        let space = Space::new(Tab::new(pane), name);
+                        let space = Space::new(Tab::new(pane), name, automatic);
                         self.active.clone_from(&space.id);
                         self.spaces.push(space);
                     }
@@ -532,8 +668,22 @@ impl Workspace {
             Action::Rename { id, name } => {
                 for space in &mut self.spaces {
                     if space.id == *id {
-                        ensure!(!name.is_empty(), "Provide a name for this space");
-                        space.name.clone_from(name);
+                        space.automatic = name.trim().is_empty();
+                        space.name = if space.automatic {
+                            space
+                                .tabs
+                                .iter()
+                                .flat_map(|t| {
+                                    let mut keys = Vec::new();
+                                    t.root.visit(&mut keys);
+                                    keys.into_iter().filter_map(|id| t.root.pane(&id))
+                                })
+                                .find(|p| p.kind.is_terminal() && !p.title.is_empty())
+                                .map(|p| p.title.clone())
+                                .unwrap_or_else(|| "Workspace".into())
+                        } else {
+                            name.trim().to_owned()
+                        };
                         return Ok(());
                     }
                     for tab in &mut space.tabs {
@@ -557,7 +707,19 @@ impl Workspace {
                 ensure!(!path.is_empty(), "Provide a folder");
                 self.pane_mut(&key)?.cwd.clone_from(path);
             }
-            Action::Title { title } => self.pane_mut(&key)?.title.clone_from(title),
+            Action::Title { title } | Action::Caption { title } => {
+                let pane = self.pane_mut(&key)?;
+                pane.title.clone_from(title);
+                if matches!(request.command, Action::Title { .. })
+                    && pane.kind.is_terminal()
+                    && !title.trim().is_empty()
+                    && let Some(space) = self.spaces.iter_mut().find(|s| {
+                        s.automatic && s.tabs.iter().any(|tab| tab.root.pane(&key).is_some())
+                    })
+                {
+                    space.name = title.trim().chars().take(100).collect();
+                }
+            }
             Action::Notify { message } => self.pane_mut(&key)?.alert.clone_from(message),
             Action::Clear => self.pane_mut(&key)?.alert.clear(),
             Action::Navigate { value } => self.pane_mut(&key)?.value.clone_from(value),
@@ -577,6 +739,60 @@ mod tests {
         )?)?;
         next.validate()?;
         *state = next;
+        Ok(())
+    }
+
+    #[test]
+    fn titles_follow_work_unless_the_space_has_an_explicit_name() -> Result<()> {
+        let mut state = Workspace::new("/work");
+        let id = state.active.clone();
+        run(&mut state, &["tab", "codex"])?;
+        run(&mut state, &["title", "Refine Blender lighting"])?;
+        assert_eq!(state.spaces[0].name, "Refine Blender lighting");
+        run(&mut state, &["rename", &id, "Design"])?;
+        let mut state: Workspace = serde_json::from_slice(&serde_json::to_vec(&state)?)?;
+        run(&mut state, &["title", "Edit materials"])?;
+        assert_eq!(state.spaces[0].name, "Design");
+        run(&mut state, &["rename", &id, ""])?;
+        assert_eq!(state.spaces[0].name, "Edit materials");
+        run(&mut state, &["caption", "zsh"])?;
+        assert_eq!(state.spaces[0].name, "Edit materials");
+        Ok(())
+    }
+
+    #[test]
+    fn inspect_and_launch_are_scoped_to_the_calling_space() -> Result<()> {
+        let mut state = Workspace::new("/work");
+        run(
+            &mut state,
+            &[
+                "tab",
+                "command",
+                "--value",
+                "secret_payload",
+                "--ssh",
+                "demo",
+            ],
+        )?;
+        let source = state.selected().id.clone();
+        run(
+            &mut state,
+            &["preview", "http://127.0.0.1:4000/path?token=secret_url"],
+        )?;
+        run(&mut state, &["space", "--name", "secret_space"])?;
+        let info = state.inspect(&source)?;
+        assert!(!info.to_string().contains("secret_"));
+        assert_eq!(info["in_foreground"], false);
+        assert_eq!(
+            info["tabs"][1]["panes"][1]["url"],
+            "http://127.0.0.1:4000/path"
+        );
+        run(&mut state, &["--from", &source, "app", "Blender"])?;
+        let launched = state.selected().clone();
+        assert_eq!(launched.host, "local");
+        run(&mut state, &["--from", &source, "app", "blender"])?;
+        assert_eq!(state.selected().id, launched.id);
+        assert!(run(&mut state, &["app", "/tmp/Unknown.app"]).is_err());
         Ok(())
     }
 

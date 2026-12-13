@@ -10,6 +10,9 @@ struct WindowSource: Codable, Identifiable, Sendable {
     let bundle: String
     let tabID: Int?
     let browserWindow: Int?
+    var appPath: String?
+    var document: String?
+    var requested: String?
     var id: String { "\(pid)-\(window)-\(tabID ?? 0)" }
     var display: String { title.isEmpty ? application : title }
     var encoded: String { (try? JSONEncoder().encode(self).base64EncodedString()) ?? "" }
@@ -40,7 +43,8 @@ struct WindowSource: Codable, Identifiable, Sendable {
                   !(item.title ?? "").hasPrefix("AutoFill (") else { return nil }
             return WindowSource(window: item.windowID, pid: owner.processID,
                                 application: owner.applicationName, title: item.title ?? "",
-                                bundle: owner.bundleIdentifier, tabID: nil, browserWindow: nil)
+                                bundle: owner.bundleIdentifier, tabID: nil, browserWindow: nil,
+                                appPath: NSRunningApplication(processIdentifier: owner.processID)?.bundleURL?.path)
         }.sorted { $0.application.localizedStandardCompare($1.application) == .orderedAscending }
     }
 }

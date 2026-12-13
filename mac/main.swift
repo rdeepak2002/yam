@@ -54,19 +54,21 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
             button.setFrameOrigin(point)
         }
     }
-    func windowDidMove(_ notification: Notification) { workspace.forEachVisibleWindow { $0.fit() } }
+    func windowDidMove(_ notification: Notification) {
+        for case let view as EmbeddedWindow in workspace.views.values { view.followWorkspace(window) }
+    }
     func windowDidResize(_ notification: Notification) { positionControls() }
-    func windowDidEndLiveResize(_ notification: Notification) { workspace.forEachVisibleWindow { $0.fit() } }
+    func windowDidEndLiveResize(_ notification: Notification) { windowDidMove(notification) }
     func windowDidEnterFullScreen(_ notification: Notification) { workspace.forEachVisibleWindow { $0.fit() } }
     func windowDidExitFullScreen(_ notification: Notification) {
         positionControls()
         workspace.forEachVisibleWindow { $0.fit() }
     }
-    func windowWillMiniaturize(_ notification: Notification) { workspace.forEachVisibleWindow { $0.setParked(true) } }
-    func windowDidDeminiaturize(_ notification: Notification) { workspace.forEachVisibleWindow { $0.setParked(false) } }
-    func applicationDidHide(_ notification: Notification) { workspace.forEachVisibleWindow { $0.setParked(true) } }
+    func windowWillMiniaturize(_ notification: Notification) { workspace.parkWindows(true) }
+    func windowDidDeminiaturize(_ notification: Notification) { workspace.parkWindows(false) }
+    func applicationDidHide(_ notification: Notification) { workspace.parkWindows(true) }
     func applicationDidUnhide(_ notification: Notification) {
-        if !window.isMiniaturized { workspace.forEachVisibleWindow { $0.setParked(false) } }
+        if !window.isMiniaturized { workspace.parkWindows(false) }
     }
     func windowWillClose(_ notification: Notification) { NSApp.terminate(nil) }
     func applicationWillTerminate(_ notification: Notification) { workspace.stop() }

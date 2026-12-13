@@ -10,18 +10,20 @@ case "$mode" in
 esac
 bundle=dist/YAM.app
 identifier=dev.yam.workspace
-if [[ ${YAM_DEVELOPMENT:-0} == 1 ]]; then
-    bundle=dist/YAM-Dev.app
-    identifier=dev.yam.workspace.dev
-fi
+case ${YAM_DEVELOPMENT:-0} in
+    1) name=YAM-Dev; identifier=dev.yam.workspace.dev ;;
+    qa) name=YAM-QA; identifier=dev.yam.workspace.qa ;;
+    *) name=YAM ;;
+esac
+bundle=dist/$name.app
 app="$bundle/Contents"
 ghostty=.build/ghostty-1.4.0
 kit=$ghostty/macos/GhosttyKit.xcframework/macos-arm64
 mkdir -p "$app/MacOS" "$app/Helpers" "$app/Resources"
 cp mac/Info.plist "$app/"
-if [[ ${YAM_DEVELOPMENT:-0} == 1 ]]; then
+if [[ $name != YAM ]]; then
     plutil -replace CFBundleIdentifier -string "$identifier" "$app/Info.plist"
-    plutil -replace CFBundleName -string YAM-Dev "$app/Info.plist"
+    plutil -replace CFBundleName -string "$name" "$app/Info.plist"
 fi
 cp "target/$mode/yam" "$app/Helpers/yam"
 cp mac/terminal.conf "$app/Resources/"

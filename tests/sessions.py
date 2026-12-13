@@ -98,6 +98,16 @@ def exercise(host):
                 cli("send", pane, "export YAM_PROBE=alive; yam notify probe-ready", "--enter")
                 wait_for(lambda: alert() == "probe-ready", "agent notification")
                 print("Agent control passed", flush=True)
+                cli("send", pane, 'yam app "YAM Test Viewer"; yam inspect | python3 -c '
+                    + shlex.quote('import json,sys,os; s=json.load(sys.stdin); '
+                    'assert s["your_pane"]==os.environ["YAM_PANE"]; '
+                    'print("space-result-"+s["tabs"][-1]["panes"][-1]["name"])'), "--enter")
+                wait_for(lambda: "space-result-YAM Test Viewer" in capture(), "space inspection")
+                state = json.loads(cli("list"))
+                root = state["spaces"][0]["tabs"][-1]["root"]
+                assert root["children"][1]["host"] == "local"
+                cli("close", root["children"][1]["id"])
+                print("Agent app request and scoped space inspection passed", flush=True)
             with server(), attached(pane):
                 cli("send", pane, 'echo "marker-$YAM_PROBE"', "--enter")
                 wait_for(lambda: "marker-alive" in capture(), "surviving shell")

@@ -28,8 +28,14 @@ yam split shell --ssh my-machine
 yam tab codex
 yam cwd "$PWD"
 yam notify "Ready to review"
+yam inspect
+yam app Blender
+yam app Blender --file "/absolute/path/to/scene.blend"
+yam app Chrome --url https://example.org
 yam preview http://127.0.0.1:3000/
 ```
+
+An agent can inspect the panes and tabs in its own space from the Mac or over SSH. Use `yam title "Task"` to update an automatic space name. A manual name stays fixed until cleared. A named app request reuses a corresponding pane in that tab when possible. Local launches also accept a project file or a web URL. Recovery can reopen a saved document. Unsaved work depends on the application's own recovery.
 
 The workspace defaults to `~/.yam`. Set `YAM_HOME` to a dedicated folder to isolate runs. Add `AGENTS.md` there to customize the [agent instructions](runtime/AGENTS.md) and `terminal.conf` to customize Ghostty. See [session and browser details](docs/architecture/03-sessions.md) for recovery behavior and current limits.
 

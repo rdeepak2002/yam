@@ -2,7 +2,7 @@ use crate::server;
 use crate::workspace::{Action, Pane, Workspace};
 use anyhow::{Context, Result, bail, ensure};
 use std::fs;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
@@ -115,10 +115,11 @@ fn observe(root: &Path, pane: &Pane) -> Result<std::process::Child> {
     sleep 0.2
 done"#;
     let mut child = shell(pane, script, false)
-        .stdin(Stdio::null())
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()?;
     let output = child.stdout.take().unwrap();
+    let mut input = child.stdin.take().unwrap();
     let root = root.to_owned();
     let id = pane.id.clone();
     let remote = pane.host != "local";
@@ -128,6 +129,18 @@ done"#;
                 continue;
             };
             if args.is_empty() {
+                continue;
+            }
+            if let [op, token] = args.as_slice()
+                && op == "_inspect"
+                && uuid::Uuid::try_parse(token).is_ok()
+            {
+                if let Ok(info) = server::load(&root).and_then(|state| state.inspect(&id)) {
+                    let reply = serde_json::json!([token, info]);
+                    if writeln!(input, "{reply}").is_err() {
+                        break;
+                    }
+                }
                 continue;
             }
             if args == ["_attached"] {
@@ -146,6 +159,7 @@ done"#;
             if remote {
                 match args[0].as_str() {
                     "title" | "notify" | "cwd" | "clear" | "preview" => {}
+                    "app" if args.len() == 2 => {}
                     "split" | "space" | "tab"
                         if !args.iter().any(|arg| {
                             arg.starts_with("--local")

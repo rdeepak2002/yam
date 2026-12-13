@@ -10,6 +10,13 @@ final class WindowPlacement {
     private var applied: CGRect?
     private var request: CGRect?
     private var minimizedByUs = false
+    private(set) var minimum = CGSize.zero
+    var document: String? {
+        var item: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXDocumentAttribute as CFString, &item) == .success,
+              let path = item as? String, let url = URL(string: path), url.isFileURL else { return nil }
+        return url.absoluteString
+    }
 
     init?(_ source: WindowSource) {
         guard AXIsProcessTrusted(), let frame = windowFrame(source.window) else { return nil }
@@ -72,6 +79,21 @@ final class WindowPlacement {
         if !minimizedByUs, let applied, !applied.near(current) { request = nil }
     }
 
+    // A hidden tab still belongs to this workspace. Keep it covered when
+    // the workspace moves, without animating it into or out of the Dock.
+    func tuckBehind(_ window: NSWindow) {
+        guard let primary = NSScreen.screens.first, !minimizedByUs, var rect = applied else { return }
+        let origin = CGPoint(x: (window.frame.midX - rect.width / 2).rounded(),
+                             y: (primary.frame.height - window.frame.midY - rect.height / 2).rounded())
+        guard rect.origin != origin else { return }
+        rect.origin = origin
+        if let value = AXValueCreate(.cgPoint, &rect.origin) {
+            AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, value)
+            applied = Self.frame(of: element)
+            request = nil
+        }
+    }
+
     func park(_ shouldPark: Bool) {
         guard minimizedByUs != shouldPark else { return }
         let key = kAXMinimizedAttribute as CFString
@@ -101,6 +123,22 @@ final class WindowPlacement {
             setFrame(target)
         }
         applied = Self.frame(of: element)
+        if let rect = applied {
+            if abs(rect.width - target.width) > 1 { minimum.width = rect.width }
+            if abs(rect.height - target.height) > 1 { minimum.height = rect.height }
+            // The pane may be at a screen edge or part of a nested split
+            // whose aggregate minimum is larger than the workspace.
+            let outer = CGRect(x: window.frame.minX, y: primary.frame.height - window.frame.maxY,
+                               width: window.frame.width, height: window.frame.height).insetBy(dx: 6, dy: 6)
+            var centered = CGPoint(
+                x: max(outer.minX, min(outer.maxX - rect.width, (target.midX - rect.width / 2).rounded())),
+                y: max(outer.minY, min(outer.maxY - rect.height, (target.midY - rect.height / 2).rounded())))
+            guard rect.origin != centered else { return }
+            if let position = AXValueCreate(.cgPoint, &centered) {
+                AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, position)
+                applied = Self.frame(of: element)
+            }
+        }
     }
 
     func restore() {

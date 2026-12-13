@@ -21,6 +21,9 @@ Use expendable documents in an isolated YAM_HOME. Record macOS and app versions 
 
 ## Geometry and lifetime
 
+- [ ] Verify Calculator stays at natural size in large panes and cannot extend beyond the outer window in small panes. Measure source stacking after individual clicks, rapid clicks and drag, including after mouse-up. Keep the divider grip visible on hover and after focus loss.
+- [ ] Check Slack, Obsidian, Blender, a dedicated Chrome window and an existing Chrome tab. For each, verify identity, click, keyboard, switching to a terminal, app restart and document or URL recovery using disposable content.
+
 - [ ] Attach at a different size. Repeatedly resize an adjacent terminal, side rail and workspace. Full application stays visible. Preserve aspect ratio below the native minimum.
 - [ ] Drag horizontal and vertical dividers into both neighbors. Double-click reset. Verify actual split ratios survive relaunch. Resize an underlying native edge and check for feedback loops.
 - [ ] Move YAM, including across displays with different scale factors and negative origins. Check placement and pointer accuracy. Disconnect a display and restore.

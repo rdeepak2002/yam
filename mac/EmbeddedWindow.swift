@@ -31,7 +31,8 @@ final class EmbeddedWindow: NSView {
         guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGEventSetWindowLocation") else { return nil }
         return unsafeBitCast(symbol, to: SetLocalPoint.self)
     }()
-    private let source: WindowSource?
+    private var source: WindowSource?
+    private var recoveries = [Date]()
     private let display = AVSampleBufferDisplayLayer()
     private let message = NSTextField(wrappingLabelWithString: "")
     private let retry = NSButton(title: "Reconnect", target: nil, action: nil)
@@ -41,12 +42,15 @@ final class EmbeddedWindow: NSView {
     private var check: Task<Void, Never>?
     private var generation = UUID()
     private var originalTab: Int?
-    private var sourceRect: CGRect = .zero
+    private var sourceRect: CGRect = .zero {
+        didSet { if oldValue.size != sourceRect.size { updateDisplayFrame() } }
+    }
+    private var inputDeadline = ContinuousClock.now
+    private var cover: Task<Void, Never>?
     private var placement: WindowPlacement?
     private var routing = false
     private var queued = [CGEvent]()
     private var fitTask: Task<Void, Never>?
-    private var parkTask: Task<Void, Never>?
     private var tracking: NSTrackingArea?
     private var lastPoint: CGPoint?
     private var stopped = false
@@ -59,7 +63,7 @@ final class EmbeddedWindow: NSView {
         source = WindowSource.decode(pane.source)
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.backgroundColor = NSColor.black.cgColor
+        layer?.backgroundColor = NSColor(Ink.base).cgColor
         layer?.masksToBounds = true
         display.videoGravity = .resizeAspect
         layer?.addSublayer(display)
@@ -87,11 +91,21 @@ final class EmbeddedWindow: NSView {
 
     override func layout() {
         super.layout()
+        updateDisplayFrame()
+        scheduleFit()
+    }
+
+    private var imageScale: CGFloat {
+        min(1, bounds.width / max(sourceRect.width, 1), bounds.height / max(sourceRect.height, 1))
+    }
+
+    private func updateDisplayFrame() {
+        let width = sourceRect.width * imageScale
+        let height = sourceRect.height * imageScale
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        display.frame = bounds
+        display.frame = CGRect(x: bounds.midX - width / 2, y: bounds.midY - height / 2, width: width, height: height)
         CATransaction.commit()
-        scheduleFit()
     }
 
     private func scheduleFit() {
@@ -104,27 +118,30 @@ final class EmbeddedWindow: NSView {
     }
 
     func fit() {
-        guard window != nil, !stopped else { return }
-        if workspace?.settings.fitApps == true { placement?.fit(to: self) }
-        else { placement?.restore() }
+        guard window != nil, !stopped, let placement, let workspace else { return }
+        if workspace.settings.fitApps { placement.fit(to: self) }
+        else { placement.restore() }
+        let minimum = workspace.settings.fitApps ? placement.minimum : .zero
+        if workspace.minimums[pane.id] != minimum {
+            workspace.minimums[pane.id] = minimum
+        }
     }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard !stopped else { return }
         if window != nil {
-            parkTask?.cancel()
             placement?.park(false)
             connect()
             if workspace?.state?.pane.id == pane.id { workspace?.focusView(pane.id) }
         } else {
             suspend()
-            parkTask = Task { [weak self] in
-                do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
-                guard let self, window == nil, !stopped else { return }
-                placement?.park(true)
-            }
         }
+    }
+
+    func followWorkspace(_ parent: NSWindow) {
+        if window != nil { fit() }
+        else if workspace?.settings.fitApps == true { placement?.tuckBehind(parent) }
     }
 
     func setParked(_ parked: Bool) {
@@ -147,16 +164,29 @@ final class EmbeddedWindow: NSView {
     }
 
     @objc private func connect() {
-        guard !stopped, let source else {
-            show("Choose a window from Attach to Workspace.", canRetry: false)
-            return
-        }
+        guard !stopped else { return }
         suspend()
-        show("Connecting to \(source.application)…", canRetry: false)
+        show("Connecting to \(source?.application ?? pane.display)…", canRetry: false)
         let token = generation
         operation = Task { [weak self] in
             guard let self else { return }
             do {
+                if source == nil || source.map({ windowFrame($0.window) == nil }) == true {
+                    let old = source
+                    let requested = old?.requested ?? (pane.source.hasPrefix("app:") ? String(pane.source.dropFirst(4)) : nil)
+                    let name = requested ?? old?.application ?? pane.display
+                    show("Opening \(name)…", canRetry: false)
+                    guard old?.tabID == nil else {
+                        throw AttachError(reason: "The original Chrome tab is unavailable. Choose a live tab to reconnect.")
+                    }
+                    var current = try await ApplicationSource.resolve(name, previous: old, launch: pane.launch, parent: window)
+                    guard generation == token, !Task.isCancelled else { return }
+                    current.requested = requested
+                    source = current
+                    placement = nil
+                    workspace?.send(["--from", pane.id, "navigate", current.encoded])
+                }
+                guard let source else { throw AttachError(reason: "Choose an application window.") }
                 let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
                 guard generation == token, !Task.isCancelled else { return }
                 guard let target = content.windows.first(where: {
@@ -170,6 +200,8 @@ final class EmbeddedWindow: NSView {
                     if originalTab == nil { originalTab = previous }
                 }
                 if placement == nil { placement = WindowPlacement(source) }
+                updateDocument()
+                workspace?.send(["--from", pane.id, "caption", source.application])
                 fit()
                 sourceRect = windowFrame(source.window) ?? target.frame
                 let filter = SCContentFilter(desktopIndependentWindow: target)
@@ -177,8 +209,7 @@ final class EmbeddedWindow: NSView {
                 let sink = FrameSink(renderer: display.sampleBufferRenderer) { [weak self] reason in
                     DispatchQueue.main.async {
                         guard let self, self.generation == token else { return }
-                        self.suspend()
-                        self.show(reason, canRetry: true)
+                        self.recover(reason)
                     }
                 }
                 let active = SCStream(filter: filter, configuration: config, delegate: sink)
@@ -200,6 +231,27 @@ final class EmbeddedWindow: NSView {
         }
     }
 
+    private func updateDocument() {
+        guard var source, let doc = placement?.document, doc != source.document else { return }
+        source.document = doc
+        self.source = source
+        workspace?.send(["--from", pane.id, "navigate", source.encoded])
+    }
+
+    private func recover(_ error: String) {
+        suspend()
+        guard !stopped, window != nil else { return }
+        recoveries = recoveries.filter { Date().timeIntervalSince($0) < 60 }
+        guard recoveries.count < 3 else { show(error, canRetry: true); return }
+        recoveries.append(Date())
+        show("Restoring \(source?.application ?? pane.display)…", canRetry: true)
+        let seconds = recoveries.count
+        operation = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
+            self?.connect()
+        }
+    }
+
     private func monitor(_ source: WindowSource) {
         check = Task { [weak self] in
             while !Task.isCancelled {
@@ -207,10 +259,10 @@ final class EmbeddedWindow: NSView {
                 guard !Task.isCancelled, let self else { return }
                 fit()
                 guard let current = windowFrame(source.window) else {
-                    suspend()
-                    show("The original window closed.", canRetry: true)
+                    recover("The original window closed.")
                     return
                 }
+                updateDocument()
                 if let tab = source.tabID, let browser = source.browserWindow,
                    (try? Chrome.current(in: browser)) != tab {
                     suspend()
@@ -224,6 +276,7 @@ final class EmbeddedWindow: NSView {
                 let aligned = windowFrame(source.window) ?? current
                 if aligned.size != sourceRect.size { refreshSize(aligned) }
                 sourceRect = aligned
+                keepSourceBehind(source)
             }
         }
     }
@@ -253,6 +306,7 @@ final class EmbeddedWindow: NSView {
     }
 
     private func suspend() {
+        cover?.cancel()
         queued.removeAll()
         routing = false
         generation = UUID()
@@ -268,7 +322,6 @@ final class EmbeddedWindow: NSView {
     func stop() {
         guard !stopped else { return }
         stopped = true
-        parkTask?.cancel()
         suspend()
         placement?.restore()
         if let tab = source?.tabID, let browser = source?.browserWindow, let previous = originalTab, previous != tab {
@@ -291,7 +344,7 @@ final class EmbeddedWindow: NSView {
         guard let source, stream != nil, !display.isHidden, let original = event.cgEvent,
               sourceRect.width > 0, sourceRect.height > 0 else { return }
         let local = convert(event.locationInWindow, from: nil)
-        let scale = min(bounds.width / sourceRect.width, bounds.height / sourceRect.height)
+        let scale = imageScale
         guard scale > 0 else { return }
         let point = CGPoint(x: sourceRect.midX + (local.x - bounds.midX) / scale,
                             y: sourceRect.midY - (local.y - bounds.midY) / scale)
@@ -364,25 +417,61 @@ final class EmbeddedWindow: NSView {
     // keyboard focus *under* the workspace and keep YAM above their windows.
     // Only a click can begin a handoff. Never raise on hover, launch or restore.
     private func beginInput(_ source: WindowSource) {
+        keepPanelInFront(source)
         guard let window, !window.styleMask.contains(.fullScreen), let placement, let workspace, !routing,
               workspace.settings.needsFocus(source),
               let owner = NSRunningApplication(processIdentifier: source.pid), !owner.isActive else { return }
         routing = true
         let token = generation
-        let level = window.level
-        window.level = .floating
         placement.focus(source)
         window.orderFrontRegardless()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self, weak window] in
-            defer {
-                window?.level = level
-                if owner.isActive { window?.orderFrontRegardless() }
-            }
+            if owner.isActive { window?.orderFrontRegardless() }
             guard let self, self.generation == token else { return }
             routing = false
             defer { queued.removeAll() }
             guard !stopped, self.window != nil else { return }
             for event in queued { event.postToPid(source.pid) }
+        }
+    }
+
+    // An inactive app can order its own window to the front after mouse-up.
+    // Cover only this gesture and give up immediately if another app is chosen.
+    private func keepSourceBehind(_ source: WindowSource) {
+        guard let window, NSApp.isActive, window.isKeyWindow, !window.isMiniaturized,
+              let primary = NSScreen.screens.first else { return }
+        let center = CGPoint(x: sourceRect.midX, y: primary.frame.height - sourceRect.midY)
+        if window.frame.contains(center), NSWindow.windowNumber(at: center, belowWindowWithWindowNumber: 0) == Int(source.window) {
+            window.orderFrontRegardless()
+        }
+    }
+
+    private func keepPanelInFront(_ source: WindowSource) {
+        guard let window, !window.styleMask.contains(.fullScreen) else { return }
+        inputDeadline = .now + .milliseconds(450)
+        if cover != nil && cover?.isCancelled == false { return }
+        let level = window.level
+        window.level = .floating
+        cover = Task { [weak self, weak window] in
+            defer {
+                self?.cover = nil
+                window?.level = level
+                if let window, window.isVisible, !window.isMiniaturized, !NSApp.isHidden,
+                   NSApp.isActive || NSWorkspace.shared.frontmostApplication?.processIdentifier == source.pid {
+                    window.orderFrontRegardless()
+                }
+            }
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(45)) } catch { return }
+                guard let self, let window, window.isVisible, !window.isMiniaturized,
+                      let active = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+                      active == getpid() || active == source.pid else { return }
+                if active == source.pid && workspace?.settings.needsFocus(source) == false {
+                    NSApp.activate()
+                    window.makeKeyAndOrderFront(nil)
+                }
+                if ContinuousClock.now > inputDeadline && NSEvent.pressedMouseButtons == 0 { return }
+            }
         }
     }
 
