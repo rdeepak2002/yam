@@ -35,6 +35,9 @@ def emit(args):
 
 def attach():
     os.environ.update(YAM_PANE=pane, YAM_DIR=str(root), TERM="xterm-256color")
+    os.environ.setdefault("COLORTERM", "truecolor")
+    if sys.platform == "darwin" and "NO_COLOR" not in os.environ:
+        os.environ.setdefault("CLICOLOR", "1")
     folder = Path(preset["cwd"]).expanduser()
     if not folder.is_dir():
         print(f"Folder unavailable: {folder}. Starting in home.", file=sys.stderr)
@@ -60,13 +63,21 @@ set -g allow-passthrough on
 
 
 def observe():
+    print(json.dumps(["_attached"]), flush=True)
     previous = None
-    while True:
+    previous_agent = None
+    parent = os.getppid()
+    while parent != 1 and os.getppid() == parent:
         info = subprocess.run([*tmux, "display-message", "-p", "-t", "main",
-                               "#{pane_current_path}"], capture_output=True, text=True)
+                               "#{pane_current_command}\t#{pane_current_path}"], capture_output=True, text=True)
         if info.returncode:
             return
-        cwd = info.stdout.rstrip("\n")
+        name, _, cwd = info.stdout.rstrip("\n").partition("\t")
+        agent = {"codex": "Codex", "claude": "Claude Code", "pi": "Pi",
+                 "aider": "Aider", "gemini": "Gemini", "opencode": "OpenCode"}.get(name.lower(), "")
+        if agent != previous_agent:
+            print(json.dumps(["_agent", agent]), flush=True)
+            previous_agent = agent
         if cwd and cwd != previous:
             if previous is not None or preset["cwd"] == "~":
                 print(json.dumps(["cwd", cwd]), flush=True)

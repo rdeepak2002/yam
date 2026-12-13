@@ -120,6 +120,7 @@ final class TerminalView: NSView {
     }
 
     override var acceptsFirstResponder: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func becomeFirstResponder() -> Bool {
         if let surface { ghostty_surface_set_focus(surface, true) }
         if workspace?.state?.pane.id != id { workspace?.send(["focus", id]) }

@@ -1,0 +1,132 @@
+import AppKit
+
+/// Borrow a single resizable top-level window. Preserve the original geometry so
+/// that detaching never leaves an existing app trapped in the workspace.
+@MainActor
+final class WindowPlacement {
+    private let original: CGRect
+    private let element: AXUIElement
+    private let id: CGWindowID
+    private var applied: CGRect?
+    private var request: CGRect?
+    private var minimizedByUs = false
+
+    init?(_ source: WindowSource) {
+        guard AXIsProcessTrusted(), let frame = windowFrame(source.window) else { return nil }
+        let app = AXUIElementCreateApplication(source.pid)
+        AXUIElementSetMessagingTimeout(app, 0.25)
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success,
+              let windows = value as? [AXUIElement] else { return nil }
+        // Never guess which of several similarly positioned documents to move.
+        var candidates = windows.filter { window in
+            guard let rect = Self.frame(of: window) else { return false }
+            return rect.near(frame)
+        }
+        if candidates.count > 1 {
+            candidates = candidates.filter { window in
+                var title: CFTypeRef?
+                AXUIElementCopyAttributeValue(window, kAXTitleAttribute as CFString, &title)
+                return title as? String == source.title
+            }
+        }
+        guard candidates.count == 1, let target = candidates.first else { return nil }
+        AXUIElementSetMessagingTimeout(target, 0.25)
+        var full: CFTypeRef?
+        AXUIElementCopyAttributeValue(target, "AXFullScreen" as CFString, &full)
+        guard full as? Bool != true else { return nil }
+        element = target
+        original = frame
+        id = source.window
+    }
+
+    private static func frame(of element: AXUIElement) -> CGRect? {
+        var point: CFTypeRef?
+        var size: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &point) == .success,
+              AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &size) == .success,
+              let point, let size, CFGetTypeID(point) == AXValueGetTypeID(),
+              CFGetTypeID(size) == AXValueGetTypeID() else { return nil }
+        var rect = CGRect.zero
+        guard AXValueGetValue(point as! AXValue, .cgPoint, &rect.origin),
+              AXValueGetValue(size as! AXValue, .cgSize, &rect.size) else { return nil }
+        return rect
+    }
+
+    private func setFrame(_ frame: CGRect) {
+        var target = frame
+        if let origin = AXValueCreate(.cgPoint, &target.origin) {
+            AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, origin)
+        }
+        if let size = AXValueCreate(.cgSize, &target.size) {
+            AXUIElementSetAttributeValue(element, kAXSizeAttribute as CFString, size)
+        }
+        if let origin = AXValueCreate(.cgPoint, &target.origin) {
+            AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, origin)
+        }
+    }
+
+    // Enforce the last frame the app accepted. Comparing against the accepted
+    // size also allows for nonresizable windows and native minimum dimensions.
+    func invalidateIfMoved(_ current: CGRect) {
+        if !minimizedByUs, let applied, !applied.near(current) { request = nil }
+    }
+
+    func park(_ shouldPark: Bool) {
+        guard minimizedByUs != shouldPark else { return }
+        let key = kAXMinimizedAttribute as CFString
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, key, &value) == .success else { return }
+        if shouldPark && value as? Bool == true { return }
+        if AXUIElementSetAttributeValue(element, key, shouldPark ? kCFBooleanTrue : kCFBooleanFalse) == .success {
+            minimizedByUs = shouldPark
+            request = nil
+        }
+    }
+
+    func fit(to view: NSView) {
+        guard let window = view.window, let primary = NSScreen.screens.first,
+              view.bounds.width > 100, view.bounds.height > 60 else { return }
+        let screen = window.convertToScreen(view.convert(view.bounds, to: nil))
+        let target = CGRect(x: screen.minX.rounded(), y: (primary.frame.height - screen.maxY).rounded(),
+                            width: screen.width.rounded(), height: screen.height.rounded())
+        guard request != target, !minimizedByUs else { return }
+        request = target
+        if let actual = Self.frame(of: element), actual.size == target.size {
+            var point = target.origin
+            if let position = AXValueCreate(.cgPoint, &point) {
+                AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, position)
+            }
+        } else {
+            setFrame(target)
+        }
+        applied = Self.frame(of: element)
+    }
+
+    func restore() {
+        park(false)
+        guard let applied, let current = windowFrame(id), current.near(applied) else { return }
+        setFrame(original)
+        request = nil
+        self.applied = nil
+    }
+
+    func focus(_ source: WindowSource) {
+        guard let app = NSRunningApplication(processIdentifier: source.pid),
+              app.bundleIdentifier == source.bundle else { return }
+        let owner = AXUIElementCreateApplication(source.pid)
+        AXUIElementSetMessagingTimeout(owner, 0.2)
+        AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
+        NSApp.yieldActivation(to: app)
+        _ = app.activate(from: .current, options: [])
+        AXUIElementSetAttributeValue(owner, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+        AXUIElementPerformAction(element, kAXRaiseAction as CFString)
+    }
+}
+
+extension CGRect {
+    func near(_ other: CGRect) -> Bool {
+        abs(minX - other.minX) < 2 && abs(minY - other.minY) < 2 &&
+            abs(width - other.width) < 2 && abs(height - other.height) < 2
+    }
+}

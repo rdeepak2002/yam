@@ -41,10 +41,15 @@ struct WorkspaceView: View {
         .background(Ink.chrome).foregroundStyle(Ink.text)
         .font(.system(size: 13)).ignoresSafeArea().preferredColorScheme(.dark)
         .sheet(isPresented: Binding(get: { workspace.chooser != nil }, set: { if !$0 { workspace.chooser = nil } })) {
-            PresetSheet(workspace: workspace, operation: workspace.chooser ?? "split")
+            if let operation = workspace.chooser, operation.hasPrefix("attach-") {
+                WindowChooser(workspace: workspace, operation: String(operation.dropFirst(7)))
+            } else {
+                PresetSheet(workspace: workspace, operation: workspace.chooser ?? "split")
+            }
         }
         .sheet(isPresented: $workspace.searching) { switcher }
         .sheet(isPresented: $showHelp) { shortcuts }
+        .sheet(isPresented: $workspace.settingsOpen) { SettingsSheet(workspace: workspace) }
         .alert("YAM", isPresented: Binding(get: { workspace.error != nil }, set: { _ in workspace.error = nil })) {
             Button("OK") { workspace.error = nil }
         } message: { Text(workspace.error ?? "") }
@@ -76,6 +81,7 @@ struct WorkspaceView: View {
                 if !state.attention.isEmpty { Circle().fill(Ink.amber).frame(width: 7, height: 7).padding(3) }
             }
             ToolButton("keyboard", "Keyboard Shortcuts", size: 30) { showHelp = true }
+            ToolButton("gearshape", "Settings  ⌘,", size: 30) { workspace.settingsOpen = true }
         }
         .padding(.leading, 83).padding(.trailing, 11).frame(height: 44)
         .background(DragRegion())
@@ -90,6 +96,7 @@ struct WorkspaceView: View {
                 workspace.toggle("Machines")
             }
             ToolButton("globe", "Open Browser", size: 33) { workspace.create("split", ["browser"]) }
+            ToolButton("macwindow.badge.plus", "Attach Window or Chrome Tab", size: 33) { workspace.chooser = "attach-split" }
             Spacer()
             ToolButton("terminal", "New Terminal Tab  ⌘T", size: 33) { workspace.create("tab") }
             ToolButton("sidebar.left", "Toggle Sidebar  ⌘B", size: 33) {
@@ -140,23 +147,23 @@ struct WorkspaceView: View {
                     }
                 }.padding(.horizontal, 3).padding(.top, 4)
             }
-            if name == "Spaces" {
+            if name == "Spaces" && !workspace.agents.isEmpty {
                 Divider().padding(.horizontal, 6)
                 HStack {
-                    Text("Sessions").fontWeight(.semibold)
+                    Text("Agents").fontWeight(.semibold)
                     Spacer()
-                    Text(String(state.panes.filter(\.isTerminal).count)).foregroundStyle(Ink.muted)
+                    Text(String(workspace.agents.count)).foregroundStyle(Ink.muted)
                 }.padding(.horizontal, 10).frame(height: 36)
                 ScrollView {
                     VStack(spacing: 2) {
-                        ForEach(state.panes.filter(\.isTerminal)) { pane in
-                            ActionRow(icon: pane.message.isEmpty ? "terminal" : "bell.fill", name: pane.display,
+                        ForEach(state.panes.filter { workspace.agents[$0.id] != nil }) { pane in
+                            ActionRow(icon: pane.message.isEmpty ? "sparkles" : "bell.fill", name: pane.label.isEmpty ? workspace.agents[pane.id] ?? pane.display : pane.label,
                                       hint: pane.machine == "local" ? "Local" : pane.machine,
                                       color: pane.message.isEmpty ? Ink.green : Ink.amber) { workspace.focus(pane.id) }
                                 .help(pane.message.isEmpty ? pane.directory : pane.message)
                         }
                     }.padding(.horizontal, 3)
-                }.frame(height: min(160, CGFloat(max(1, state.panes.filter(\.isTerminal).count)) * 29 + 7))
+                }.frame(height: min(160, CGFloat(workspace.agents.count) * 29 + 7))
             }
         }.frame(maxHeight: .infinity)
     }
@@ -168,14 +175,18 @@ struct WorkspaceView: View {
                     HStack(spacing: 0) {
                         ForEach(Array(state.space.tabs.enumerated()), id: \.element.id) { index, tab in
                             let selected = state.space.active == tab.id
+                            let zoomed = selected && workspace.zoom != nil
                             HStack(spacing: 6) {
-                                Image(systemName: tab.root.leaves[0].symbol).foregroundStyle(selected ? Ink.accent : Ink.muted)
-                                Text(tab.display).lineLimit(1).truncationMode(.middle).frame(maxWidth: 180)
+                                PaneSymbol(icon: zoomed ? state.pane.symbol : tab.symbol, source: (zoomed ? state.pane : tab.root).appSource)
+                                    .foregroundStyle(selected ? Ink.accent : Ink.muted)
+                                Text(zoomed ? state.pane.display : tab.display).lineLimit(1).truncationMode(.middle).frame(maxWidth: 180)
                                     .foregroundStyle(selected ? Ink.text : Ink.muted)
                                 if workspace.modifier == .option && index < 9 {
                                     Text("⌥\(index + 1)").font(.system(size: 11)).foregroundStyle(Ink.accent)
                                 } else {
-                                    ToolButton("xmark", "Close Tab", size: 20) { workspace.close(tab.id) }
+                                    ToolButton("xmark", zoomed ? "Close Pane" : "Close Tab", size: 20) {
+                                        workspace.close(zoomed ? state.pane.id : tab.id)
+                                    }
                                 }
                             }.fixedSize().padding(.leading, 13).padding(.trailing, 6).frame(height: 36)
                                 .background(selected ? Ink.chrome : .clear)
@@ -194,8 +205,19 @@ struct WorkspaceView: View {
                 }
                 .onChange(of: state.space.active) { proxy.scrollTo(state.space.active) }
             }
-            ToolButton("chevron.left", "Previous Pane  ⌘[") { workspace.nextPane(-1) }
-            ToolButton("chevron.right", "Next Pane  ⌘]") { workspace.nextPane(1) }
+            if workspace.zoom != nil {
+                Button { workspace.zoom = nil } label: {
+                    Label("Restore split", systemImage: "arrow.down.right.and.arrow.up.left")
+                        .font(.system(size: 12)).foregroundStyle(Ink.accent)
+                }.buttonStyle(.plain).padding(.horizontal, 6)
+            }
+            if state.tab.root.children == nil || workspace.zoom != nil {
+                MachineLabel(node: state.pane).padding(.horizontal, 8)
+                SplitControls(node: state.pane, workspace: workspace)
+            } else {
+                ToolButton("chevron.left", "Previous Pane  ⌘[") { workspace.nextPane(-1) }
+                ToolButton("chevron.right", "Next Pane  ⌘]") { workspace.nextPane(1) }
+            }
             ToolButton("ellipsis", "Open Preset…") { workspace.chooser = "tab" }.padding(.trailing, 5)
         }.frame(height: 36).overlay(alignment: .bottom) { Ink.border.frame(height: 0.5) }
     }
@@ -204,13 +226,12 @@ struct WorkspaceView: View {
         HStack(spacing: 8) {
             Text(state.space.name)
             Image(systemName: "chevron.right").font(.system(size: 9))
-            Text(state.tab.display)
-            if state.tab.root.leaves.count > 1 {
+            if !state.tab.name.isEmpty && state.tab.name != state.pane.display {
+                Text(state.tab.name)
                 Image(systemName: "chevron.right").font(.system(size: 9))
-                Text(state.pane.display)
             }
+            Text(state.pane.display)
             Spacer()
-            if workspace.zoom != nil { Text("Zoomed  ⌘↩").foregroundStyle(Ink.accent) }
             Text("\(state.tab.root.leaves.count) \(state.tab.root.leaves.count == 1 ? "pane" : "panes")")
             Divider().frame(height: 12)
             Image(systemName: state.pane.machine == "local" ? "laptopcomputer" : "network")
@@ -278,9 +299,9 @@ struct SpaceRow: View {
             if expanded {
                 ForEach(space.tabs) { tab in
                     let pending = tab.root.leaves.contains { !$0.message.isEmpty }
-                    ActionRow(icon: tab.root.leaves[0].symbol, name: tab.display,
+                    ActionRow(icon: tab.symbol, name: tab.display,
                               hint: tab.root.leaves.count > 1 ? "\(tab.root.leaves.count)" : "",
-                              selected: selected && tab.id == space.active, color: pending ? Ink.amber : Ink.muted) {
+                              selected: selected && tab.id == space.active, color: pending ? Ink.amber : Ink.muted, source: tab.root.appSource) {
                         workspace.focus(tab.id)
                     }.padding(.leading, 19)
                 }

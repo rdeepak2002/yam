@@ -15,6 +15,12 @@ dist/YAM.app/Contents/MacOS/YAM
 
 YAM starts with a Ghostty terminal in the launch folder. Use ⌘N for a space, ⌘T for a tab, ⌘D for a right split or ⇧⌘D for a downward split. Add Option to pick a preset. Switch spaces with ⌘1–9, tabs with ⌥1–9 and panes with ⌘[ or ⌘]. Drag a divider to resize. Quit preserves running tmux sessions. Closing a terminal ends its session.
 
+The sidebar lists tabs under Spaces. Agents appears when YAM detects a recognized agent process. A plain terminal does not count as an agent. SSH panes show their host, connection state and a retry action during outages.
+
+Use the window button on the left rail to select an existing window or Chrome tab. Screen Recording allows the live view. Accessibility allows resizing and interaction. Chrome tab selection also requires Automation permission for Google Chrome. The gear button opens Settings. Focused app panes receive shortcuts by default. The keyboard button on each app pane overrides that choice. Click a different pane to return to YAM shortcuts.
+
+The app window feature is experimental. YAM owns the split size when auto-fit is enabled. Use the divider grip to resize or double-click it to reset. Some applications require native focus and may change the macOS menu bar. Use Show Original Window for a separate dialog. See [window behavior and limitations](docs/architecture/02-embedding.md) and the [scenario checklist](docs/window-tests.md).
+
 From a YAM terminal try these commands, substituting your SSH alias.
 
 ```sh

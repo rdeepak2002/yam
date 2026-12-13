@@ -21,7 +21,14 @@ struct Tab: Decodable, Identifiable {
     let id, name, active: String
     let root: Node
     var selected: Node { root.leaves.first { $0.id == active } ?? root.leaves[0] }
-    var display: String { name.isEmpty ? root.leaves[0].display : name }
+    var symbol: String {
+        root.children == nil ? root.symbol : root.down == true ? "rectangle.split.1x2" : "rectangle.split.2x1"
+    }
+    var display: String {
+        if !name.isEmpty { return name }
+        if root.children == nil { return root.display }
+        return root.leaves.map { $0.appSource?.application ?? ($0.isTerminal && $0.type == "command" ? "Terminal" : $0.display) }.joined(separator: " · ")
+    }
 }
 
 struct Node: Decodable, Identifiable {
@@ -39,10 +46,11 @@ struct Node: Decodable, Identifiable {
     var label: String { name ?? "" }
     var message: String { alert ?? "" }
     var source: String { value ?? "" }
+    var appSource: WindowSource? { type == "window" ? WindowSource.decode(source) : nil }
     var isTerminal: Bool { ["shell", "codex", "claude", "pi", "command"].contains(type) }
     var display: String {
         if !label.isEmpty { return label }
-        if let title, !title.isEmpty, title != "localhost", title != ProcessInfo.processInfo.hostName {
+        if let title, !title.isEmpty, title != "localhost", title != ProcessInfo.processInfo.hostName, !title.hasSuffix(".local") {
             return title
         }
         switch type {
@@ -73,8 +81,26 @@ enum Paths {
         ?? NSHomeDirectory() + "/.yam", isDirectory: true)
 }
 
+struct Connection: Decodable {
+    let id, phase: String
+    let delay: Int
+    var started = Date()
+    enum CodingKeys: String, CodingKey { case id, phase, delay }
+}
+
 @MainActor
 final class Workspace: ObservableObject {
+    @Published var agents = [String: String]()
+    @Published var settingsOpen = false
+    @Published var settings = Settings.load() {
+        didSet {
+            do { try settings.save() } catch { self.error = error.localizedDescription }
+            if oldValue.fitApps != settings.fitApps {
+                for case let view as EmbeddedWindow in views.values { view.fit() }
+            }
+        }
+    }
+    @Published var connections = [String: Connection]()
     @Published var state: WorkspaceSnapshot?
     @Published var error: String?
     @Published var sidebar: String? = "Spaces"
@@ -83,12 +109,23 @@ final class Workspace: ObservableObject {
     @Published var modifier: NSEvent.ModifierFlags = []
     @Published var searching = false
     var views: [String: NSView] = [:]
+
+    func forEachVisibleWindow(_ action: (EmbeddedWindow) -> Void) {
+        for case let view as EmbeddedWindow in views.values where view.window != nil { action(view) }
+    }
+
     private let process = Process()
     private let input = Pipe()
     private let output = Pipe()
     private var buffer = Data()
     private var stopping = false
-    private struct Event: Decodable { let state: WorkspaceSnapshot?; let error: String? }
+    private struct Event: Decodable {
+        struct Agent: Decodable { let id, name: String }
+        let agent: Agent?
+        let state: WorkspaceSnapshot?
+        let error: String?
+        let connection: Connection?
+    }
 
     func start() {
         process.executableURL = Paths.executable
@@ -121,6 +158,11 @@ final class Workspace: ObservableObject {
             do {
                 let event = try JSONDecoder().decode(Event.self, from: line)
                 if let error = event.error { self.error = error }
+                if let connection = event.connection {
+                    connections[connection.id] = connection
+                    if connection.phase != "ready" { agents.removeValue(forKey: connection.id) }
+                }
+                if let agent = event.agent { agents[agent.id] = agent.name.isEmpty ? nil : agent.name }
                 if let next = event.state { update(next) }
             } catch { self.error = error.localizedDescription }
         }
@@ -130,7 +172,12 @@ final class Workspace: ObservableObject {
         let changed = state?.pane.id != next.pane.id
         if changed { zoom = nil }
         let ids = Set(next.panes.map(\.id))
-        for (id, view) in views where !ids.contains(id) { (view as? BrowserView)?.stop() }
+        if settings.overrides.keys.contains(where: { !ids.contains($0) }) {
+            settings.overrides = settings.overrides.filter { ids.contains($0.key) }
+        }
+        connections = connections.filter { ids.contains($0.key) }
+        agents = agents.filter { ids.contains($0.key) }
+        for (id, view) in views where !ids.contains(id) { release(view) }
         views = views.filter { ids.contains($0.key) }
         let prior = state?.attention ?? []
         state = next
@@ -146,6 +193,7 @@ final class Workspace: ObservableObject {
             guard self?.state?.pane.id == id, let view = self?.views[id], let window = view.window else { return }
             if let terminal = view as? TerminalView { window.makeFirstResponder(terminal) }
             else if let browser = view as? BrowserView { window.makeFirstResponder(browser.web) }
+            else if let embedded = view as? EmbeddedWindow { window.makeFirstResponder(embedded) }
         }
     }
 
@@ -209,11 +257,16 @@ final class Workspace: ObservableObject {
         send(["close", id])
     }
 
+    private func release(_ view: NSView) {
+        (view as? BrowserView)?.stop()
+        (view as? EmbeddedWindow)?.stop()
+    }
+
     func stop() {
         stopping = true
         output.fileHandleForReading.readabilityHandler = nil
         try? input.fileHandleForWriting.close()
-        for view in views.values { (view as? BrowserView)?.stop() }
+        for view in views.values { release(view) }
         views.removeAll()
     }
 }

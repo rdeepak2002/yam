@@ -1,0 +1,37 @@
+# Embedded window acceptance tests
+
+Use expendable documents in an isolated YAM_HOME. Record macOS and app versions and check results inside the source application. A visible cursor or moving capture alone does not establish successful input. Retest both live attachment and agent launch after changes to routing or placement.
+
+## Sources and privacy
+
+- [ ] Window picker shows app icons and identifies each document. Exclude AutoFill, YAM and transient helpers. Filter by app and document. Test an empty result and Refresh.
+- [ ] Select one of two windows from the same process, then repeat with matching titles. Only the chosen document moves or receives input. Reject ambiguous ownership.
+- [ ] Verify missing Screen Recording, Accessibility and Chrome Automation permissions individually. Grant, reconnect and check recovery. Handle protected or absent content.
+- [ ] No secrets, app image data or user paths in diagnostic logs or published screenshots.
+
+## Presentation and input
+
+- [ ] Launch a new installed app from a local and a remote agent. YAM stays visible. No competing original window. Repeated requests reuse the intended pane.
+- [ ] Attach an existing unsaved Blender scene. Check the workspace tool, cube selection, transform, undo, orbit, zoom, context menus and timeline scrubbing against Blender state.
+- [ ] Attach a background Chrome tab with unsaved form data. Check typing, paste, scroll, navigation, tab identity and preservation of sibling tabs on release.
+- [ ] Check left, right, middle and double clicks, drag across pane bounds, modifier drag, precise trackpad scroll and release outside the content. Test both at native size and with scaling.
+- [ ] Test text, repeated keys, modifiers, editing shortcuts, app shortcuts that conflict with YAM, and focus changes with a modifier held. Check per-pane and global preference precedence after restart.
+- [ ] Click repeatedly between terminal and app. Only the target accepts input. Test single-pane, split and zoom modes. No duplicated headings or inactive terminal cursor in the wrong pane.
+- [ ] Check menus, modal dialogs and app-owned auxiliary windows. Show Original Window must remain usable if native interaction is required.
+
+## Geometry and lifetime
+
+- [ ] Attach at a different size. Repeatedly resize an adjacent terminal, side rail and workspace. Full application stays visible. Preserve aspect ratio below the native minimum.
+- [ ] Drag horizontal and vertical dividers into both neighbors. Double-click reset. Verify actual split ratios survive relaunch. Resize an underlying native edge and check for feedback loops.
+- [ ] Move YAM, including across displays with different scale factors and negative origins. Check placement and pointer accuracy. Disconnect a display and restore.
+- [ ] Enter and exit native full screen. Check the first click, keyboard, zoom, divider and return to the original desktop.
+- [ ] Minimize and restore YAM. Hide and unhide. Switch apps and macOS Spaces. Never steal focus during a restore, timer or launch. No orphaned native window covering other work.
+- [ ] Switch YAM tabs and spaces, zoom and restore, move between two embedded apps. Unmounted streams stop. Restore only windows previously parked by YAM.
+- [ ] Move the original document independently. Detach and verify bounds restoration without clobbering an explicit user move. Closing a pane must preserve unsaved documents.
+- [ ] Close or quit the source, relaunch it, quit YAM, simulate abrupt YAM exit, restore with a missing source. Do not attach a different window with a reused numeric ID.
+- [ ] Reopen from disk after update and simulated laptop restart. Use an available document or an explicit reattachment path.
+- [ ] Measure idle resource use, capture latency, redraws during resize, file descriptors and repeated attach/detach. Check capture stream teardown and memory growth.
+
+## Reproducible native input reference
+
+Compile `xcrun swiftc tests/InputProbe.swift -o .build/YAMInputProbe` and run the executable. Attach **YAM input test**. Drag its circle and compare the printed local coordinates with the intended points. The probe window should receive the entire gesture, including mouse-up, at its own window number. Press A to toggle the circle color, right-click and scroll. Inspect the resulting text. Stop the disposable probe after detaching.

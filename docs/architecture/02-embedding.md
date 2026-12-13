@@ -1,20 +1,26 @@
 # 02 · Live application windows and Chrome tabs
 
-**Proposed decision** — Use an interactive capture of the selected native window. Keep its owning process and state alive. Treat a selected Chrome tab as a specific object identified by its tab ID. Keep built-in browsing as a separate pane type.
+**Decision** — Use an interactive capture of the selected native window. Keep its owning process and state alive. Treat a selected Chrome tab as a specific object identified by its tab ID. Keep built-in browsing as a separate pane type.
 
 ```mermaid
 flowchart TD
     Picker["Attach existing UI"] --> App["Running app and window ID"]
     Picker --> Tab["Chrome window and tab ID"]
-    Tab --> Isolate["Present the original tab in a dedicated window"]
+    Tab --> Isolate["Select tab by stable ID in its owning window"]
     Isolate --> App
     App -->|live frames| Surface["YAM pane"]
     Surface -->|"mapped pointer, scroll and keys"| App
-    Surface -->|release| Restore["Restore source placement and tab ownership"]
+    Surface -->|release| Restore["Restore source placement and prior tab selection"]
     New["New browser pane"] --> Web["WKWebView"]
 ```
 
 An NSView in another process cannot simply be added as a child view. Launching another copy of the app, importing a screenshot or opening a URL would discard the live interaction the user wants. A captured view can fit a nested pane and remain clipped while the source window belongs to its original application. The costs are capture latency, input mapping, macOS permissions and handling protected content or closed sources explicitly.
+
+YAM owns split geometry. With auto-fit enabled, a matching Accessibility window is positioned behind the pane. The initial bounds are saved for release. AppKit dividers track the drag in window coordinates and persist a ratio at mouse-up. YAM compares the source to the last frame that app accepted so fixed-size windows and native minimums do not trigger resizing loops. Source resizes never write layout ratios. Inactive tabs stop streaming and request minimization of only the matching window.
+
+Pointer events include the target PID, window number, global and local coordinates. The latter requires a dynamically resolved CoreGraphics export, `CGEventSetWindowLocation`, outside the public Swift headers. Losing that symbol disables pointer forwarding and leaves Show Original Window available. Do not assume App Store compatibility. Existing macOS input permissions still apply. An app that rejects background clicks can use native focus under the workspace. This can change the active macOS menu bar. Modal and auxiliary windows remain owned by the application. Use the pane keyboard menu for shortcuts, native focus compatibility and manual access to the original window.
+
+[Window test plan](../window-tests.md) tracks the remaining product checks. A native reference app received press at (220, 220), drag and release at (439, 385), then context click and scroll at the same point. In Blender 5.0.1 the Move tool, object transform, undo and frame selection were confirmed in scene state. Pointer warping and full-screen behavior still need dedicated checks.
 
 ### Verification gates
 

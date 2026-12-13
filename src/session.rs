@@ -130,6 +130,19 @@ done"#;
             if args.is_empty() {
                 continue;
             }
+            if args == ["_attached"] {
+                let _ = server::submit(
+                    &root,
+                    &["_connection".into(), id.clone(), "ready".into(), "0".into()],
+                );
+                continue;
+            }
+            if let [kind, name] = args.as_slice()
+                && kind == "_agent"
+            {
+                let _ = server::submit(&root, &["_agent".into(), id.clone(), name.clone()]);
+                continue;
+            }
             if remote {
                 match args[0].as_str() {
                     "title" | "notify" | "cwd" | "clear" | "preview" => {}
@@ -156,13 +169,27 @@ done"#;
 
 pub fn attach(root: &Path, pane: &Pane) -> Result<()> {
     ensure!(pane.kind.is_terminal(), "Expected a terminal pane");
-    let mut delay = 1;
+    let mut delay = 2;
+    let report = |phase: &str, seconds: u64| {
+        let _ = server::submit(
+            root,
+            &[
+                "_connection".into(),
+                pane.id.clone(),
+                phase.into(),
+                seconds.to_string(),
+            ],
+        );
+    };
+    let retry = root.join(format!("retry-{}", pane.id));
     loop {
         let state = server::load(root)?;
         let Some(current) = state.pane(&pane.id) else {
             return Ok(());
         };
         let script = bootstrap(root, current)?;
+        report("connecting", 0);
+        let started = std::time::Instant::now();
         let mut client = shell(current, &script, true).spawn()?;
         let mut observer = observe(root, current).ok();
         let status = client.wait()?;
@@ -171,16 +198,27 @@ pub fn attach(root: &Path, pane: &Pane) -> Result<()> {
             let _ = child.wait();
         }
         if status.success() {
+            report("ended", 0);
             return Ok(());
         }
         if pane.host == "local" || status.code() != Some(255) {
+            report("failed", 0);
             bail!("{} session ended with {status}", pane.host);
+        }
+        if started.elapsed().as_secs() > 35 {
+            delay = 2;
         }
         eprintln!(
             "\r\n{} disconnected. Reconnecting in {delay}s…\r",
             pane.host
         );
-        thread::sleep(Duration::from_secs(delay));
+        report("waiting", delay);
+        for _ in 0..delay * 5 {
+            if fs::remove_file(&retry).is_ok() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(200));
+        }
         delay = (2 * delay).min(30);
     }
 }

@@ -31,13 +31,16 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if ProcessInfo.processInfo.environment["YAM_HOME"] == nil { window.setFrameAutosaveName("YAM.Workspace") }
         window.makeKeyAndOrderFront(nil)
         positionControls()
-        NSApp.activate(ignoringOtherApps: true)
+        if ProcessInfo.processInfo.environment["YAM_PRINT_WINDOW"] == nil {
+            NSApp.activate(ignoringOtherApps: true)
+        }
         workspace.start()
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown, .leftMouseDown]) { [weak self] event in
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown, .keyUp, .leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
             self?.handle(event) ?? false ? nil : event
         }
         if ProcessInfo.processInfo.environment["YAM_PRINT_WINDOW"] != nil {
             FileHandle.standardOutput.write(Data("YAM_WINDOW=\(window.windowNumber)\n".utf8))
+            FileHandle.standardOutput.write(Data("CAPTURE=\(CGPreflightScreenCaptureAccess()) INPUT=\(AXIsProcessTrusted())\n".utf8))
         }
     }
 
@@ -51,8 +54,20 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
             button.setFrameOrigin(point)
         }
     }
+    func windowDidMove(_ notification: Notification) { workspace.forEachVisibleWindow { $0.fit() } }
     func windowDidResize(_ notification: Notification) { positionControls() }
-    func windowDidExitFullScreen(_ notification: Notification) { positionControls() }
+    func windowDidEndLiveResize(_ notification: Notification) { workspace.forEachVisibleWindow { $0.fit() } }
+    func windowDidEnterFullScreen(_ notification: Notification) { workspace.forEachVisibleWindow { $0.fit() } }
+    func windowDidExitFullScreen(_ notification: Notification) {
+        positionControls()
+        workspace.forEachVisibleWindow { $0.fit() }
+    }
+    func windowWillMiniaturize(_ notification: Notification) { workspace.forEachVisibleWindow { $0.setParked(true) } }
+    func windowDidDeminiaturize(_ notification: Notification) { workspace.forEachVisibleWindow { $0.setParked(false) } }
+    func applicationDidHide(_ notification: Notification) { workspace.forEachVisibleWindow { $0.setParked(true) } }
+    func applicationDidUnhide(_ notification: Notification) {
+        if !window.isMiniaturized { workspace.forEachVisibleWindow { $0.setParked(false) } }
+    }
     func windowWillClose(_ notification: Notification) { NSApp.terminate(nil) }
     func applicationWillTerminate(_ notification: Notification) { workspace.stop() }
     func applicationDidBecomeActive(_ notification: Notification) { ghostty_app_set_focus(TerminalEngine.shared.app, true) }
@@ -63,7 +78,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func handle(_ event: NSEvent) -> Bool {
         guard event.window === window, window.attachedSheet == nil, let state = workspace.state else { return false }
-        if event.type == .leftMouseDown {
+        if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) {
             for (id, view) in workspace.views where view.window === window {
                 if view.bounds.contains(view.convert(event.locationInWindow, from: nil)) {
                     if id != state.pane.id || !state.pane.message.isEmpty { workspace.send(["focus", id]) }
@@ -72,6 +87,10 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
             return false
         }
+        if let embedded = window.firstResponder as? EmbeddedWindow, embedded.intercept(event) {
+            return true
+        }
+        if event.type == .keyUp { return false }
         let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
         if event.type == .flagsChanged {
             workspace.modifier = mods
@@ -108,6 +127,8 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return true
     }
 
+    @objc private func settings() { workspace.settingsOpen = true }
+
     private func setupMenus() {
         let bar = NSMenu()
         func menu(_ title: String) -> NSMenu {
@@ -119,6 +140,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         let app = menu("YAM")
         app.addItem(withTitle: "About YAM", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        app.addItem(withTitle: "Settings…", action: #selector(settings), keyEquivalent: ",").target = self
         app.addItem(.separator())
         app.addItem(withTitle: "Hide YAM", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         app.addItem(withTitle: "Quit YAM", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")

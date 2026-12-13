@@ -33,6 +33,9 @@ struct PresetSheet: View {
                     ForEach(options.filter { operation != "remote" || $0.0 != "browser" }, id: \.0) { entry in
                         ActionRow(icon: entry.2, name: entry.1, selected: kind == entry.0) { kind = entry.0 }
                     }
+                    if operation != "remote" {
+                        ActionRow(icon: "macwindow", name: "Attach Window…") { workspace.chooser = "attach-" + operation }
+                    }
                 }.frame(width: 174)
                 Divider()
                 VStack(alignment: .leading, spacing: 10) {

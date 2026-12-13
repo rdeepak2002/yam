@@ -75,18 +75,32 @@ struct DragRegion: NSViewRepresentable {
     func updateNSView(_ nsView: DragView, context: Context) {}
 }
 
+struct PaneSymbol: View {
+    let icon: String
+    let source: WindowSource?
+    var size: CGFloat = 17
+    var body: some View {
+        if let source, let image = source.icon {
+            Image(nsImage: image).renderingMode(.original).resizable().scaledToFit().frame(width: size, height: size)
+        } else {
+            Image(systemName: icon).frame(width: size)
+        }
+    }
+}
+
 struct ActionRow: View {
     let icon: String
     let name: String
     var hint = ""
     var selected = false
     var color = Ink.muted
+    var source: WindowSource?
     var action: () -> Void
     @State private var hovering = false
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                Image(systemName: icon).font(.system(size: 13)).frame(width: 17).foregroundStyle(color)
+                PaneSymbol(icon: icon, source: source).font(.system(size: 13)).foregroundStyle(color)
                 Text(name).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 2)
                 if !hint.isEmpty { Text(hint).font(.system(size: 11)).foregroundStyle(Ink.muted) }

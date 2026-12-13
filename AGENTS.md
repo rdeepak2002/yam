@@ -8,6 +8,12 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ### Live applications and browser
 
+- [ ] Follow [the window scenario checklist](docs/window-tests.md). The YAM split owns pane geometry. Do not let a native resize permanently change the layout. Test moving, minimizing and restoring YAM, hiding, Spaces, full screen, multiple monitors, native focus and tooltips. Exclude AutoFill helpers and use installed app icons across the picker, panes and tab strip.
+- [ ] Local and SSH agents can inspect their own space, tabs, focus and displayed subjects, open any installed application pane, reuse an existing live preview and show updates as they work. Do not reveal another space or transmit screen content by default.
+
+- [ ] Automatically fit native sources on attach and resize, and restore window placement on release. Keep agent-opened windows behind YAM where possible without freezing frames or swallowing input. Verify moving YAM and switching spaces.
+- [ ] Give focused apps their keyboard shortcuts by default. Offer a persistent global preference, a panel override and visible mouse controls to leave focus. Exercise click, right click, scroll, drag, modifiers, shortcuts and typing in live Blender and Chrome.
+
 - [ ] Pick any already-running macOS app window and embed its interactive UI as a panel inside a space. Support mouse, drag, keyboard, focus, resize, hiding, switching tabs/spaces, reattachment and safe release back to the desktop. Preserve unsaved app state.
 - [ ] Verify specifically with **an existing Blender window**, its live viewport, input and current scene. Opening an external app or showing a static preview fails this test.
 - [ ] Pick **one already-open Chrome tab**, including a background tab among others. Embed that exact live tab with in-memory state, input, navigation and session intact. Verify by changing page state before attachment, interacting after attachment and releasing it without losing other tabs. Reloading its URL in another browser fails this test.
@@ -16,6 +22,8 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [ ] Demonstrate a remote coding agent alongside a local browser or embedded Blender in the same tab. Each pane independently owns its host.
 
 ### Workspace and interaction
+
+- [ ] Show only detected live agents in Agents. Do not count idle shells, ordinary commands or stopped agents. Check manual agent launches and agent presets.
 
 - [ ] Match JetBrains New UI styling **and** interaction conventions, tool windows, typography, density, keyboard navigation and focus. Compare real renderings, including narrow and Retina layouts.
 - [ ] Multiple spaces with multiple tabs inside each. Create, switch, rename and close. Preserve focus and allow arbitrary nested splits in both directions, drag resizing and pane switching buttons.
@@ -30,23 +38,34 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [ ] Native GPU rendering with actual Ghostty terminal surfaces. Exercise keyboard, clipboard, scrollback, resize, focus and interactive full-screen programs.
 - [ ] Agent-agnostic terminals handle arbitrary commands, shells and harnesses. Exercise Codex, Claude and Pi and provide configurable launch/resume commands for other harnesses.
 - [ ] Connect remote machines via SSH. Mix different hosts in one workspace. Reconnect after lost network/SSH.
+- [ ] Show per-pane loading, connection, retry and error status with concrete recovery actions. Show which remote machine is pending when SSH is unavailable or rebooting. Make browser, window, file, review and editor loading states equally clear.
 - [ ] Persist the whole layout, proportions, titles, cwd and machine per pane. Reopen after app quit, crash, update and Mac restart. Reattach surviving processes by stable ID.
 - [ ] Recover after the host or work machine restarts and the underlying process is gone. Verify the right conversation resumes in each local and remote pane, including simultaneous sessions from the same cwd. Exercise every supported harness and custom resume adapter.
+- [ ] User explicitly requested a **real reboot of the Hermes EC2 machine** plus closing and reopening YAM. Check for unrelated active work first. Record boot ID, per-agent conversation IDs and unique context, verify a new boot ID and automatic recovery of those same conversations through the GUI. Clean all remote fixtures. A tmux kill is only a preliminary test.
+- [ ] Do **not** restart this laptop. Simulate a cold local start by removing only test process state, then reload disk state and verify layout, cwd and session identities. Report this separately from a real machine reboot.
 - [ ] Agent-customizable AGENTS.md instructions injected into harnesses. The agent can create panes, tabs and spaces and interact with YAM through a documented CLI.
 - [ ] Follow shell cwd and explicit agent project changes. Test starting at home, creating a new project and pointing Files, Changes, editor and review at the new location on the correct host.
 
 ### Developer tools, extensions and delivery
 
+- [ ] Verify syntax highlighting, editor color schemes and ANSI, 256-color and truecolor terminal output on dark and light backgrounds. When zoomed keep a single tab bar with Restore split.
+
 - [ ] Built-in project explorer and editor with JetBrains-level code navigation and IntelliSense. Check project search, definitions, references, completion, diagnostics, editing and saving.
 - [ ] GitHub-style pre-commit review. Verify patch fidelity, changed files, additions/deletions and review progress for working tree, staged and new files before commit.
 - [ ] Python mods for behavior and layout. Customize the whole UI, including rich themes and dynamic scenes like github.com/rdeepak2002/herdr-whisker-quest.
+- [ ] Keep IntelliJ as the default with dark, light and system appearance. Include a distinct VS Code UI theme. Let users author similarly powerful animated custom themes. Evaluate RustPython for the scripting runtime.
+- [ ] Persist Settings defaults. Choose WebKit or the user's installed Google Chrome for browser panels, including agent previews. Open and embed a real Chrome tab. Support built-in editor or a custom executable and arguments such as nvim and . on the correct machine.
 - [ ] Functional mobile app with access to the desktop workspace and agent interaction. Test pairing and reconnection.
+- [ ] Provide a packaged drag-to-Applications installer with bundled runtime dependencies. Test clean installation and document permissions.
 - [ ] Automatic updates without manual reinstall. Verify the upgrade path, recovery on failure and session preservation.
 - [ ] Efficient native app with Rust-first dependencies where practical. Use current stable Rust and up-to-date compatible dependencies. Profile, optimize and check UI for artifacts after feature work.
 - [ ] Maintain per-feature decisions and GitHub-rendered Mermaid diagrams under docs/architecture.
 - [ ] Push frequently, update README with real screenshots and usage, keep this handoff current. Run, interact, inspect, fix and repeat. Remove every remote fixture and temporary file after testing.
+- [ ] README title must expand YAM to Yet Another (Agent) Multiplexer. Gallery should show the unique features, including an interactive Blender panel and a real attached Chrome tab. A single pane uses the tab row for its title and controls so "Terminal" does not appear twice above its content.
 
 ## Current state
+
+The AppKit host supports ScreenCaptureKit window panes and a Chrome tab chooser. With an isolated YAM-Dev profile, a native input probe verified down, drag, up, right click and wheel coordinates. In Blender 5.0.1 a tool click, transform, Command-Z undo and frame selection changed scene state. The new divider changed 0.36 to 0.2988 and Blender resized to 710 pt. Further verify native focus, hardware cursor grabs, per-pane overrides, duplicate Chrome tabs and the lifecycle matrix. Use Settings for auto-fit and shortcut defaults. The Agents list now uses observed processes. Verify each harness. Local and SSH session tests passed again after adding connection events. Finish with a maintainability pass, eliminate duplication and recheck all workflows.
 
 Xcode 26.6 with Metal compiler, project Rust 1.100.1, tmux 3.4, Codex, Claude and Pi. The authorized SSH target hermes-test has tmux, python3, git, Codex and Claude in a login shell. Use isolated fixtures. Leave existing user sessions and services alone. Ghostty 1.4.0 compiled from source.
 

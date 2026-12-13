@@ -631,7 +631,13 @@ mod tests {
         let tab = &state.spaces[0].tabs[1];
         assert_eq!(tab.active, browser.id);
         assert!(tab.root.pane(&source).is_some());
-        assert!(run(&mut state, &["--from", &source, "preview", "file:///etc/passwd"]).is_err());
+        assert!(
+            run(
+                &mut state,
+                &["--from", &source, "preview", "file:///etc/passwd"]
+            )
+            .is_err()
+        );
         Ok(())
     }
 

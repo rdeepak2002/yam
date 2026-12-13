@@ -43,6 +43,20 @@ fn initialize(root: &Path) -> Result<Workspace> {
 
 fn apply(root: &Path, state: &mut Workspace, line: &str) -> Result<bool> {
     let args: Vec<String> = serde_json::from_str(line)?;
+    if let [kind, id, name] = args.as_slice()
+        && kind == "_agent"
+    {
+        ensure!(state.pane(id).is_some() && name.len() < 64, "Invalid agent");
+        publish(&json!({"agent":{"id":id,"name":name}}))?;
+        return Ok(false);
+    }
+    if let [kind, id, phase, delay] = args.as_slice()
+        && kind == "_connection"
+    {
+        ensure!(state.pane(id).is_some(), "Pane closed");
+        publish(&json!({"connection":{"id":id,"phase":phase,"delay":delay.parse::<u32>()?}}))?;
+        return Ok(false);
+    }
     let request = Request::try_parse_from(std::iter::once("yam".to_string()).chain(args))?;
     let mut next = state.clone();
     next.apply(&request)?;

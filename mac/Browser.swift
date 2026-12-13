@@ -145,7 +145,7 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
             url.port = localPort
         }
         guard let target = url.url else { return }
-        status.stringValue = ""
+        status.stringValue = "Loading \(address.stringValue)…"
         web.load(URLRequest(url: target))
     }
     @objc private func back() { web.goBack() }
