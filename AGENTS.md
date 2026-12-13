@@ -18,8 +18,8 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [ ] Verify specifically with **an existing Blender window**, its live viewport, input and current scene. Opening an external app or showing a static preview fails this test.
 - [ ] Pick **one already-open Chrome tab**, including a background tab among others. Embed that exact live tab with in-memory state, input, navigation and session intact. Verify by changing page state before attachment, interacting after attachment and releasing it without losing other tabs. Reloading its URL in another browser fails this test.
 - [ ] Independently provide a built-in browser pane with navigation, live web apps and local dev previews. Existing UIs should be usable directly without recreating them in mods.
-- [ ] Ask a local agent and an agent on SSH to "show me a preview of the web app". Each must open a sibling browser in its own space and tab, even when another space has focus. Render on this laptop. Forward the remote agent's loopback service securely, preserve URL paths, query strings, fragments, live reload and WebSockets, and release the tunnel on close. Verify the remote page actually renders.
-- [ ] Demonstrate a remote coding agent alongside a local browser or embedded Blender in the same tab. Each pane independently owns its host.
+- [x] Ask a local agent and an agent on SSH to "show me a preview of the web app". Each must open a sibling browser in its own space and tab, even when another space has focus. Render on this laptop. Forward the remote agent's loopback service securely, preserve URL paths, query strings, fragments, live reload and WebSockets, and release the tunnel on close. Verify the remote page actually renders.
+- [x] Demonstrate a remote coding agent alongside a local browser or embedded Blender in the same tab. Each pane independently owns its host.
 
 ### Workspace and interaction
 
@@ -72,7 +72,7 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ## Current state
 
-December 13 verification in [03](docs/architecture/03-sessions.md) covered cold local Codex, Claude and Pi and a real Hermes EC2 reboot with both Codex and Claude running. Unique phrases recalled after reopening the Mac QA app. Foreground groups correctly identified five agents and excluded the plain terminal. During preview verification the remote Codex shell sandbox could not initialize loopback. Add direct workspace tools, then test natural language preview again and finish cleaning every fixture.
+December 13 verification in [03](docs/architecture/03-sessions.md) covered cold local Codex, Claude and Pi and a real Hermes EC2 reboot with both Codex and Claude running. Unique phrases recalled after reopening the Mac QA app. Foreground groups correctly identified five agents and excluded the plain terminal. Local Claude and remote Codex opened interactive previews via the new MCP tools with one-time approval. Verified WebSocket reload, navigation over SSH and restoration with a new tunnel and the original URL. Cleaned both remote project folders, agents, preview servers, directories and forwarding ports. A separate local Codex attempt stalled and was interrupted. Check it again with a fresh preset. Next work includes installed Chrome, settings, the editor, review, themes, mobile, releases and window scenarios.
 
 Local zsh and Hermes bash recovered colored scrollback and history without replaying commands. Both Neovim tests passed, with and without local init. The native QA app restored two unsaved buffers in a fresh editor after terminating the test editor and tmux. The background shell reattached while the browser tab stayed active. See [limits](docs/architecture/06-terminal-recovery.md). No laptop restart.
 

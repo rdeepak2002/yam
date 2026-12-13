@@ -1,4 +1,6 @@
 """Run inside a local or remote YAM terminal. Serves only this test page."""
+import base64
+import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
 import platform
@@ -30,6 +32,17 @@ output{font-size:13px;color:#23714e;margin-left:11px}
 <a href="/details?view=live#metrics">View metrics</a></div></main>
 <script>
 path.innerText=location.pathname+location.search+location.hash
+if (location.pathname === '/live') {
+ if (sessionStorage.refresh === "done") {
+   document.title = "Live reload passed"
+   result.innerText = "WebSocket refreshed this page"
+ } else {
+   const socket = new WebSocket("ws://"+location.host+"/updates")
+   socket.onmessage = ({data}) => {
+     if(data === "reload"){ sessionStorage.refresh="done"; location.reload() }
+   }
+ }
+}
 let count=0
 async function ping(){
  const response=await fetch('/ping')
@@ -40,7 +53,19 @@ async function ping(){
 
 
 class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
     def do_GET(self):
+        if self.path == "/updates" and self.headers.get("Upgrade", "").lower() == "websocket":
+            challenge = self.headers["Sec-WebSocket-Key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+            self.send_response(101)
+            self.send_header("Connection", "Upgrade")
+            self.send_header("Upgrade", "websocket")
+            self.send_header("Sec-WebSocket-Accept", base64.b64encode(hashlib.sha1(challenge.encode()).digest()).decode())
+            self.end_headers()
+            self.wfile.write(b"\x81\x06reload\x88\x00")
+            self.close_connection = True
+            return
         if self.path == "/ping":
             payload = b"Connected"
         else:
@@ -60,7 +85,8 @@ class LoopbackServer(ThreadingHTTPServer):
 
 
 with LoopbackServer(("127.0.0.1", 0), Handler) as server:
-    address = f"http://127.0.0.1:{server.server_port}/status?view=live#host"
+    route = "live" if os.environ.get("YAM_LIVE_RELOAD") else "status"
+    address = f"http://127.0.0.1:{server.server_port}/{route}?view=live#host"
     print("Serving on", address, flush=True)
     if os.environ.get("YAM_PANE"):
         subprocess.run(["yam", "preview", address], check=True)

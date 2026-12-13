@@ -98,6 +98,15 @@ def exercise(host):
                 cli("send", pane, "export YAM_PROBE=alive; yam notify probe-ready", "--enter")
                 wait_for(lambda: alert() == "probe-ready", "agent notification")
                 print("Agent control passed", flush=True)
+                request = json.dumps({"id": 1, "jsonrpc": "2.0", "method": "tools/call",
+                                      "params": {"name": "inspect"}})
+                verify = ('import json,sys,os; m=json.load(sys.stdin); '
+                          'data=json.loads(m["result"]["content"][0]["text"]); '
+                          'assert data["your_pane"] == os.environ["YAM_PANE"]; print("tool-"+"verified")')
+                cli("send", pane, "echo " + shlex.quote(request) + " | yam _mcp | python3 -c "
+                    + shlex.quote(verify), "--enter")
+                wait_for(lambda: "tool-verified" in capture(), "scoped MCP inspection")
+                print("MCP inspection passed", flush=True)
                 cli("send", pane, 'yam app "YAM Test Viewer"; yam inspect | python3 -c '
                     + shlex.quote('import json,sys,os; s=json.load(sys.stdin); '
                     'assert s["your_pane"]==os.environ["YAM_PANE"]; '

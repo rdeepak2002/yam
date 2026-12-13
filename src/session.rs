@@ -12,6 +12,7 @@ use std::time::Duration;
 
 const DRIVER: &str = include_str!("../runtime/driver.py");
 const RECOVERY: &str = include_str!("../runtime/recovery.py");
+const TOOLS: &str = include_str!("../runtime/workspace_tools.py");
 const NEOVIM: &str = include_str!("../runtime/nvim.lua");
 const INSTRUCTIONS: &str = include_str!("../runtime/AGENTS.md");
 
@@ -92,6 +93,8 @@ fn bootstrap(root: &Path, pane: &Pane, generation: uuid::Uuid) -> Result<String>
         r#"set -eu
 umask 077
 mkdir -p "$YAM_DIR/bin"
+printf %s {} > "$YAM_DIR/bin/workspace_tools.py.tmp"
+mv "$YAM_DIR/bin/workspace_tools.py.tmp" "$YAM_DIR/bin/workspace_tools.py"
 printf %s {} > "$YAM_DIR/bin/recovery.py.tmp"
 mv "$YAM_DIR/bin/recovery.py.tmp" "$YAM_DIR/bin/recovery.py"
 printf %s {} > "$YAM_DIR/nvim.lua.tmp"
@@ -105,6 +108,7 @@ mv "$YAM_DIR/preset.tmp" "$YAM_DIR/preset.json"
 printf %s '{generation}' > "$YAM_DIR/generation"
 export TERM=xterm-256color
 exec "$YAM_DIR/bin/yam" _attach"#,
+        quote(TOOLS),
         quote(RECOVERY),
         quote(NEOVIM),
         quote(DRIVER),
@@ -271,7 +275,7 @@ pub fn interact(state: &Workspace, action: &Action) -> Result<()> {
         Action::Send { id, text, enter } => {
             let suffix = if *enter {
                 // Let terminal UIs finish recognizing a paste before submission.
-                r#" && sleep 0.15 && tmux -L "yam-$YAM_PANE" send-keys -t main Enter"#
+                r#" && sleep 0.35 && tmux -L "yam-$YAM_PANE" send-keys -t main Enter"#
             } else {
                 ""
             };

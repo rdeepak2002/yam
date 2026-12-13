@@ -6,6 +6,19 @@ YAM is a native macOS workspace for people running coding agents across several 
 
 The screenshot shows the Mac rendering an app served from a Linux machine. The remote terminal requested a new browser pane with `yam preview`. The button in that browser sent a second request over SSH.
 
+<details>
+<summary>Remote agent inspection and live reload</summary>
+
+A Codex agent on SSH identified its sibling browser, the machine rendering the page and the machine serving it. The agent receives metadata about its own space. URL queries and fragments are omitted from inspection.
+
+![Codex inspects a live YAM workspace](docs/agent-inspection.png)
+
+The Linux server sent a WebSocket message that reloaded this page on the Mac.
+
+![WebSocket live reload over SSH](docs/live-reload.png)
+
+</details>
+
 ## Run on macOS
 
 ```sh
@@ -55,6 +68,8 @@ yam app Chrome --url https://example.org
 yam preview http://127.0.0.1:3000/
 ```
 
+The Codex and Claude presets also start a per-pane MCP server. Try asking “Show me a preview of the web app running at http://127.0.0.1:3000.” The harness may ask for approval. Repeating the same preview request reuses the matching pane in that tab.
+
 An agent can inspect the panes and tabs in its own space from the Mac or over SSH. Use `yam title "Task"` to update an automatic space name. A manual name stays fixed until cleared. A named app request reuses a corresponding pane in that tab when possible. Local launches also accept a project file or a web URL. Recovery can reopen a saved document. Unsaved work depends on the application's own recovery.
 
 The workspace defaults to `~/.yam`. Set `YAM_HOME` to a dedicated folder to isolate runs. Add `AGENTS.md` there to customize the [agent instructions](runtime/AGENTS.md) and `terminal.conf` to customize Ghostty. See [session and browser details](docs/architecture/03-sessions.md) for recovery behavior and current limits.
@@ -68,6 +83,7 @@ bash scripts/ghostty.sh
 cargo build --locked
 cargo test --locked
 cargo clippy --all-targets --locked -- -D warnings
+python3 tests/mcp.py
 python3 tests/sessions.py
 python3 tests/recovery.py
 ```

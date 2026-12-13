@@ -451,6 +451,18 @@ impl Workspace {
         tab.root.pane(&tab.active).unwrap()
     }
 
+    fn matching_sibling(&self, source: &str, matches: impl Fn(&Pane) -> bool) -> Option<String> {
+        let tab = self
+            .spaces
+            .iter()
+            .flat_map(|s| &s.tabs)
+            .find(|tab| tab.root.pane(source).is_some())?;
+        let mut ids = Vec::new();
+        tab.root.visit(&mut ids);
+        ids.into_iter()
+            .find(|id| tab.root.pane(id).is_some_and(&matches))
+    }
+
     fn focus(&mut self, key: &str) -> Result<()> {
         for space in &mut self.spaces {
             for tab in &mut space.tabs {
@@ -557,22 +569,16 @@ impl Workspace {
                     file,
                     url: url.clone(),
                 };
-                let space = self.spaces.iter().find(|s| s.id == self.active).unwrap();
-                let tab = space.tabs.iter().find(|t| t.id == space.active).unwrap();
-                let mut ids = Vec::new();
-                tab.root.visit(&mut ids);
                 let value = format!("app:{name}");
-                for id in ids {
-                    let pane = tab.root.pane(&id).unwrap();
-                    if pane.kind == Kind::Window
+                if let Some(id) = self.matching_sibling(&key, |pane| {
+                    pane.kind == Kind::Window
                         && (pane.launch.as_deref() == Some(&launch)
                             || (launch.file.is_none()
                                 && launch.url.is_none()
                                 && (pane.value.eq_ignore_ascii_case(&value)
                                     || pane.title.eq_ignore_ascii_case(name))))
-                    {
-                        return self.focus(&id);
-                    }
+                }) {
+                    return self.focus(&id);
                 }
                 self.apply(&Request {
                     from: Some(key),
@@ -594,8 +600,11 @@ impl Workspace {
                     .clone();
                 let parsed = url::Url::parse(url)?;
                 ensure!(
-                    matches!(parsed.scheme(), "http" | "https") && parsed.has_host(),
-                    "Preview an HTTP or HTTPS URL"
+                    matches!(parsed.scheme(), "http" | "https")
+                        && parsed.has_host()
+                        && parsed.username().is_empty()
+                        && parsed.password().is_none(),
+                    "Preview an HTTP or HTTPS URL without credentials"
                 );
                 let local_service = matches!(
                     parsed.host_str(),
@@ -605,6 +614,12 @@ impl Workspace {
                     origin == "local" || local_service,
                     "Use the remote server's loopback URL"
                 );
+                let via = (origin != "local").then_some(origin);
+                if let Some(id) = self.matching_sibling(&key, |pane| {
+                    pane.kind == Kind::Browser && pane.via == via && pane.value == *url
+                }) {
+                    return self.focus(&id);
+                }
                 self.apply(&Request {
                     from: Some(key),
                     command: Action::Split(Preset {
@@ -613,10 +628,8 @@ impl Workspace {
                         ..Preset::default()
                     }),
                 })?;
-                if origin != "local" {
-                    let id = self.selected().id.clone();
-                    self.pane_mut(&id)?.via = Some(origin);
-                }
+                let id = self.selected().id.clone();
+                self.pane_mut(&id)?.via = via;
             }
             Action::Space(preset) | Action::Tab(preset) | Action::Split(preset) => {
                 self.focus(&key)?;
@@ -793,6 +806,23 @@ mod tests {
         run(&mut state, &["--from", &source, "app", "blender"])?;
         assert_eq!(state.selected().id, launched.id);
         assert!(run(&mut state, &["app", "/tmp/Unknown.app"]).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn preview_reuses_only_the_same_route_and_host_in_the_callers_tab() -> Result<()> {
+        let mut state = Workspace::new("/work");
+        let local = state.selected().id.clone();
+        run(&mut state, &["split", "codex", "--ssh", "build"])?;
+        let remote = state.selected().id.clone();
+        let route = "http://127.0.0.1:3000/a?q=1#top";
+        run(&mut state, &["--from", &remote, "preview", route])?;
+        let preview = state.selected().id.clone();
+        run(&mut state, &["--from", &local, "preview", route])?;
+        assert_ne!(state.selected().id, preview);
+        run(&mut state, &["--from", &remote, "preview", route])?;
+        assert_eq!(state.selected().id, preview);
+        assert!(run(&mut state, &["preview", "http://user:pass@host/"]).is_err());
         Ok(())
     }
 

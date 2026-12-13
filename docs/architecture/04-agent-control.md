@@ -8,7 +8,7 @@ sequenceDiagram
     participant Bridge as Host adapter
     participant Core as Workspace owner
     participant UI as Native Mac workspace
-    Agent->>Bridge: yam inspect
+    Agent->>Bridge: CLI or MCP inspect
     Bridge->>Core: Caller ID and request ID
     Core-->>Bridge: Space, tabs, pane metadata and focus
     Bridge-->>Agent: Scoped JSON
@@ -19,8 +19,12 @@ sequenceDiagram
     UI-->>Core: Window identity and document when available
 ```
 
+Codex and Claude also receive a private [stdio MCP server](https://modelcontextprotocol.io/specification/2025-06-18/server/tools) through their process arguments. [Codex server configuration](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) is scoped to this invocation. No global MCP settings change. The server accepts only inspect, preview, app, title, cwd, notify and clear. It uses fixed argument arrays and cannot send keystrokes, select another source pane, run a shell command or close a session. The harness still controls tool approvals. A tool result confirms the workspace request. Browser loading and application permissions are independent.
+
 Local commands inherit a pane ID. An SSH adapter writes individual requests to the private session directory. A second SSH process reads the queue and returns inspection replies over its input stream. A remote caller cannot override the caller ID. Inspection excludes other spaces, terminal contents, executable arguments, window handles, URL credentials and URL queries. Titles, project paths and URL paths in the same space are visible. Use separate spaces for separate trust domains.
 
 A remote app request accepts only an installed app name or identifier. The local CLI additionally accepts a document or an HTTP(S) address. The native host uses Launch Services and attempts to start the app without activation. Window identity is ephemeral. Store the launch description independently of the active capture so a new source can be bound after a crash. Avoid guessing among multiple matches. Retry is bounded to prevent a crash loop. A missing or ambiguous document requires a new choice. Unsaved app state may require that application's recovery mechanism.
+
+The Mac QA run used a local Claude agent and a Codex agent on SSH. Each opened the requested web application from a natural-language prompt with an unrelated space active. Both received one-time tool approval. The pages rendered and responded to Check connection on Darwin and Linux respectively. Codex also [reported its active browser and hosts](../agent-inspection.png). A separate local Codex preview attempt stalled and was interrupted. The local Claude and remote Codex paths completed. Run `python3 tests/mcp.py` for negotiation and argument validation.
 
 Verification includes isolated local and SSH pseudo-terminal tests for the request and reply path, a two-space privacy test, stable app pane IDs and automatic naming tests. Calculator was relaunched after terminating its disposable process and rebound at a new window number under the original pane ID.

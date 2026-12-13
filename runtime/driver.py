@@ -163,13 +163,19 @@ def launch():
     elif kind == "codex":
         hook = json.dumps([str(driver), "_codex"])
         command = ["codex", "-c", "developer_instructions=" + json.dumps(instructions),
-                   "-c", "notify=" + hook, "-c", "check_for_update_on_startup=false"]
+                   "-c", "notify=" + hook, "-c", "check_for_update_on_startup=false",
+                   "-c", "mcp_servers.yam.command=" + json.dumps(str(driver)),
+                   "-c", 'mcp_servers.yam.args=["_mcp"]',
+                   "-c", 'mcp_servers.yam.env_vars=["YAM_HOME","YAM_EXECUTABLE"]']
         if session:
             command.extend(["resume", session])
     elif kind in ("claude", "pi"):
         identifier = session or pane
         flag = "--resume" if kind == "claude" and session else "--session-id"
         command = [kind, flag, identifier, "--append-system-prompt", instructions]
+        if kind == "claude":
+            config = {"mcpServers": {"yam": {"command": str(driver), "args": ["_mcp"]}}}
+            command.extend(["--mcp-config", json.dumps(config)])
         if shutil.which(kind):
             atomic(record, identifier)
     elif kind == "command":
@@ -198,6 +204,9 @@ def main(args):
         launch()
     elif args == ["_observe"]:
         observe()
+    elif args == ["_mcp"]:
+        import workspace_tools
+        workspace_tools.serve(driver, preset["local"])
     elif args == ["inspect"] and not preset["local"]:
         inspect_space()
     elif args and args[0] == "_codex":
