@@ -16,6 +16,13 @@ fn main() -> Result<()> {
     let mut args = env::args().skip(1).collect::<Vec<_>>();
     match args.first().map(String::as_str) {
         Some("serve") => server::serve(root),
+        Some("forward") => {
+            let state = server::load(&root)?;
+            let pane = state
+                .pane(args.get(1).context("Specify a preview")?)
+                .context("Preview closed")?;
+            session::forward(pane)
+        }
         Some("attach") => {
             let state = server::load(&root)?;
             let pane = state

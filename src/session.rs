@@ -3,6 +3,8 @@ use crate::workspace::{Action, Pane, Workspace};
 use anyhow::{Context, Result, bail, ensure};
 use std::fs;
 use std::io::{BufRead, BufReader};
+use std::net::TcpListener;
+use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::thread;
@@ -10,6 +12,36 @@ use std::time::Duration;
 
 const DRIVER: &str = include_str!("../runtime/driver.py");
 const INSTRUCTIONS: &str = include_str!("../runtime/AGENTS.md");
+
+pub fn forward(pane: &Pane) -> Result<()> {
+    let host = pane.via.as_deref().context("Expected an SSH preview")?;
+    let url = url::Url::parse(&pane.value)?;
+    let remote_port = url
+        .port_or_known_default()
+        .context("Expected an HTTP(S) URL")?;
+    let target = if url.host_str() == Some("[::1]") {
+        "[::1]"
+    } else {
+        "127.0.0.1"
+    };
+    let port = TcpListener::bind(("127.0.0.1", 0))?.local_addr()?.port();
+    let error = Command::new("/usr/bin/ssh")
+        .args([
+            "-T",
+            "-oBatchMode=yes",
+            "-oConnectTimeout=8",
+            "-oServerAliveInterval=10",
+            "-oServerAliveCountMax=3",
+            "-oExitOnForwardFailure=yes",
+            "-L",
+            &format!("127.0.0.1:{port}:{target}:{remote_port}"),
+            "--",
+            host,
+            &format!("echo YAM_PORT={port}; exec cat >/dev/null"),
+        ])
+        .exec();
+    Err(error.into())
+}
 
 fn quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
@@ -100,7 +132,7 @@ done"#;
             }
             if remote {
                 match args[0].as_str() {
-                    "title" | "notify" | "cwd" | "clear" => {}
+                    "title" | "notify" | "cwd" | "clear" | "preview" => {}
                     "split" | "space" | "tab"
                         if !args.iter().any(|arg| {
                             arg.starts_with("--local")

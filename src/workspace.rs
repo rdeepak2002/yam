@@ -91,6 +91,10 @@ pub enum Action {
         message: String,
     },
     Clear,
+    /// Show a running web app next to the invoking terminal.
+    Preview {
+        url: String,
+    },
     Navigate {
         value: String,
     },
@@ -117,6 +121,8 @@ pub struct Pane {
     pub value: String,
     pub resume: String,
     pub alert: String,
+    #[serde(default)]
+    pub via: Option<String>,
 }
 
 impl Pane {
@@ -165,6 +171,7 @@ impl Pane {
             value,
             resume: preset.resume.clone().unwrap_or_default(),
             alert: String::new(),
+            via: None,
         })
     }
 }
@@ -444,6 +451,38 @@ impl Workspace {
             .unwrap_or_else(|| self.selected().id.clone());
         match &request.command {
             Action::List => {}
+            Action::Preview { url } => {
+                let origin = self
+                    .pane(&key)
+                    .context("Unknown preview source")?
+                    .host
+                    .clone();
+                let parsed = url::Url::parse(url)?;
+                ensure!(
+                    matches!(parsed.scheme(), "http" | "https") && parsed.has_host(),
+                    "Preview an HTTP or HTTPS URL"
+                );
+                let local_service = matches!(
+                    parsed.host_str(),
+                    Some("localhost" | "127.0.0.1" | "0.0.0.0" | "[::1]")
+                );
+                ensure!(
+                    origin == "local" || local_service,
+                    "Use the remote server's loopback URL"
+                );
+                self.apply(&Request {
+                    from: Some(key),
+                    command: Action::Split(Preset {
+                        kind: Some(Kind::Browser),
+                        value: Some(url.clone()),
+                        ..Preset::default()
+                    }),
+                })?;
+                if origin != "local" {
+                    let id = self.selected().id.clone();
+                    self.pane_mut(&id)?.via = Some(origin);
+                }
+            }
             Action::Space(preset) | Action::Tab(preset) | Action::Split(preset) => {
                 self.focus(&key)?;
                 let mut pane = Pane::from_preset(preset, Some(self.selected()))?;
@@ -574,6 +613,25 @@ mod tests {
         run(&mut state, &["close", &second])?;
         run(&mut state, &["close", &first])?;
         assert_ne!(state.selected().id, first);
+        Ok(())
+    }
+
+    #[test]
+    fn remote_preview_is_local_and_opens_in_the_invoking_tab() -> Result<()> {
+        let mut state = Workspace::new("/tmp");
+        run(&mut state, &["tab", "codex", "--ssh", "hermes-test"])?;
+        let source = state.selected().id.clone();
+        run(&mut state, &["space", "shell", "--local"])?;
+        let url = "http://localhost:4321/project?q=welcome#section";
+        run(&mut state, &["--from", &source, "preview", url])?;
+        let browser = state.selected();
+        assert_eq!(browser.host, "local");
+        assert_eq!(browser.via.as_deref(), Some("hermes-test"));
+        assert_eq!(browser.value, url);
+        let tab = &state.spaces[0].tabs[1];
+        assert_eq!(tab.active, browser.id);
+        assert!(tab.root.pane(&source).is_some());
+        assert!(run(&mut state, &["--from", &source, "preview", "file:///etc/passwd"]).is_err());
         Ok(())
     }
 

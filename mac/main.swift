@@ -1,0 +1,149 @@
+import AppKit
+import GhosttyKit
+import SwiftUI
+
+@MainActor
+final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    let workspace = Workspace()
+    var window: NSWindow!
+    var monitor: Any?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        NSWindow.allowsAutomaticWindowTabbing = false
+        setupMenus()
+        let frame = NSRect(x: 0, y: 0, width: 1300, height: 810)
+        window = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                          backing: .buffered, defer: false)
+        window.title = "YAM"
+        window.delegate = self
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isMovableByWindowBackground = false
+        window.minSize = NSSize(width: 800, height: 460)
+        window.acceptsMouseMovedEvents = true
+        window.backgroundColor = NSColor(Ink.chrome)
+        window.isReleasedWhenClosed = false
+        let content = NSHostingView(rootView: WorkspaceView(workspace: workspace))
+        content.sizingOptions = []
+        window.contentView = content
+        window.center()
+        if ProcessInfo.processInfo.environment["YAM_HOME"] == nil { window.setFrameAutosaveName("YAM.Workspace") }
+        window.makeKeyAndOrderFront(nil)
+        positionControls()
+        NSApp.activate(ignoringOtherApps: true)
+        workspace.start()
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown, .leftMouseDown]) { [weak self] event in
+            self?.handle(event) ?? false ? nil : event
+        }
+        if ProcessInfo.processInfo.environment["YAM_PRINT_WINDOW"] != nil {
+            FileHandle.standardOutput.write(Data("YAM_WINDOW=\(window.windowNumber)\n".utf8))
+        }
+    }
+
+    private func positionControls() {
+        guard !window.styleMask.contains(.fullScreen) else { return }
+        for (index, type) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
+            guard let button = window.standardWindowButton(type), let parent = button.superview else { continue }
+            var point = button.frame.origin
+            point.x = CGFloat(14 + 20 * index)
+            point.y = parent.isFlipped ? 15 : parent.bounds.height - 29
+            button.setFrameOrigin(point)
+        }
+    }
+    func windowDidResize(_ notification: Notification) { positionControls() }
+    func windowDidExitFullScreen(_ notification: Notification) { positionControls() }
+    func windowWillClose(_ notification: Notification) { NSApp.terminate(nil) }
+    func applicationWillTerminate(_ notification: Notification) { workspace.stop() }
+    func applicationDidBecomeActive(_ notification: Notification) { ghostty_app_set_focus(TerminalEngine.shared.app, true) }
+    func applicationDidResignActive(_ notification: Notification) {
+        workspace.modifier = []
+        ghostty_app_set_focus(TerminalEngine.shared.app, false)
+    }
+
+    private func handle(_ event: NSEvent) -> Bool {
+        guard event.window === window, window.attachedSheet == nil, let state = workspace.state else { return false }
+        if event.type == .leftMouseDown {
+            for (id, view) in workspace.views where view.window === window {
+                if view.bounds.contains(view.convert(event.locationInWindow, from: nil)) {
+                    if id != state.pane.id || !state.pane.message.isEmpty { workspace.send(["focus", id]) }
+                    break
+                }
+            }
+            return false
+        }
+        let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if event.type == .flagsChanged {
+            workspace.modifier = mods
+            return false
+        }
+        let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        if let number = Int(key), (1...9).contains(number) {
+            if mods == .command, number <= state.spaces.count {
+                workspace.focus(state.spaces[number - 1].id)
+                return true
+            }
+            if mods == .option, number <= state.space.tabs.count {
+                workspace.focus(state.space.tabs[number - 1].id)
+                return true
+            }
+        }
+        guard mods.contains(.command), !mods.contains(.control) else { return false }
+        if ["n", "t", "d"].contains(key) {
+            let operation = key == "n" ? "space" : key == "t" ? "tab" : mods.contains(.shift) ? "down" : "split"
+            if mods.contains(.option) { workspace.chooser = operation }
+            else { workspace.create(operation) }
+            return true
+        }
+        guard mods == .command else { return false }
+        switch key {
+        case "b": workspace.sidebar = workspace.sidebar == nil ? "Spaces" : nil
+        case "p": workspace.searching = true
+        case "[": workspace.nextPane(-1)
+        case "]": workspace.nextPane(1)
+        case "w": workspace.close(state.pane.id)
+        case "\r": workspace.zoom = workspace.zoom == nil ? state.pane.id : nil
+        default: return false
+        }
+        return true
+    }
+
+    private func setupMenus() {
+        let bar = NSMenu()
+        func menu(_ title: String) -> NSMenu {
+            let item = NSMenuItem()
+            let submenu = NSMenu(title: title)
+            item.submenu = submenu
+            bar.addItem(item)
+            return submenu
+        }
+        let app = menu("YAM")
+        app.addItem(withTitle: "About YAM", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        app.addItem(.separator())
+        app.addItem(withTitle: "Hide YAM", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        app.addItem(withTitle: "Quit YAM", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let edit = menu("Edit")
+        for (name, action, key) in [("Undo", "undo:", "z"), ("Redo", "redo:", "Z"), ("Cut", "cut:", "x"),
+                                    ("Copy", "copy:", "c"), ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a")] {
+            edit.addItem(withTitle: name, action: Selector(action), keyEquivalent: key)
+        }
+        let windows = menu("Window")
+        windows.addItem(withTitle: "Minimize", action: #selector(NSWindow.miniaturize(_:)), keyEquivalent: "m")
+        windows.addItem(withTitle: "Zoom", action: #selector(NSWindow.zoom(_:)), keyEquivalent: "")
+        NSApp.windowsMenu = windows
+        NSApp.mainMenu = bar
+    }
+}
+
+guard CommandLine.arguments.dropFirst().first != "serve" else { exit(64) }
+let resources = Bundle.main.resourceURL!
+setenv("GHOSTTY_RESOURCES_DIR", resources.appendingPathComponent("ghostty").path, 1)
+setenv("TERMINFO_DIRS", resources.appendingPathComponent("terminfo").path + ":/usr/share/terminfo", 1)
+let inheritedPath = ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
+setenv("PATH", Paths.executable.deletingLastPathComponent().path + ":/opt/homebrew/bin:/usr/local/bin:" + NSHomeDirectory() + "/.local/bin:" + inheritedPath, 1)
+guard ghostty_init(UInt(CommandLine.argc), CommandLine.unsafeArgv) == GHOSTTY_SUCCESS else { exit(1) }
+let app = NSApplication.shared
+let delegate = Application()
+app.setActivationPolicy(.regular)
+app.delegate = delegate
+app.run()

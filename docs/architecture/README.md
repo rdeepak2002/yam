@@ -4,3 +4,4 @@ These records describe the tradeoffs behind YAM's features. The [acceptance chec
 
 - [01 · Native host, workspace and control](01-workspace.md)
 - [02 · Live application windows and Chrome tabs](02-embedding.md)
+- [03 · Sessions and agent-driven previews](03-sessions.md)
