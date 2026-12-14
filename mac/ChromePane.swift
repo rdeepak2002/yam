@@ -10,6 +10,7 @@ final class ChromePane {
     private var original: Int?
     private var group: ChromeGroup
     private var title = ""
+    private var knownTabs = Set<Int>()
 
     init(_ pane: Node, workspace: Workspace, route: PreviewRoute?) {
         self.pane = pane
@@ -77,14 +78,18 @@ final class ChromePane {
         }
         guard let selected = group.selected else { throw AttachError(reason: "Reattach the Chrome tab.") }
         _ = try Chrome.select(selected.id, in: browser)
+        knownTabs = Set(live.order + group.pages.map(\.id))
         item.tabID = selected.id
         title = ""
         save(item)
     }
 
-    func sample(_ item: inout WindowSource) throws {
-        guard let browser = item.browserWindow else { return }
+    /// Return true only on creation of a new foreground blank tab.
+    func sample(_ item: inout WindowSource) throws -> Bool {
+        guard let browser = item.browserWindow else { return false }
         let snapshot = try Chrome.snapshot(in: browser)
+        let fresh = !knownTabs.contains(snapshot.active)
+        knownTabs = Set(snapshot.order)
         if !group.pages.isEmpty && !group.pages.contains(where: { snapshot.order.contains($0.id) }) {
             throw AttachError(reason: "The last attached Chrome tab closed.")
         }
@@ -103,6 +108,7 @@ final class ChromePane {
         else if let logical, !logical.isEmpty, logical != old.selected?.address {
             workspace?.send(["--from", pane.id, "navigate", logical])
         }
+        return fresh && current == ""
     }
 
     func release(_ item: WindowSource) {

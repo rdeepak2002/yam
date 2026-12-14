@@ -379,9 +379,25 @@ final class Workspace: ObservableObject {
         }
     }
 
+    // This intent is consumed once, after the new view is mounted. A
+    // restored pane or an explicit agent preview keeps focus on the page.
+    private(set) var newBrowser: String?
+
+    func takeAddressFocus(_ id: String) -> Bool {
+        guard id == newBrowser, state?.pane.id == id else { return false }
+        newBrowser = nil
+        return true
+    }
+
     private func update(_ next: WorkspaceSnapshot) {
         let initialLoad = state == nil
         let changed = state?.pane.id != next.pane.id
+        if changed { newBrowser = nil }
+        if !initialLoad, next.pane.type == "browser", next.pane.via == nil,
+           state?.panes.contains(where: { $0.id == next.pane.id && $0.type == "browser" }) == false,
+           next.pane.source == (settings.browserURL ?? (settings.availableBrowser == .chrome ? "" : "https://www.google.com/")) {
+            newBrowser = next.pane.id
+        }
         if changed, let id = state?.pane.id, let editor = editors[id] {
             editor.wantsTree = false
             editor.treeKeys.removeAll()
@@ -524,7 +540,7 @@ final class Workspace: ObservableObject {
             if self?.state?.pane.type == "selector" { window.makeFirstResponder(nil) }
             else if let terminal = view as? TerminalView { window.makeFirstResponder(terminal) }
             else if let editor = self?.editors[id] { editor.focusEditor() }
-            else if let browser = view as? BrowserView { window.makeFirstResponder(browser.web) }
+            else if let browser = view as? BrowserView { browser.focus() }
             else if let embedded = view as? EmbeddedWindow { window.makeFirstResponder(embedded) }
         }
     }

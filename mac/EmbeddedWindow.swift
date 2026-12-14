@@ -293,6 +293,10 @@ final class EmbeddedWindow: NSView {
                     DispatchQueue.main.async {
                         guard let self, self.generation == token else { return }
                         self.show("", canRetry: false)
+                        if self.source?.tabID != nil, self.workspace?.takeAddressFocus(self.pane.id) == true,
+                           self.window?.firstResponder === self {
+                            self.placement?.selectChromeAddress()
+                        }
                         if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
                             let fade = CABasicAnimation(keyPath: "opacity")
                             fade.fromValue = 0
@@ -376,7 +380,9 @@ final class EmbeddedWindow: NSView {
 
     private func checkTab() throws {
         guard var item = source, item.tabID != nil else { return }
-        try chrome.sample(&item)
+        if try chrome.sample(&item), window?.firstResponder === self, workspace?.state?.pane.id == pane.id {
+            placement?.selectChromeAddress()
+        }
         if source?.tabID != item.tabID || source?.page != item.page { persist(item) }
     }
 

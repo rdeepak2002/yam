@@ -34,6 +34,34 @@ final class WindowPlacement {
         return item as? String ?? (item as? URL)?.absoluteString
     }
     var title: String? { attribute(kAXTitleAttribute) }
+
+    // Search only this window's browser chrome, never the web page. A
+    // process-wide Command-L could reach an unrelated Chrome window.
+    func selectChromeAddress() {
+        var queue = [(element, false)]
+        var fields = [AXUIElement]()
+        var index = 0
+        while index < min(queue.count, 80) {
+            let (node, toolbar) = queue[index]
+            index += 1
+            let role = attribute(kAXRoleAttribute, of: node)
+            if role == "AXTextField", toolbar { fields.append(node) }
+            if ["AXWindow", "AXGroup", "AXToolbar", "AXSplitGroup"].contains(role) {
+                queue += children(node).map { ($0, toolbar || role == "AXToolbar") }
+            }
+        }
+        guard fields.count == 1, let field = fields.first else { return }
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(field, kAXFocusedAttribute as CFString, &value) == .success,
+              value as? Bool == false,
+              AXUIElementSetAttributeValue(field, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success,
+              AXUIElementCopyAttributeValue(field, kAXNumberOfCharactersAttribute as CFString, &value) == .success,
+              let length = value as? Int, length > 0 else { return }
+        var range = CFRange(location: 0, length: length)
+        if let selection = AXValueCreate(.cfRange, &range) {
+            AXUIElementSetAttributeValue(field, kAXSelectedTextRangeAttribute as CFString, selection)
+        }
+    }
     private func children(_ node: AXUIElement) -> [AXUIElement] {
         var value: CFArray?
         guard AXUIElementCopyAttributeValues(node, kAXChildrenAttribute as CFString, 0, 24, &value) == .success

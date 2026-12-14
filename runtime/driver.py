@@ -207,8 +207,6 @@ def launch():
             command.extend(["--mcp-config", json.dumps(config), "--settings", claude_hooks()])
         else:
             command.extend(["-e", str(driver.with_name("pi.js"))])
-        if shutil.which(kind):
-            atomic(record, identifier)
     elif kind == "tool":
         try:
             spec = json.loads(preset["command"])
@@ -232,6 +230,8 @@ def launch():
         try:
             # Parse quoting once, but never evaluate a command or expand variables.
             command[1:1] = shlex.split(preset.get("agent_arguments", ""))
+            if kind in ("claude", "pi") and shutil.which(kind):
+                atomic(record, session or pane)
         except ValueError as error:
             print(f"Check {kind} arguments in YAM Settings. {error}")
             command = []
@@ -243,6 +243,7 @@ def launch():
         except (OSError, ValueError) as error:
             print(f"Unable to launch {command[0]}. Check your login PATH. {error}")
     os.environ.pop("YAM_NVIM_RESUME", None)
+    sys.stdout.flush()
     recovery.interactive_shell(root, shell)
 
 

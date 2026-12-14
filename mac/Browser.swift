@@ -2,7 +2,7 @@ import AppKit
 import WebKit
 
 @MainActor
-final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
+final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, NSTextFieldDelegate {
     let web = WKWebView()
     private let address = NSTextField()
     private let status = NSTextField(labelWithString: "")
@@ -38,6 +38,8 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
         address.isBezeled = true
         address.bezelStyle = .roundedBezel
         address.placeholderString = "Enter a URL"
+        address.toolTip = "Select address  ⌘L"
+        address.delegate = self
         address.target = self
         address.action = #selector(go)
         address.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -82,11 +84,29 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
         route.start { [weak self] message in
             guard let self else { return }
             if let message { self.status.stringValue = message }
-            else if !self.address.stringValue.isEmpty { self.go() }
+            else if !self.persistedURL.isEmpty { self.load(self.persistedURL) }
             else { self.status.stringValue = "Enter an address to start browsing." }
         }
     }
     required init?(coder: NSCoder) { nil }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil, workspace?.newBrowser == pane.id { workspace?.focusView(pane.id) }
+    }
+
+    func focus() {
+        if workspace?.takeAddressFocus(pane.id) == true { selectAddress() }
+        else if address.currentEditor() == nil { window?.makeFirstResponder(web) }
+    }
+
+    func selectAddress() { address.selectText(nil) }
+
+    func controlTextDidEndEditing(_ notification: Notification) {
+        // Keep a partially typed address intact through redirects. Once the
+        // user leaves the field, show the real page even if editing was cancelled.
+        DispatchQueue.main.async { [weak self] in self?.recordLocation() }
+    }
 
     func stop(preserving: Bool) {
         if preserving { recordLocation() }
@@ -97,12 +117,17 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
     }
 
     @objc private func go() {
+        load(address.stringValue, entered: true)
+    }
+
+    private func load(_ value: String, entered: Bool = false) {
         guard route.available else { return }
-        guard let target = route.target(address.stringValue) else {
+        guard let target = route.target(value) else {
             status.stringValue = "Enter an HTTP or HTTPS address without credentials."
             return
         }
-        status.stringValue = "Loading \(address.stringValue)…"
+        if entered { window?.makeFirstResponder(web) }
+        status.stringValue = "Loading \(value)…"
         web.load(URLRequest(url: target))
     }
     @objc private func back() { web.goBack() }
@@ -115,10 +140,10 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
     private func recordLocation() {
         guard let url = web.url else { return }
         guard let value = route.logical(url.absoluteString) else {
-            address.stringValue = url.absoluteString
+            if address.currentEditor() == nil { address.stringValue = url.absoluteString }
             return
         }
-        address.stringValue = value
+        if address.currentEditor() == nil { address.stringValue = value }
         if value != persistedURL {
             persistedURL = value
             workspace?.send(["--from", pane.id, "navigate", value])

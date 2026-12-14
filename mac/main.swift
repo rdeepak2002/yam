@@ -263,6 +263,8 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         guard mods == .command else { return false }
         switch key {
+        case "l" where workspace.views[state.pane.id] is BrowserView:
+            (workspace.views[state.pane.id] as? BrowserView)?.selectAddress()
         case "s" where workspace.editors[state.pane.id] != nil: workspace.editors[state.pane.id]?.save()
         case "f" where workspace.editors[state.pane.id] != nil: workspace.editors[state.pane.id]?.find()
         case "b": workspace.toggleSpaces()

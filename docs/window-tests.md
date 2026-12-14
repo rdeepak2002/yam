@@ -19,7 +19,9 @@ Use expendable documents in an isolated YAM_HOME. Record macOS and app versions 
 - [ ] Click repeatedly between terminal and app. Only the target accepts input. Test single-pane, split and zoom modes. No duplicated headings or inactive terminal cursor in the wrong pane.
 - [ ] Check menus, modal dialogs and app-owned auxiliary windows. Show Original Window must remain usable if native interaction is required.
 
-The first Chrome run passed the background-tab identity, unsaved input, selection, click, scroll and detach checks. Paste and two identical tabs still need separate checks.
+To check browser focus, run `python3 tests/preview.py` and use its loopback origin with path `/menu`. Click Profile and then Settings. An activation change between clicks can dismiss the menu. Check for **open selected** in the event log and the URL ending in `/preferences?view=account#settings`. On the Chrome default this passed, including a quit and reopen at that URL. Command-L, paste, Return and typing `abcX` in the form also passed in this mode. This test does not access an actual account.
+
+The first Chrome run passed the background-tab identity, unsaved input, selection, click, scroll and detach checks. Two identical tabs still need a separate check.
 
 ## Geometry and lifetime
 

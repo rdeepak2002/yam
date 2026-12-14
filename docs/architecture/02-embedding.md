@@ -35,6 +35,12 @@ The picker matches an ordinary Chrome window to ScreenCaptureKit by geometry and
 
 An opaque window over Chrome caused page content to stop updating while the tab title still changed. A near-opaque host allows Chrome to keep rendering. In a two-tab test the background tab retained its ID, unsaved note and connection count. The next click advanced that count from two to three. Release returned to the sibling New Tab. Closing the source tab reopened its saved URL under the same YAM pane ID.
 
+### Focus during navigation
+
+Opening a new start page selects its address once. WebKit keeps edits in progress through redirects. For Chrome, YAM looks for a single text field within the exact window's toolbar and stops before page content. It leaves already focused fields alone. Chrome extensions, nonstandard toolbars or a page that later requests focus can change the result. The shortcut is ⌘L. Restores and explicit previews leave page focus alone.
+
+Chrome accepts targeted keyboard and pointer events with YAM in front. Keeping that focus avoids repeatedly interrupting menus that dismiss themselves when the page loses focus. Use the pane gear to override this per application. Other browsers and Blender still request native focus on the first click.
+
 ### Safari, Firefox and Arc
 
 The browser preference is captured when a pane is created. For an installed browser outside Chrome, Launch Services opens the URL. YAM matches a new window or a single existing window reporting the requested URL. It excludes windows already used by other panes. Multiple candidates require manual selection. The address comes from the selected window’s Accessibility document URL, or the outer web area when the window itself exposes no address. This traversal is bounded and stops before the page content. A browser may block inspection or prefer an existing tab. Use Attach Window if there is no separate source. When a browser does not expose the current URL, only the last known launch URL can be recovered.

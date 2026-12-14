@@ -71,7 +71,11 @@ struct Settings: Codable {
     var overrides: [String: Bool] = [:]
     var compatibility: [String: Bool]?
     func needsFocus(_ source: WindowSource) -> Bool {
-        compatibility?[source.bundle] ?? (source.bundle == "org.blenderfoundation.blender" || BrowserEngine.matching(source.bundle) != nil)
+        // Activating Chrome on each click blurs web popovers between clicks.
+        // It accepts window-targeted input with YAM still in front.
+        if let override = compatibility?[source.bundle] { return override }
+        if source.bundle == Permission.chromeID { return false }
+        return source.bundle == "org.blenderfoundation.blender" || BrowserEngine.matching(source.bundle) != nil
     }
     private static let url = Paths.root.appendingPathComponent("settings.json")
 
@@ -244,7 +248,8 @@ struct SettingsSheet: View {
             shortcutSection("Navigation", [
                 ("Previous panel in tab", "⌘["), ("Next panel in tab", "⌘]"),
                 ("Switch space", "⌘1–9"), ("Switch tab", "⌥1–9"), ("Zoom panel", "⌘↩"),
-                ("Show Spaces", "⌥⌘B"), ("Search spaces and panels", "⌘P")
+                ("Show Spaces", "⌥⌘B"), ("Search spaces and panels", "⌘P"),
+                ("Select browser address", "⌘L")
             ])
             shortcutSection("Spaces, tabs and panels", [
                 ("New space", "⌘N"), ("Rename space", "⇧⌘R"), ("Close space", "⇧⌘W"),

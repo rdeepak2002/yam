@@ -32,6 +32,18 @@ output{font-size:13px;color:#23714e;margin-left:11px}
 <a href="/details?view=live#metrics">View metrics</a></div></main>
 <script>
 path.innerText=location.pathname+location.search+location.hash
+if (location.pathname === '/menu') {
+ document.querySelector('main').innerHTML = '<button id="profile">Profile</button> <button hidden id="settings">Settings</button><p id="events"></p>'
+ const log = name => events.textContent += name + " "
+ window.onblur = () => { log("blur"); settings.hidden = true }
+ window.onfocus = () => log("focus")
+ profile.onclick = () => { settings.hidden = false; log("open") }
+ settings.onclick = () => {
+   log("selected")
+   history.pushState(null,"","/preferences?view=account#settings")
+   document.title = "Settings selected"
+ }
+}
 if (location.pathname === '/live') {
  if (sessionStorage.refresh === "done") {
    document.title = "Live reload passed"
