@@ -41,6 +41,8 @@ Opening a new start page selects its address once. WebKit keeps edits in progres
 
 Chrome accepts targeted keyboard and pointer events with YAM in front. Keeping that focus avoids repeatedly interrupting menus that dismiss themselves when the page loses focus. Use the pane gear to override this per application. Other browsers and Blender still request native focus on the first click.
 
+Use the Chrome window ID to set the entire frame in one operation, both at creation and on resize. During a live Sheets session Chrome sometimes accepted a position change while ignoring the Accessibility size request. Taking that old size as a new minimum locked the divider. Managed Chrome windows now use the tested 500 pt floor even when older saved layouts contain a transient larger value. The same sheet followed a sequence of 630, 832, 567 and 706 pt widths after reopening.
+
 ### Safari, Firefox and Arc
 
 The browser preference is captured when a pane is created. For an installed browser outside Chrome, Launch Services opens the URL. YAM matches a new window or a single existing window reporting the requested URL. It excludes windows already used by other panes. Multiple candidates require manual selection. The address comes from the selected window’s Accessibility document URL, or the outer web area when the window itself exposes no address. This traversal is bounded and stops before the page content. A browser may block inspection or prefer an existing tab. Use Attach Window if there is no separate source. When a browser does not expose the current URL, only the last known launch URL can be recovered.

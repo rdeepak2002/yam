@@ -13,7 +13,7 @@ Use expendable documents in an isolated YAM_HOME. Record macOS and app versions 
 
 - [ ] Launch a new installed app from a local and a remote agent. YAM stays visible. No competing original window. Repeated requests reuse the intended pane.
 - [ ] Attach an existing unsaved Blender scene. Check the workspace tool, cube selection, transform, undo, orbit, zoom, context menus and timeline scrubbing against Blender state.
-- [ ] Attach a background Chrome tab with unsaved form data. Check typing, paste, scroll, navigation, tab identity and preservation of sibling tabs on release.
+- [x] Attach a background Chrome tab with unsaved form data. Check typing, paste, scroll, navigation, tab identity and preservation of sibling tabs on release.
 - [ ] Check left, right, middle and double clicks, drag across pane bounds, modifier drag, precise trackpad scroll and release outside the content. Test both at native size and with scaling.
 - [ ] Test text, repeated keys, modifiers, editing shortcuts, app shortcuts that conflict with YAM, and focus changes with a modifier held. Check per-pane and global preference precedence after restart.
 - [ ] Click repeatedly between terminal and app. Only the target accepts input. Test single-pane, split and zoom modes. No duplicated headings or inactive terminal cursor in the wrong pane.
@@ -52,5 +52,7 @@ The first Chrome run passed the background-tab identity, unsaved input, selectio
 - Checked Calculator with 5 × 5, then narrowed the split. The fixed 230 × 408 pt window remained behind YAM. Minimizing YAM removed both windows from the on-screen list. Restoring YAM restored their positions. Calculator accepted input in full screen. After reserving ⌃⌘F in YAM, the same shortcut changed a 2600 px window to 3456 px full screen and back with the displayed digit intact. [Measurements and flame graphs](performance.md) cover resizing, capture and relaunch.
 
 ## Reproducible native input reference
+
+For a resize regression test, keep a real web document open in an attached Chrome pane. Widen the pane, narrow it and widen it again without reloading. Compare actual bounds using `tests/WindowOrder.swift`. The window should occupy the pane without stale margins, retain the same document and remain behind YAM. Repeat after quit and reopen. Passed with Google Sheets on macOS 26.5.2.
 
 Compile `xcrun swiftc tests/InputProbe.swift -o .build/YAMInputProbe` and run the executable. Attach **YAM input test**. Drag its circle and compare the printed local coordinates with the intended points. The probe window should receive the entire gesture, including mouse-up, at its own window number. Press A to toggle the circle color, right-click and scroll. Inspect the resulting text. Stop the disposable probe after detaching.

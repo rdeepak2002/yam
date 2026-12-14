@@ -67,6 +67,15 @@ enum Chrome {
         """
     }
 
+    private static func setBounds(_ rect: CGRect) -> String {
+        "set bounds of win to {\(Int(rect.minX)), \(Int(rect.minY)), \(Int(rect.maxX)), \(Int(rect.maxY))}"
+    }
+
+    /// Reuse the exact window ID and the same bounds operation as at launch.
+    static func fit(_ window: Int, to rect: CGRect) throws {
+        _ = try run(windowScript(window, setBounds(rect)))
+    }
+
     static func select(_ id: Int, in window: Int, onlyIf active: Int? = nil) throws -> Int {
         let result = try run(windowScript(window, """
             set previousTab to id of active tab of win as integer
@@ -178,7 +187,7 @@ enum Chrome {
         guard let parent = view.window else { throw CancellationError() }
         let frame = parent.convertToScreen(view.convert(view.bounds, to: nil))
         let top = (NSScreen.screens.first?.frame.height ?? 0) - frame.maxY
-        let bounds = frame.width > 0 ? "set bounds of win to {\(Int(frame.minX)), \(Int(top)), \(Int(frame.maxX)), \(Int(top + frame.height))}" : ""
+        let bounds = frame.width > 0 ? setBounds(CGRect(x: frame.minX, y: top, width: frame.width, height: frame.height)) : ""
         let response = try run("""
             set win to make new window
             \(bounds)

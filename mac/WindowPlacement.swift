@@ -7,6 +7,7 @@ final class WindowPlacement {
     private let original: CGRect
     private let element: AXUIElement
     private let id: CGWindowID
+    private let chromeWindow: Int?
     var isOnlyWindow: Bool {
         var pid: pid_t = 0
         guard AXUIElementGetPid(element, &pid) == .success else { return false }
@@ -146,6 +147,7 @@ final class WindowPlacement {
         element = target
         original = frame
         id = source.window
+        chromeWindow = source.bundle == Permission.chromeID ? source.browserWindow : nil
     }
 
     private static func frame(of element: AXUIElement) -> CGRect? {
@@ -162,6 +164,9 @@ final class WindowPlacement {
     }
 
     private func setFrame(_ frame: CGRect) {
+        // Use one atomic bounds update for a managed Chrome window. Some
+        // versions accept AXPosition but ignore the subsequent AXSize.
+        if let chromeWindow, (try? Chrome.fit(chromeWindow, to: frame)) != nil { return }
         var target = frame
         if let origin = AXValueCreate(.cgPoint, &target.origin) {
             AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, origin)
@@ -225,8 +230,10 @@ final class WindowPlacement {
         }
         applied = Self.frame(of: element)
         if let rect = applied {
-            if abs(rect.width - target.width) > 1 { minimum.width = rect.width }
-            if abs(rect.height - target.height) > 1 { minimum.height = rect.height }
+            if chromeWindow == nil {
+                if abs(rect.width - target.width) > 1 { minimum.width = rect.width }
+                if abs(rect.height - target.height) > 1 { minimum.height = rect.height }
+            }
             // The pane may be at a screen edge or part of a nested split
             // whose aggregate minimum is larger than the workspace.
             let outer = CGRect(x: window.frame.minX, y: primary.frame.height - window.frame.maxY,
