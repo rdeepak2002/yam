@@ -10,6 +10,8 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ### Current release checks
 
+- [x] The [next run](https://github.com/rdeepak2002/yam/actions/runs/49349147204) showed an inactive app after 38 seconds, with the terminal mounted and still first responder. Hosted tests now re-activate the disposable app if needed after startup and verify the original process is frontmost. Keep the 15-second focus assertions and the check for losing focus to the second instance. WebKit gets its own 90-second startup allowance.
+
 - [x] [Mac CI on d0e014d](https://github.com/rdeepak2002/yam/actions/runs/49336108868) twice saw an attached 94 × 33 terminal without the initial focus flag. Twelve local runs passed, including eight with that geometry. Check the selected terminal again when the window becomes key, the app activates or tmux attaches. Restore keyboard focus only when the key window has no other responder. The test logs the responder type and foreground state and disables automatic update checks for disposable windows. The panel test runs after a successful build even if the focus test fails.
 
 - [x] Verified the screenshot and browser control tools with a local agent adapter and one on an SSH test host. The [fixture](tests/panel_tools.py) exercises the real YAM app, scoped image replies, another tab in the same space, cross-space denial, navigation, form submission and cleanup. Tested the signed app with access off and with screenshots only. Chrome and attached Mac apps remain view only for these tools. See the [agent control record](docs/architecture/04-agent-control.md#seeing-a-panel-and-operating-a-page).

@@ -50,7 +50,11 @@ def exercise(app, root, server, host, mode=None):
                 wait_for(ready, "SSH adapter", timeout=60)
             else:
                 wait_for((Path.home() / driver).exists, "YAM adapter", timeout=60)
-            wait_for(server.loaded.is_set, "local page", timeout=30)
+            # Cold hosted runners can take more than 30s to start the
+            # terminal alone. Require an actual HTTP response before input.
+            yam.require_foreground()
+            wait_for(server.loaded.is_set, "local WebKit page", timeout=90)
+            yam.require_foreground()
 
             def call(tool, pane=target, error=None, **args):
                 params = dict(name=tool, arguments=dict(pane=pane, **args))

@@ -38,10 +38,25 @@ def desktop(app, root, **settings):
                               capture_output=True, text=True, timeout=3)
         return info.stdout.strip().partition("=")[2] == str(process.pid)
 
+    def require_foreground():
+        # A cold runner can move another app in front while the first
+        # terminal or WebKit process starts. Only bring the test copy back
+        # on hosted CI. Never change focus on a developer's desktop here.
+        if not frontmost() and os.environ.get("GITHUB_ACTIONS") == "true":
+            if process.poll() is not None:
+                raise RuntimeError("YAM exited during startup")
+            front = subprocess.check_output(["lsappinfo", "front"], text=True, timeout=3).strip()
+            if front:
+                subprocess.run(["lsappinfo", "info", "-only", "bundleID", front], timeout=3)
+            print("Reactivating the disposable YAM after startup", flush=True)
+            subprocess.run(["/usr/bin/open", "-a", str(app)], check=True, timeout=10)
+        wait_for(frontmost, f"{root.name} YAM instance to own the keyboard", timeout=20)
+
     try:
         wait_for((root / "yam.sock").exists, "workspace startup", timeout=30)
         wait_for(frontmost, f"{root.name} YAM instance to become active", timeout=20)
         yam.frontmost = frontmost
+        yam.require_foreground = require_foreground
         yield yam
     finally:
         failed = sys.exc_info()[0] is not None
@@ -90,7 +105,8 @@ def check(app, root):
             return width if smaller_than is None or width < smaller_than else False
 
         try:
-            wait_for(ready, "terminal title in the Mac workspace", timeout=60)
+            wait_for(ready, "terminal title in the Mac workspace", timeout=90)
+            yam.require_foreground()
             width = wait_for(lambda: focused(True), "foreground terminal", timeout=15)
             yam("split", "selector")
             # Detaching the old full-width view also emits focus-out.
