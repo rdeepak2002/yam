@@ -106,7 +106,8 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func handle(_ event: NSEvent) -> Bool {
-        guard event.window === window, window.attachedSheet == nil, let state = workspace.state else { return false }
+        let applies = event.window === window || (event.type == .flagsChanged && window.isKeyWindow)
+        guard applies, window.attachedSheet == nil, let state = workspace.state else { return false }
         if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) {
             for (id, view) in workspace.views where view.window === window {
                 if view.bounds.contains(view.convert(event.locationInWindow, from: nil)) {
@@ -126,6 +127,13 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return false
         }
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        if key == "z", let editor = window.firstResponder as? CodeTextView,
+           mods == .command || mods == [.command, .shift] {
+            editor.breakUndoCoalescing()
+            if mods.contains(.shift) { editor.undoManager?.redo() }
+            else { editor.undoManager?.undo() }
+            return true
+        }
         if let number = Int(key), (1...9).contains(number) {
             if mods == .command, number <= state.spaces.count {
                 workspace.focus(state.spaces[number - 1].id)
@@ -143,8 +151,18 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
             else { workspace.create(operation) }
             return true
         }
+        if mods == [.command, .shift], key == "e" || key == "g" {
+            workspace.toggle(key == "e" ? "Files" : "Changes")
+            return true
+        }
+        if mods == [.command, .shift], key == "o" || key == "f" {
+            workspace.projectSearch = key == "o" ? .file : .text
+            return true
+        }
         guard mods == .command else { return false }
         switch key {
+        case "s" where workspace.editors[state.pane.id] != nil: workspace.editors[state.pane.id]?.save()
+        case "f" where workspace.editors[state.pane.id] != nil: workspace.editors[state.pane.id]?.find()
         case "b": workspace.sidebar = workspace.sidebar == nil ? "Spaces" : nil
         case "p": workspace.searching = true
         case "[": workspace.nextPane(-1)

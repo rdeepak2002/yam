@@ -9,6 +9,12 @@ struct NativePane: NSViewRepresentable {
         if pane.isTerminal { view = TerminalView(pane, workspace: workspace) }
         else if workspace.settings.embedded(pane) { view = EmbeddedWindow(pane, workspace: workspace) }
         else if pane.type == "browser" { view = BrowserView(pane, workspace: workspace) }
+        else if pane.type == "review" { view = NSHostingView(rootView: ReviewView(workspace: workspace, pane: pane)) }
+        else if pane.type == "editor" {
+            let model = EditorModel(pane, workspace: workspace)
+            workspace.editors[pane.id] = model
+            view = NSHostingView(rootView: EditorView(model: model, workspace: workspace))
+        }
         else { view = NSTextField(labelWithString: "Unsupported panel type: \(pane.type)") }
         workspace.views[pane.id] = view
         return view

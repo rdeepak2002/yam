@@ -18,6 +18,11 @@ struct Settings: Codable {
     var layout: WorkspaceLayout?
     var leases: [String: SourceLease]?
     var browser: BrowserEngine?
+    var editor: EditorPreference?
+    var reviews: [String: [String: String]]?
+    var expandedFolders: [String: Set<String>]?
+    var notifications: Bool?
+    var sounds: Bool?
     var browsers: [String: BrowserChoice]?
     func browserEngine(_ id: String) -> BrowserEngine { browsers?[id]?.engine ?? .webKit }
     func embedded(_ node: Node) -> Bool { node.type == "window" || browserEngine(node.id) != .webKit }
@@ -44,6 +49,9 @@ struct Settings: Codable {
 
 struct SettingsSheet: View {
     @ObservedObject var workspace: Workspace
+    private var editor: Binding<EditorPreference> {
+        Binding(get: { workspace.settings.editor ?? EditorPreference() }, set: { workspace.settings.editor = $0 })
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text("Settings").font(.title3.weight(.semibold))
@@ -60,6 +68,29 @@ struct SettingsSheet: View {
                 }
                 Text("Applies to new browser panes and agent previews. Installed browsers use your profile. Chrome restores individual tabs. Other browsers attach a window.")
                     .foregroundStyle(Ink.muted).font(.callout).fixedSize(horizontal: false, vertical: true)
+                Picker("Editor", selection: editor.custom) {
+                    Text("Built-in editor").tag(false)
+                    Text("Terminal command").tag(true)
+                }
+                if editor.wrappedValue.custom {
+                    HStack {
+                        TextField("Executable", text: editor.program)
+                        TextField("Arguments", text: editor.arguments)
+                    }.textFieldStyle(.roundedBorder)
+                    Text("Run on the project machine. For example, enter nvim and . to open the directory. Selecting a file replaces the dot or appends its path.")
+                        .foregroundStyle(Ink.muted).font(.callout).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Divider()
+            VStack(alignment: .leading, spacing: 9) {
+                Label("Agent activity", systemImage: "bell").fontWeight(.medium)
+                Toggle("Show notifications", isOn: Binding(get: { workspace.settings.notifications ?? true },
+                                                            set: { workspace.settings.notifications = $0 }))
+                Toggle("Play a sound", isOn: Binding(get: { workspace.settings.sounds ?? true },
+                                                     set: { workspace.settings.sounds = $0 }))
+                    .disabled(workspace.settings.notifications == false)
+                Text("Get a banner and Dock badge for completed turns and requests for input. Pending items stay in the Notifications list.")
+                    .foregroundStyle(Ink.muted).font(.callout).fixedSize(horizontal: false, vertical: true)
             }
             Divider()
             VStack(alignment: .leading, spacing: 12) {
@@ -74,6 +105,7 @@ struct SettingsSheet: View {
             HStack {
                 Spacer()
                 Button("Done") { workspace.settingsOpen = false }.keyboardShortcut(.defaultAction)
+                    .disabled(!editor.wrappedValue.valid)
             }
         }.frame(width: 430).padding(22).background(Ink.chrome).foregroundStyle(Ink.text)
     }

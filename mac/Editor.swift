@@ -1,0 +1,196 @@
+import SwiftUI
+
+@MainActor
+final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
+    struct Draft: Codable {
+        let path, host, folder, text, hash: String
+    }
+    weak var workspace: Workspace?
+    weak var editor: CodeTextView?
+    let pane: Node
+    let project: ProjectService
+    var text = ""
+    private var original = ""
+    private var baseHash = ""
+    private var tintTask: Task<Void, Never>?
+    private var draftTask: Task<Void, Never>?
+    @Published var ready = false
+    @Published var issue: String?
+    @Published var dirty = false
+    @Published var saving = false
+    @Published var symbols: [SourceSymbol] = []
+    @Published var position = "1:1"
+    var isSelected: Bool { workspace?.state?.pane.id == pane.id }
+    var draftURL: URL { Paths.root.appendingPathComponent("draft-\(pane.id).json") }
+
+    init(_ pane: Node, workspace: Workspace) {
+        self.pane = pane
+        self.workspace = workspace
+        project = ProjectService(ProjectKey(pane))
+    }
+    func takeJump() -> Int? { workspace?.jumps.removeValue(forKey: pane.id) }
+
+    func load(discard: Bool = false) async {
+        guard !saving else { return }
+        let draft = (try? Data(contentsOf: draftURL)).flatMap { try? JSONDecoder().decode(Draft.self, from: $0) }
+        guard !discard || !dirty || confirmReload() else { return }
+        issue = nil
+        do {
+            let reply = try await project.request("read", ["path": pane.source])
+            try Task.checkCancellation()
+            original = reply.text ?? ""
+            text = original
+            baseHash = reply.hash ?? ""
+            if !discard, let draft, draft.path == pane.source, draft.folder == pane.directory,
+               draft.host == pane.machine, draft.text.utf8.elementsEqual(original.utf8) == false {
+                text = draft.text
+                if draft.hash != baseHash {
+                    baseHash = draft.hash
+                    issue = "Recovered edits. The disk file also changed. Copy your edits before reloading."
+                }
+            }
+            dirty = !text.utf8.elementsEqual(original.utf8)
+            if !dirty { try? FileManager.default.removeItem(at: draftURL) }
+            if let editor {
+                editor.string = text
+                editor.undoManager?.removeAllActions(withTarget: editor)
+                colorize()
+            }
+            ready = true
+        } catch { if !Task.isCancelled { issue = error.localizedDescription } }
+    }
+
+    private func confirmReload() -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Discard unsaved edits and reload \(pane.display)?"
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Discard and Reload")
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
+    func save() {
+        guard dirty, !saving else { return }
+        let snapshot = text
+        saving = true
+        issue = nil
+        Task {
+            defer { saving = false }
+            do {
+                let reply = try await project.request("save", ["path": pane.source, "hash": baseHash, "text": snapshot])
+                baseHash = reply.hash ?? ""
+                original = snapshot
+                dirty = !text.utf8.elementsEqual(snapshot.utf8)
+                flush()
+            } catch { issue = error.localizedDescription }
+        }
+    }
+
+    func flush() {
+        draftTask?.cancel()
+        guard ready else { return }
+        do {
+            if dirty {
+                let draft = Draft(path: pane.source, host: pane.machine, folder: pane.directory, text: text, hash: baseHash)
+                try JSONEncoder().encode(draft).write(to: draftURL, options: .atomic)
+            } else if FileManager.default.fileExists(atPath: draftURL.path) {
+                try FileManager.default.removeItem(at: draftURL)
+            }
+        } catch { issue = "Could not preserve this draft. \(error.localizedDescription)" }
+    }
+
+    func textDidChange(_ notification: Notification) {
+        guard let editor else { return }
+        text = editor.string
+        dirty = !text.utf8.elementsEqual(original.utf8)
+        editor.enclosingScrollView?.verticalRulerView?.needsDisplay = true
+        colorize()
+        draftTask?.cancel()
+        draftTask = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            self?.flush()
+        }
+    }
+    func textViewDidChangeSelection(_ notification: Notification) {
+        guard let editor else { return }
+        let loc = editor.selectedRange().location
+        let source = editor.string as NSString
+        guard loc <= source.length else { return }
+        let line = 1 + source.substring(to: loc).utf8.filter { $0 == 10 }.count
+        let start = source.lineRange(for: NSRange(location: loc, length: 0)).location
+        position = "\(line):\(1 + loc - start)"
+    }
+    func colorize() {
+        tintTask?.cancel()
+        let snapshot = text, path = pane.source
+        tintTask = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(65)) } catch { return }
+            let analysis = await Task.detached { SourceSyntax.analyze(snapshot, path: path) }.value
+            guard !Task.isCancelled else { return }
+            self?.editor?.highlight(analysis)
+            self?.symbols = analysis.symbols
+        }
+    }
+    func find() {
+        guard let editor else { return }
+        editor.window?.makeFirstResponder(editor)
+        let action = NSMenuItem()
+        action.tag = NSTextFinder.Action.showFindInterface.rawValue
+        editor.performTextFinderAction(action)
+    }
+}
+
+struct EditorView: View {
+    @ObservedObject var model: EditorModel
+    @ObservedObject var workspace: Workspace
+    @State private var attempt = 0
+    var body: some View {
+        Group {
+            if model.pane.source.isEmpty {
+                VStack(spacing: 16) {
+                    Image(systemName: "folder").font(.system(size: 36)).foregroundStyle(Ink.accent)
+                    Text(model.project.key.name).font(.title2)
+                    Text("Choose a file in the project tree or press ⌘⇧O to search by name.").foregroundStyle(Ink.muted)
+                    HStack {
+                        Button("Show Files") { workspace.sidebar = "Files" }
+                        Button("Open Folder…") { workspace.openFolder(model.project.key) }
+                    }
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .onAppear { if model.isSelected { workspace.sidebar = "Files" } }
+            } else if model.ready {
+                VStack(spacing: 0) {
+                    HStack(spacing: 7) {
+                        Image(systemName: "folder").foregroundStyle(Ink.muted)
+                        Text(model.pane.source).lineLimit(1).truncationMode(.middle)
+                        if !model.symbols.isEmpty {
+                            Image(systemName: "chevron.right").font(.caption2).foregroundStyle(Ink.muted)
+                            Menu("Symbols") {
+                                ForEach(model.symbols) { symbol in
+                                    Button("\(symbol.name)    \(symbol.line)") { model.editor?.jump(line: symbol.line) }
+                                }
+                            }.menuStyle(.borderlessButton).fixedSize()
+                        }
+                        Spacer(minLength: 0)
+                        Text(model.position).foregroundStyle(Ink.muted).monospacedDigit()
+                        if model.saving { ProgressView().controlSize(.mini) }
+                        else if model.dirty { Circle().fill(Ink.amber).frame(width: 7, height: 7).help("Unsaved edits") }
+                        ToolButton("magnifyingglass", "Find  ⌘F") { model.find() }
+                        ToolButton("arrow.clockwise", "Reload from Disk") { Task { await model.load(discard: true) } }
+                            .disabled(model.saving)
+                        ToolButton("square.and.arrow.down", "Save  ⌘S") { model.save() }
+                            .disabled(!model.dirty || model.saving)
+                    }.padding(.horizontal, 10).frame(height: 35).background(Ink.chrome.opacity(0.55))
+                    if let issue = model.issue {
+                        Text(issue).foregroundStyle(Ink.amber).textSelection(.enabled).padding(8)
+                    }
+                    SourceView(model: model)
+                }
+                .onChange(of: workspace.jumps[model.pane.id]) {
+                    if let line = model.takeJump() { model.editor?.jump(line: line) }
+                }
+            } else {
+                ProjectNotice(error: model.issue, loading: "Opening \(model.pane.display) on \(model.project.key.label)…") { attempt += 1 }
+                    .task(id: attempt) { await model.load() }
+            }
+        }.background(Ink.base).font(.system(size: 12)).foregroundStyle(Ink.text)
+    }
+}

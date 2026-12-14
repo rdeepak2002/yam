@@ -57,7 +57,7 @@ struct Node: Decodable, Identifiable {
     var message: String { alert ?? "" }
     var source: String { value ?? "" }
     var appSource: WindowSource? { type == "window" ? WindowSource.decode(source) : nil }
-    var isTerminal: Bool { ["shell", "codex", "claude", "pi", "command"].contains(type) }
+    var isTerminal: Bool { ["shell", "codex", "claude", "pi", "command", "tool"].contains(type) }
     var display: String {
         if !label.isEmpty { return label }
         if let title, !title.isEmpty, title != "localhost", title != ProcessInfo.processInfo.hostName, !title.hasSuffix(".local") {
@@ -65,7 +65,7 @@ struct Node: Decodable, Identifiable {
         }
         switch type {
         case "shell": return "Terminal"
-        case "editor": return source.isEmpty ? "Editor" : (source as NSString).lastPathComponent
+        case "editor": return ((source.isEmpty ? directory : source) as NSString).lastPathComponent
         case "review": return "Changes"
         case "window": return appSource?.display ?? "Application"
         default: return type.capitalized
@@ -79,6 +79,7 @@ struct Node: Decodable, Identifiable {
         case "browser": "globe"
         case "window": "macwindow"
         case "editor": "doc.text"
+        case "tool": "pencil.and.outline"
         case "review": "arrow.triangle.branch"
         default: "terminal"
         }
@@ -182,6 +183,10 @@ final class Workspace: ObservableObject {
     @Published var settings = Settings.load() {
         didSet {
             do { try settings.save() } catch { self.error = error.localizedDescription }
+            if oldValue.notifications != settings.notifications {
+                banner = nil
+                updateBadge()
+            }
             if oldValue.fitApps != settings.fitApps {
                 for case let view as EmbeddedWindow in views.values { view.fit() }
             }
@@ -198,7 +203,15 @@ final class Workspace: ObservableObject {
     @Published var chooser: String?
     @Published var modifier: NSEvent.ModifierFlags = []
     @Published var searching = false
+    @Published var banner: Node?
+    private var dismissBanner: Task<Void, Never>?
+    private var lastSound = Date.distantPast
+    @Published var projectSearch: SearchMode?
     var views: [String: NSView] = [:]
+    var editors: [String: EditorModel] = [:]
+    @Published var jumps: [String: Int] = [:]
+    @Published var reviewSelections: [String: String] = [:]
+    var pendingJump: (host: String, directory: String, path: String, line: Int)?
 
     func source(for node: Node) -> WindowSource? {
         node.appSource ?? settings.browsers?[node.id]?.source
@@ -279,6 +292,7 @@ final class Workspace: ObservableObject {
     }
 
     private func update(_ next: WorkspaceSnapshot) {
+        let initialLoad = state == nil
         let changed = state?.pane.id != next.pane.id
         if let zoom, zoom != next.pane.id || next.tab.root.children == nil { self.zoom = nil }
         let ids = Set(next.panes.map(\.id))
@@ -306,6 +320,9 @@ final class Workspace: ObservableObject {
         if settings.overrides.keys.contains(where: { !ids.contains($0) }) {
             settings.overrides = settings.overrides.filter { ids.contains($0.key) }
         }
+        if let reviews = settings.reviews, reviews.keys.contains(where: { !ids.contains($0) }) {
+            settings.reviews = reviews.filter { ids.contains($0.key) }
+        }
         connections = connections.filter { ids.contains($0.key) }
         agents = agents.filter { ids.contains($0.key) }
         for (id, view) in views where !ids.contains(id) { release(view) }
@@ -316,22 +333,58 @@ final class Workspace: ObservableObject {
             settings.leases = leases.filter { ids.contains($0.key) }
         }
         views = views.filter { ids.contains($0.key) }
+        editors = editors.filter { ids.contains($0.key) }
+        if let jump = pendingJump, next.pane.type == "editor", next.pane.machine == jump.host,
+           next.pane.directory == jump.directory, next.pane.source == jump.path {
+            jumps[next.pane.id] = jump.line
+            pendingJump = nil
+        }
+        if jumps.keys.contains(where: { !ids.contains($0) }) { jumps = jumps.filter { ids.contains($0.key) } }
+        if reviewSelections.keys.contains(where: { !ids.contains($0) }) { reviewSelections = reviewSelections.filter { ids.contains($0.key) } }
         let prior = state?.attention ?? []
         for pane in next.panes where pane.isTerminal && views[pane.id] == nil {
             views[pane.id] = TerminalView(pane, workspace: self)
         }
         state = next
-        if next.attention.contains(where: { item in !prior.contains { $0.id == item.id && $0.message == item.message } }) {
-            NSApp.requestUserAttention(.informationalRequest)
+        updateBadge()
+        if let banner, !next.attention.contains(where: { $0.id == banner.id }) { self.banner = nil }
+        if settings.notifications != false, !initialLoad,
+           let item = next.attention.first(where: { item in !prior.contains { $0.id == item.id && $0.message == item.message } }) {
+            present(item)
         }
-        NSApp.dockTile.badgeLabel = next.attention.isEmpty ? nil : String(next.attention.count)
         if changed { focusView(next.pane.id) }
+    }
+
+    private func updateBadge() {
+        let count = state?.attention.count ?? 0
+        NSApp.dockTile.badgeLabel = settings.notifications == false || count == 0 ? nil : String(count)
+    }
+
+    private func present(_ item: Node) {
+        banner = item
+        if !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
+        if settings.sounds != false && Date().timeIntervalSince(lastSound) >= 1 {
+            lastSound = Date()
+            let played = NSSound(named: "Glass")?.play() == true
+            if !played { NSSound.beep() }
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["YAM_PRINT_WINDOW"] != nil {
+                FileHandle.standardError.write(Data("YAM sound playback \(played)\n".utf8))
+            }
+            #endif
+        }
+        dismissBanner?.cancel()
+        dismissBanner = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(7)) } catch { return }
+            self?.banner = nil
+        }
     }
 
     func focusView(_ id: String) {
         DispatchQueue.main.async { [weak self] in
             guard self?.state?.pane.id == id, let view = self?.views[id], let window = view.window else { return }
             if let terminal = view as? TerminalView { window.makeFirstResponder(terminal) }
+            else if let editor = self?.editors[id]?.editor { window.makeFirstResponder(editor) }
             else if let browser = view as? BrowserView { window.makeFirstResponder(browser.web) }
             else if let embedded = view as? EmbeddedWindow { window.makeFirstResponder(embedded) }
         }
@@ -389,13 +442,23 @@ final class Workspace: ObservableObject {
                 tab.root.leaves.filter { $0.id == id || tab.id == id || space.id == id }
             }
         }
-        if panes.contains(where: \.isTerminal) {
+        let documents = panes.compactMap { editors[$0.id] }
+        if documents.contains(where: \.saving) {
+            error = "Finish saving before closing these files."
+            return
+        }
+        let dirty = documents.filter(\.dirty)
+        if !dirty.isEmpty || panes.contains(where: \.isTerminal) {
             let alert = NSAlert()
             alert.messageText = "Close \(panes.count == 1 ? panes[0].display : "\(panes.count) panes")?"
-            alert.informativeText = "Closing ends the selected terminal sessions. Quitting YAM keeps them running."
+            var reasons: [String] = []
+            if panes.contains(where: \.isTerminal) { reasons.append("Closing ends the selected terminal sessions. Quitting YAM keeps them running.") }
+            if !dirty.isEmpty { reasons.append("Unsaved edits will be discarded in " + dirty.map { $0.pane.display }.joined(separator: ", ") + ".") }
+            alert.informativeText = reasons.joined(separator: "\n")
             alert.addButton(withTitle: "Cancel")
             alert.addButton(withTitle: "Close")
             guard alert.runModal() == .alertSecondButtonReturn else { return }
+            for document in dirty { try? FileManager.default.removeItem(at: document.draftURL) }
         }
         send(["close", id])
     }
@@ -409,6 +472,7 @@ final class Workspace: ObservableObject {
         stopping = true
         saveLayoutTask?.cancel()
         saveLayout()
+        for editor in editors.values { editor.flush() }
         for view in views.values { release(view) }
         if let state {
             for pane in state.panes where views[pane.id] == nil { settings.leases?[pane.id]?.close() }

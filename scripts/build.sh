@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 bash scripts/ghostty.sh
 mode=${1:-debug}
 case "$mode" in
-    debug) cargo build --locked; flags=(-g -Onone) ;;
+    debug) cargo build --locked; flags=(-g -Onone -D DEBUG -j 4) ;;
     release) cargo build --locked --release; flags=(-O -whole-module-optimization) ;;
     *) echo "Usage: bash scripts/build.sh [debug|release]" >&2; exit 1 ;;
 esac

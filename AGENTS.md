@@ -58,6 +58,10 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ### Developer tools, extensions and delivery
 
+- [ ] Verify the expandable editor project tree and Open Folder, ⌘⇧F and ⌘⇧O on Mac and SSH. Check indent and unindent across lines, undo and redo, save, project tooltips and custom editor arguments. Match GitHub's Files changed view, including split and unified patch layout and whitespace control.
+- [ ] Check Option tab hints with a real keyboard and the left mouse behavior in Ghostty. Verify separate notifications and sound toggles, action and completion alerts, and navigation to the requesting session.
+- [ ] Once the whole app is done the user permits making the renamed repository public. Verify history, documentation, captures and artifacts are safe to publish first. Enable GitHub Pages and link from the repo and docs. Include the favicon and showcase feature differences.
+
 - [x] Require an explicit decision on untested macOS versions, with a red Continue anyway button and an optional version-specific acknowledgement. Explain the risk in plain language. Keep access requirements mandatory. See [05](docs/architecture/05-permissions.md).
 - [ ] Restore the correct space, tab, focus, layout, sidebar and zoom cleanly. Avoid jumpy window resizing and repeated refreshes.
 - [ ] Support Safari, Firefox and Arc browser panes where possible. Verify which browsers can restore tabs, URLs and whole windows on actual installations.
@@ -80,6 +84,8 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [ ] README title must expand YAM to Yet Another (Agent) Multiplexer. Gallery should show the unique features, including an interactive Blender panel and a real attached Chrome tab. A single pane uses the tab row for its title and controls so "Terminal" does not appear twice above its content.
 
 ## Current state
+
+Private repo renamed to rdeepak2002/yam. A temporary symlink at the old name keeps the running QA build functional. Retire it when the original QA process has exited. New Files, Changes, code editor, command-line editor defaults, project search, tab hints and notification settings are being tested. The user interacted with both dev builds, so avoid closing their work. Verified Files followed a project change from home locally and on SSH. The built-in editor restored an unsaved draft, ⌘S saved it and the Rust fixture still passed. Checked Neovim directory and file launches, a viewed patch surviving restart and a modified patch refusing a stale check. Remote ⌘⇧O located src/mixer.rs, opened its contents with syntax colors and highlighted it in the expanded source tree. See [07](docs/architecture/07-projects.md). Remote save UI, undo retest and the rest of the acceptance checklist remain.
 
 Local and SSH session tests passed again with the panel tool, cwd update, duplicate editor suppression, targeted request acknowledgements and cleanup. The SSH agent can now open an editor or review directly without a second inspection. Verify the new native views on both hosts.
 

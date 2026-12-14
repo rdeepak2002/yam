@@ -1,5 +1,9 @@
 # 07 · Files and Git on the active machine
 
+The Files tool window retains expanded paths by machine and directory. An active editor reveals its parent folders. Each editor has its own undo history and an atomic recovery draft in the user's private YAM directory. Remote drafts therefore also live on the Mac. The CLI alternative passes the executable and arguments separately to the session adapter. Shell quoting rules split the arguments, then the adapter inserts the file as one literal argument. A separate login shell is unnecessary.
+
+The built-in editor uses an AppKit text view with temporary syntax colors and a line-number ruler. Clip drawing to the ruler bounds. During tests, painting the entire dirty rectangle obscured the whole backing layer. The native review view parses hunk offsets independently for each side, keeps original text available and confirms the digest again before recording a viewed file.
+
 Identify a project by its pane, host and working directory. The shell observer follows directory changes. Agents can also send `yam cwd "$PWD"` or call the cwd tool. A file opened from that location stays pinned to it even if the terminal moves on.
 
 ```mermaid

@@ -1,0 +1,198 @@
+import SwiftUI
+
+struct SourceSymbol: Identifiable, Equatable {
+    let name: String
+    let line: Int
+    var id: Int { line }
+}
+
+enum SourceSyntax {
+    struct Token { let range: NSRange; let group: Int }
+    struct Analysis { var tokens = [Token](); var symbols = [SourceSymbol]() }
+    private static let keyword = "as|async|await|break|case|catch|class|const|continue|crate|def|default|defer|do|dyn|elif|else|enum|except|export|extends|false|False|final|finally|fn|for|from|func|function|guard|if|impl|import|in|interface|is|lambda|let|match|mod|move|mut|new|nil|None|null|of|override|pass|private|protocol|pub|public|raise|ref|return|self|Self|static|struct|super|switch|throw|throws|trait|true|True|try|type|use|var|where|while|with|yield"
+    private static func pattern(_ hashes: Bool) -> NSRegularExpression {
+        let comment = hashes ? "#[^\\n]*" : #"//[^\n]*|/\*[\s\S]*?\*/"#
+        let strings = #""(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|\x60[^\x60]*\x60"#
+        let expression = "(\(comment))|(\(strings))|(\\b(?:\(keyword))\\b)" +
+            #"|(\b(?:0x[\da-fA-F]+|\d[\d_.]*)\b)|(\b[A-Z]\w*\b)|(\b[a-z_A-Z]\w*(?=[!(]))"#
+        return try! NSRegularExpression(pattern: expression)
+    }
+    private static let hashTokens = pattern(true), slashTokens = pattern(false)
+    private static let definitions = try! NSRegularExpression(pattern:
+        #"\b(?:fn|def|func|function|class|struct|trait|enum|interface|protocol|type|mod)\s+([\w]+)"#)
+
+    static func analyze(_ text: String, path: String) -> Analysis {
+        var analysis = Analysis()
+        guard text.utf8.count <= 512 * 1024 else { return analysis }
+        let ext = (path as NSString).pathExtension
+        let regex = ["py", "toml", "sh", "rb", "yaml", "yml", "zsh"].contains(ext) ? hashTokens : slashTokens
+        let string = text as NSString
+        let full = NSRange(location: 0, length: string.length)
+        regex.enumerateMatches(in: text, range: full) { match, _, _ in
+            guard let match else { return }
+            for group in 1..<match.numberOfRanges where match.range(at: group).location != NSNotFound {
+                analysis.tokens.append(Token(range: match.range, group: group))
+            }
+        }
+        var last = 0, line = 1
+        for match in definitions.matches(in: text, range: full).prefix(500) {
+            let prefix = string.substring(with: NSRange(location: last, length: match.range.location - last))
+            line += prefix.utf8.filter { $0 == 10 }.count
+            last = match.range.location
+            if analysis.symbols.last?.line != line {
+                analysis.symbols.append(SourceSymbol(name: string.substring(with: match.range(at: 1)), line: line))
+            }
+        }
+        return analysis
+    }
+}
+
+@MainActor
+final class CodeTextView: NSTextView {
+    weak var model: EditorModel?
+    private let history = UndoManager()
+    override var undoManager: UndoManager? { history }
+    override func insertTab(_ sender: Any?) {
+        if selectedRange().length > 0 { indent(outdent: false) }
+        else { insertText("    ", replacementRange: selectedRange()) }
+    }
+    override func insertBacktab(_ sender: Any?) { indent(outdent: true) }
+    private func indent(outdent: Bool) {
+        let selection = selectedRange(), source = string as NSString
+        let range = source.lineRange(for: selection)
+        let original = source.substring(with: range) as NSString
+        var offset = 0, delta = 0, result = ""
+        while offset < original.length {
+            let line = original.lineRange(for: NSRange(location: offset, length: 0))
+            let text = original.substring(with: line)
+            if outdent {
+                let count = text.first == "\t" ? 1 : text.prefix(4).prefix { $0 == " " }.count
+                if offset == 0 { delta = -count }
+                result += text.dropFirst(count)
+            } else {
+                result += "    " + text
+            }
+            offset = NSMaxRange(line)
+        }
+        guard result != original as String else { return }
+        breakUndoCoalescing()
+        insertText(result, replacementRange: range)
+        breakUndoCoalescing()
+        if selection.length == 0 {
+            setSelectedRange(NSRange(location: max(range.location, selection.location + delta), length: 0))
+        } else { setSelectedRange(NSRange(location: range.location, length: (result as NSString).length)) }
+    }
+    override func insertNewline(_ sender: Any?) {
+        let source = string as NSString
+        let range = source.lineRange(for: NSRange(location: selectedRange().location, length: 0))
+        let prefix = source.substring(with: NSRange(location: range.location, length: selectedRange().location - range.location))
+        var spaces = String(prefix.prefix { $0 == " " || $0 == "\t" })
+        if let end = prefix.last, "{[:".contains(end) { spaces += "    " }
+        insertText("\n" + spaces, replacementRange: selectedRange())
+    }
+
+    func jump(line: Int, column: Int = 0) {
+        let source = string as NSString
+        var start = 0
+        for _ in 1..<max(1, line) {
+            if start >= source.length { break }
+            start = NSMaxRange(source.lineRange(for: NSRange(location: start, length: 0)))
+        }
+        let range = NSRange(location: min(source.length, start + max(0, column)), length: 0)
+        setSelectedRange(range)
+        scrollRangeToVisible(range)
+        window?.makeFirstResponder(self)
+    }
+
+    func highlight(_ analysis: SourceSyntax.Analysis) {
+        guard let layout = layoutManager else { return }
+        let colors: [NSColor] = [NSColor(Ink.text), NSColor(Ink.muted), NSColor(Color(hex: 0x6AAB73)),
+            NSColor(Color(hex: 0xCF8E6D)), NSColor(Color(hex: 0x2AACB8)),
+            NSColor(Color(hex: 0xC0A5DC)), NSColor(Color(hex: 0x56A8F5))]
+        let full = NSRange(location: 0, length: (string as NSString).length)
+        layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: full)
+        for token in analysis.tokens where NSMaxRange(token.range) <= full.length {
+            layout.addTemporaryAttribute(.foregroundColor, value: colors[token.group], forCharacterRange: token.range)
+        }
+    }
+}
+
+@MainActor
+final class LineNumbers: NSRulerView {
+    override func drawHashMarksAndLabels(in rect: NSRect) {
+        guard let text = clientView as? CodeTextView, let container = text.textContainer,
+              let layout = text.layoutManager else { return }
+        // AppKit can supply the entire backing layer as the dirty rect.
+        // Never paint over a sibling text view or the editor toolbar.
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSBezierPath(rect: bounds).addClip()
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular),
+            .foregroundColor: NSColor(Ink.muted)
+        ]
+        let visible = layout.glyphRange(forBoundingRect: text.visibleRect, in: container)
+        let start = layout.characterRange(forGlyphRange: visible, actualGlyphRange: nil).location
+        var number = 1 + (text.string as NSString).substring(to: start).utf8.filter { $0 == 10 }.count
+        let origin = convert(text.textContainerOrigin, from: text).y
+        layout.enumerateLineFragments(forGlyphRange: visible) { bounds, _, _, _, _ in
+            let label = String(number) as NSString
+            label.draw(at: NSPoint(x: 47 - label.size(withAttributes: attrs).width, y: origin + bounds.minY + 1),
+                       withAttributes: attrs)
+            number += 1
+        }
+    }
+}
+
+struct SourceView: NSViewRepresentable {
+    let model: EditorModel
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.hasHorizontalScroller = true
+        scroll.backgroundColor = NSColor(Ink.base)
+        let view = CodeTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 320))
+        view.isRichText = false
+        view.usesFindBar = true
+        view.isIncrementalSearchingEnabled = true
+        view.isAutomaticQuoteSubstitutionEnabled = false
+        view.isAutomaticDashSubstitutionEnabled = false
+        view.isAutomaticSpellingCorrectionEnabled = false
+        view.isAutomaticTextReplacementEnabled = false
+        view.isContinuousSpellCheckingEnabled = false
+        view.isGrammarCheckingEnabled = false
+        view.allowsUndo = true
+        view.isHorizontallyResizable = true
+        view.isVerticallyResizable = true
+        view.autoresizingMask = [.width]
+        view.maxSize = .init(width: 1_000_000, height: 8_000_000)
+        view.textContainer?.widthTracksTextView = false
+        view.textContainer?.containerSize = view.maxSize
+        view.textContainerInset = NSSize(width: 6, height: 12)
+        view.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
+        view.textColor = NSColor(Ink.text)
+        view.insertionPointColor = NSColor(Ink.text)
+        view.backgroundColor = NSColor(Ink.base)
+        view.string = model.text
+        view.delegate = model
+        view.model = model
+        scroll.documentView = view
+        let ruler = LineNumbers(scrollView: scroll, orientation: .verticalRuler)
+        ruler.clientView = view
+        ruler.ruleThickness = 54
+        scroll.verticalRulerView = ruler
+        scroll.hasVerticalRuler = true
+        scroll.rulersVisible = true
+        model.editor = view
+        model.colorize()
+        DispatchQueue.main.async { [weak view] in
+            if let line = model.takeJump() { view?.jump(line: line) }
+            else if let view, model.isSelected { view.window?.makeFirstResponder(view) }
+        }
+        return scroll
+    }
+    func updateNSView(_ scroll: NSScrollView, context: Context) { }
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions()
+    }
+}

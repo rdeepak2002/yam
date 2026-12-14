@@ -21,7 +21,12 @@ struct WorkspaceView: View {
                 HStack(spacing: 0) {
                     activityBar
                     if let name = workspace.sidebar {
-                        sidebar(name, state).frame(width: workspace.sidebarWidth)
+                        Group {
+                            if name == "Files" || name == "Changes" {
+                                ProjectSidebar(workspace: workspace, pane: state.pane, changes: name == "Changes")
+                                    .id([name, state.pane.machine, state.pane.directory])
+                            } else { sidebar(name, state) }
+                        }.frame(width: workspace.sidebarWidth)
                         Color.clear.frame(width: 5).contentShape(Rectangle())
                             .onHover { inside in
                                 if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
@@ -40,6 +45,11 @@ struct WorkspaceView: View {
                         }
                     }
                     .background(Ink.base).clipShape(RoundedRectangle(cornerRadius: 7))
+                    .overlay(alignment: .top) {
+                        if workspace.modifier == .option {
+                            tabHints(state.space).padding(.top, 44)
+                        }
+                    }
                     .padding(.trailing, 7)
                 }
                 .padding(.bottom, 7)
@@ -49,6 +59,30 @@ struct WorkspaceView: View {
             }
         }
         .background(Ink.chrome).foregroundStyle(Ink.text)
+        .overlay(alignment: .topTrailing) {
+            if let item = workspace.banner {
+                HStack(spacing: 8) {
+                    Button {
+                        workspace.focus(item.id)
+                        workspace.banner = nil
+                    } label: {
+                        HStack {
+                            Image(systemName: "bell.fill").foregroundStyle(Ink.amber)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(item.display).fontWeight(.semibold).lineLimit(1)
+                                Text(item.message).lineLimit(3)
+                            }
+                            Spacer(minLength: 0)
+                        }.contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                    ToolButton("xmark", "Dismiss Notification") { workspace.banner = nil }
+                }.padding(12).frame(width: 330)
+                    .background(Ink.chrome, in: RoundedRectangle(cornerRadius: 9))
+                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(Ink.border))
+                    .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
+                    .padding(.top, 48).padding(.trailing, 14)
+            }
+        }
         .onChange(of: minimumSize, initial: true) { workspace.constrain(to: minimumSize) }
         .font(.system(size: 13)).ignoresSafeArea().preferredColorScheme(.dark)
         .sheet(isPresented: Binding(get: { workspace.chooser != nil }, set: { if !$0 { workspace.chooser = nil } })) {
@@ -59,11 +93,39 @@ struct WorkspaceView: View {
             }
         }
         .sheet(isPresented: $workspace.searching) { switcher }
+        .sheet(item: $workspace.projectSearch) { mode in
+            if let pane = workspace.state?.pane {
+                ProjectSearch(workspace: workspace, key: ProjectKey(pane), mode: mode)
+            }
+        }
         .sheet(isPresented: $showHelp) { shortcuts }
         .sheet(isPresented: $workspace.settingsOpen) { SettingsSheet(workspace: workspace) }
         .alert("YAM", isPresented: Binding(get: { workspace.error != nil }, set: { _ in workspace.error = nil })) {
             Button("OK") { workspace.error = nil }
         } message: { Text(workspace.error ?? "") }
+    }
+
+    private func tabHints(_ space: Space) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Switch Tab").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.muted)
+                .padding(.leading, 8).padding(.vertical, 4)
+            ForEach(Array(space.tabs.prefix(9).enumerated()), id: \.element.id) { offset, tab in
+                Button { workspace.focus(tab.id) } label: {
+                    HStack(spacing: 9) {
+                        PaneSymbol(icon: tab.symbol, source: workspace.source(for: tab.root))
+                        Text(tab.display).lineLimit(1).truncationMode(.middle)
+                        Spacer(minLength: 4)
+                        Text("⌥\(offset + 1)").font(.system(size: 12, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(Ink.accent)
+                    }.padding(.horizontal, 9).frame(height: 28)
+                        .background(tab.id == space.active ? Ink.selected : .clear, in: RoundedRectangle(cornerRadius: 5))
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain)
+            }
+        }.padding(6).frame(maxWidth: 310)
+            .background(Ink.chrome, in: RoundedRectangle(cornerRadius: 9))
+            .overlay(RoundedRectangle(cornerRadius: 9).stroke(Ink.border))
+            .shadow(color: .black.opacity(0.28), radius: 14, y: 4)
     }
 
     private func titleBar(_ state: WorkspaceSnapshot) -> some View {
@@ -84,12 +146,12 @@ struct WorkspaceView: View {
             Text((state.pane.directory as NSString).abbreviatingWithTildeInPath)
                 .lineLimit(1).truncationMode(.head).foregroundStyle(Ink.muted)
             Spacer(minLength: 0)
-            ToolButton("plus", "New Pane…", size: 30) { workspace.chooser = "split" }
+            ToolButton("plus", "New Pane with Preset  ⌥⌘D", size: 30) { workspace.chooser = "split" }
             ToolButton("magnifyingglass", "Search Spaces and Panes  ⌘P", size: 30) { workspace.searching = true }
             ToolButton("bell", "Notifications", size: 30, selected: workspace.sidebar == "Notifications") {
                 workspace.toggle("Notifications")
             }.overlay(alignment: .topTrailing) {
-                if !state.attention.isEmpty { Circle().fill(Ink.amber).frame(width: 7, height: 7).padding(3) }
+                if workspace.settings.notifications != false && !state.attention.isEmpty { Circle().fill(Ink.amber).frame(width: 7, height: 7).padding(3) }
             }
             ToolButton("keyboard", "Keyboard Shortcuts", size: 30) { showHelp = true }
             ToolButton("gearshape", "Settings  ⌘,", size: 30) { workspace.settingsOpen = true }
@@ -106,6 +168,12 @@ struct WorkspaceView: View {
             ToolButton("desktopcomputer", "Machines", size: 33, selected: workspace.sidebar == "Machines") {
                 workspace.toggle("Machines")
             }
+            ToolButton("folder", "Files  ⌘⇧E", size: 33, selected: workspace.sidebar == "Files") {
+                workspace.toggle("Files")
+            }
+            ToolButton("arrow.triangle.branch", "Changes  ⌘⇧G", size: 33, selected: workspace.sidebar == "Changes") {
+                workspace.toggle("Changes")
+            }
             ToolButton("globe", "Open Browser", size: 33) { workspace.create("split", ["browser"]) }
             ToolButton("macwindow.badge.plus", "Attach Window or Chrome Tab", size: 33) { workspace.chooser = "attach-split" }
             Spacer()
@@ -118,7 +186,7 @@ struct WorkspaceView: View {
                 Text(name).fontWeight(.semibold)
                 Spacer()
                 if name != "Notifications" {
-                    ToolButton("plus", name == "Spaces" ? "New Space…" : "SSH Session…") {
+                    ToolButton("plus", name == "Spaces" ? "New Space with Preset  ⌥⌘N" : "SSH Session…") {
                         workspace.chooser = name == "Spaces" ? "space" : "remote"
                     }
                 }
@@ -186,11 +254,12 @@ struct WorkspaceView: View {
                                 PaneSymbol(icon: zoomed ? state.pane.symbol : tab.symbol, source: workspace.source(for: zoomed ? state.pane : tab.root))
                                     .foregroundStyle(selected ? Ink.accent : Ink.muted)
                                 Text(zoomed ? state.pane.display : tab.display).lineLimit(1).truncationMode(.middle).frame(maxWidth: 180)
+                                    .help(tab.display + (index < 9 ? "  ⌥\(index + 1)" : ""))
                                     .foregroundStyle(selected ? Ink.text : Ink.muted)
                                 if workspace.modifier == .option && index < 9 {
                                     Text("⌥\(index + 1)").font(.system(size: 11)).foregroundStyle(Ink.accent)
                                 } else {
-                                    ToolButton("xmark", zoomed ? "Close Pane" : "Close Tab", size: 20) {
+                                    ToolButton("xmark", zoomed ? "Close Pane  ⌘W" : selected && tab.root.children == nil ? "Close Tab  ⌘W" : "Close Tab", size: 20) {
                                         workspace.close(zoomed ? state.pane.id : tab.id)
                                     }
                                 }
@@ -203,7 +272,7 @@ struct WorkspaceView: View {
                                     Button("Close Tab") { workspace.close(tab.id) }
                                 }.id(tab.id)
                         }
-                        ToolButton("plus", "New Tab  ⌘T", size: 26) {
+                        ToolButton("plus", "New Tab  ⌘T\nChoose Preset  ⌥⌘T", size: 26) {
                             if NSEvent.modifierFlags.contains(.option) { workspace.chooser = "tab" }
                             else { workspace.create("tab") }
                         }.padding(.leading, 4)
@@ -224,7 +293,7 @@ struct WorkspaceView: View {
                 ToolButton("chevron.left", "Previous Pane  ⌘[") { workspace.nextPane(-1) }
                 ToolButton("chevron.right", "Next Pane  ⌘]") { workspace.nextPane(1) }
             }
-            ToolButton("ellipsis", "Open Preset…") { workspace.chooser = "tab" }.padding(.trailing, 5)
+            ToolButton("ellipsis", "New Tab with Preset  ⌥⌘T") { workspace.chooser = "tab" }.padding(.trailing, 5)
         }.frame(height: 36).overlay(alignment: .bottom) { Ink.border.frame(height: 0.5) }
     }
 
@@ -258,7 +327,9 @@ struct WorkspaceView: View {
             Text("Keyboard Shortcuts").font(.headline)
             ForEach(["⌘1–9   Switch space", "⌥1–9   Switch tab", "⌘[  /  ⌘]   Previous / next pane", "⌘N   New space",
                      "⌘T   New tab", "⌘D   Split right", "⇧⌘D   Split down", "⌥ + creation shortcut   Choose preset",
-                     "⌘↩   Zoom pane", "⌘P   Search spaces and panes", "⌘W   Close pane", "⌘B   Toggle sidebar"], id: \.self) {
+                     "⌘↩   Zoom pane", "⌘P   Search spaces and panes", "⌘W   Close pane", "⌘B   Toggle sidebar",
+                     "⌘⇧E   Files", "⌘⇧G   Changes", "⌘S   Save file", "⌘F   Find in editor",
+                     "⌘⇧F   Find in Files", "⌘⇧O   Go to File", "⇧Tab   Unindent"], id: \.self) {
                 Text($0)
             }
             Button("Done") { showHelp = false }.keyboardShortcut(.defaultAction)
@@ -296,7 +367,7 @@ struct SpaceRow: View {
                             Text("⌘\(index + 1)").font(.system(size: 11)).foregroundStyle(Ink.accent)
                         }
                     }.frame(height: 33).contentShape(Rectangle())
-                }.buttonStyle(.plain)
+                }.buttonStyle(.plain).help(space.name + (index < 9 ? "  ⌘\(index + 1)" : ""))
             }.padding(.trailing, 6)
                 .contextMenu {
                     Button("Rename Space…") { workspace.rename(space.id, space.name) }

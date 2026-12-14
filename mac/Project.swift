@@ -1,0 +1,204 @@
+import SwiftUI
+
+struct ProjectKey: Hashable, Sendable {
+    let pane, host, directory: String
+    init(_ node: Node) {
+        pane = node.id
+        host = node.machine
+        directory = node.directory
+    }
+    var label: String { host == "local" ? "Local" : host }
+    var name: String { (directory as NSString).lastPathComponent }
+}
+
+struct FileItem: Decodable, Identifiable, Equatable, Sendable {
+    let path: String
+    var line: Int?
+    var folder: Bool?
+    var snippet, layer, code, old: String?
+    var id: String { "\(layer ?? ""):\(line ?? 0):\(path)" }
+    var name: String { (path as NSString).lastPathComponent }
+    var symbol: String {
+        if folder == true { return "folder" }
+        switch (path as NSString).pathExtension.lowercased() {
+        case "md", "txt": return "doc.text"
+        case "jpg", "png", "jpeg", "gif": return "photo"
+        case "toml", "json", "yml", "yaml": return "slider.horizontal.3"
+        default: return "chevron.left.forwardslash.chevron.right"
+        }
+    }
+}
+
+struct ProjectReply: Decodable, Sendable {
+    var error, text, hash, repo: String?
+    var items: [FileItem]?
+    var partial: Bool?
+}
+
+struct ProjectError: LocalizedError {
+    let errorDescription: String?
+    init(_ reason: String) { errorDescription = reason }
+}
+
+/// Serial requests share a single process. Blocking pipe IO stays off the
+/// main thread and Swift's cooperative executor. EOF retires the worker.
+final class ProjectService: @unchecked Sendable {
+    let key: ProjectKey
+    private let queue = DispatchQueue(label: "dev.yam.project", qos: .userInitiated)
+    private var worker: Process?
+    private var stdin: FileHandle?
+    private var stdout: FileHandle?
+
+    init(_ key: ProjectKey) { self.key = key }
+    deinit { try? stdin?.close() }
+
+    private func connect() throws {
+        if worker?.isRunning == true { return }
+        let process = Process(), input = Pipe(), output = Pipe()
+        process.executableURL = Paths.executable
+        process.arguments = ["project", key.pane, key.directory, key.host]
+        process.standardInput = input
+        process.standardOutput = output
+        process.standardError = FileHandle.standardError
+        try process.run()
+        worker = process
+        stdin = input.fileHandleForWriting
+        stdout = output.fileHandleForReading
+    }
+
+    private func exchange(_ request: [String: String]) throws -> ProjectReply {
+        try connect()
+        do {
+            let data = try JSONEncoder().encode(request)
+            try stdin?.write(contentsOf: data + Data([10]))
+            var response = Data()
+            while let chunk = stdout?.availableData, !chunk.isEmpty {
+                response.append(chunk)
+                if response.count > 32 * 1024 * 1024 { throw ProjectError("Response too large. Narrow the search.") }
+                if response.last == 10 {
+                    return try JSONDecoder().decode(ProjectReply.self, from: response)
+                }
+            }
+            throw ProjectError("Lost the project connection to \(key.label). Check the host and Python 3, then retry.")
+        } catch {
+            try? stdin?.close()
+            worker = nil
+            stdout = nil
+            throw error
+        }
+    }
+
+    func request(_ op: String, _ arguments: [String: String] = [:]) async throws -> ProjectReply {
+        try Task.checkCancellation()
+        let result: ProjectReply = try await withCheckedThrowingContinuation { continuation in
+            queue.async { [self] in
+                continuation.resume(with: Result {
+                    try exchange(arguments.merging(["op": op]) { _, new in new })
+                })
+            }
+        }
+        if let error = result.error { throw ProjectError(error) }
+        return result
+    }
+}
+
+struct ProjectNotice: View {
+    let error: String?
+    let loading: String
+    let retry: () -> Void
+
+    var body: some View {
+        VStack(spacing: 10) {
+            if let error {
+                Image(systemName: "exclamationmark.circle").foregroundStyle(Ink.amber)
+                Text(error).textSelection(.enabled)
+                Button("Try Again", action: retry)
+            } else {
+                ProgressView().controlSize(.small)
+                Text(loading)
+            }
+        }.font(.callout).foregroundStyle(Ink.muted).multilineTextAlignment(.center)
+            .padding(12).frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+struct EditorPreference: Codable, Equatable {
+    var custom = false
+    var program = "nvim"
+    var arguments = "."
+    var valid: Bool { !custom || !program.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    func launch(_ path: String?) throws -> String {
+        guard valid else { throw ProjectError("Choose an executable in Settings first.") }
+        var spec = ["program": program, "arguments": arguments]
+        if let path { spec["file"] = "./" + path }
+        return String(decoding: try JSONEncoder().encode(spec), as: UTF8.self)
+    }
+}
+
+extension Workspace {
+    func openFolder(_ key: ProjectKey, directory: String? = nil) {
+        var target = directory
+        if target == nil && key.host == "local" {
+            let panel = NSOpenPanel()
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            panel.canCreateDirectories = true
+            panel.prompt = "Open Folder"
+            panel.directoryURL = URL(fileURLWithPath: (key.directory as NSString).expandingTildeInPath)
+            guard panel.runModal() == .OK else { return }
+            target = panel.url?.path
+        } else if target == nil {
+            let alert = NSAlert()
+            alert.messageText = "Open Folder on \(key.host)"
+            let path = NSTextField(string: key.directory)
+            path.frame.size = NSSize(width: 340, height: 24)
+            alert.accessoryView = path
+            alert.window.initialFirstResponder = path
+            alert.addButton(withTitle: "Open Folder")
+            alert.addButton(withTitle: "Cancel")
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            target = path.stringValue
+        }
+        guard let target, target.hasPrefix("/") || target == "~" || target.hasPrefix("~/") else {
+            error = "Enter a full path or a path beginning with ~/."
+            return
+        }
+        sidebar = "Files"
+        send(["--from", key.pane, "tab", "editor", "--cwd", target])
+    }
+
+    func openFile(_ key: ProjectKey, _ item: FileItem? = nil, builtIn: Bool = false) {
+        let prefs = settings.editor ?? EditorPreference()
+        let path = item?.path ?? ""
+        let title = item?.name ?? (prefs.program as NSString).lastPathComponent
+        if prefs.custom && !builtIn {
+            do {
+                let spec = try prefs.launch(item?.path)
+                send(["--from", key.pane, "tab", "tool", "--value", spec, "--name", title])
+            } catch { self.error = error.localizedDescription }
+            return
+        }
+        if let existing = state?.space.tabs.flatMap({ $0.root.leaves }).first(where: {
+            $0.type == "editor" && $0.machine == key.host && $0.directory == key.directory && $0.source == path
+        }) {
+            if let line = item?.line { jumps[existing.id] = line }
+            focus(existing.id)
+            return
+        }
+        if let line = item?.line { pendingJump = (key.host, key.directory, path, line) }
+        send(["--from", key.pane, "tab", "editor", "--value", path])
+    }
+
+    func openReview(_ key: ProjectKey, _ item: FileItem? = nil) {
+        if let pane = state?.space.tabs.flatMap({ $0.root.leaves }).first(where: {
+            $0.type == "review" && $0.machine == key.host && $0.directory == key.directory
+        }) {
+            if let item { reviewSelections[pane.id] = item.id }
+            focus(pane.id)
+        } else {
+            send(["--from", key.pane, "tab", "review", "--value", item?.id ?? ""])
+        }
+        if sidebar == "Changes" { sidebar = nil }
+    }
+}
