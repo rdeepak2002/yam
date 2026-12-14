@@ -86,6 +86,8 @@ stateDiagram-v2
 
 ### Evidence and limits
 
+- The macOS CI job runs [all three recovery checks](../../scripts/check-agents.sh) with [locked npm dependencies](../../tests/agents/package-lock.json) and install hooks disabled. Each disposable login shell puts the selected CLI and Node first on its search path. A provider account, network model and personal session history are unnecessary.
+
 - The packaged helper passed [interactive agent recovery](../../tests/agent_recovery.py) on macOS with Codex 0.177.3, Claude Code 2.0.72 and Pi 0.80.10. Each real CLI started from a bare command in Zsh with its own temporary home. A local HTTP server generated a unique response that was absent from the user prompt. After stopping both the controller and the private tmux server, the next model request had to include that response. Both turns also had to identify the active agent and raise a fresh completion alert. This exercises the harness's persisted conversation without testing a hosted model or rebooting the Mac.
 
 - `tests/sessions.py` interrupts the control child alone and checks the UI events, a shell variable, queued notification and agent inspection. On local macOS and Linux over SSH, hangup removed both clients and left a live tmux session with zero attached clients. Reopening recovered that same shell. The subsequent cold test ends only the test server.

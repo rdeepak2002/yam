@@ -1,4 +1,4 @@
-"""Optional release check. Real local agent CLIs, disposable profiles and a loopback model.
+"""Real local agent CLIs, disposable profiles and a loopback model.
 
 Run one harness at a time. The fixture returns a random string that never
 appears in the user's prompt. After process loss the next model request must
@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import tempfile
 import threading
@@ -90,12 +91,16 @@ class Model(BaseHTTPRequestHandler):
         self.wfile.write(b"data: [DONE]\n\n")
 
 
-def configure(home, url):
+def configure(home, url, kind):
     project = home / "code"
     for name in ("code", ".codex", ".pi", ".claude", "tmp"):
         (home / name).mkdir()
     keep = ("PATH", "LANG", "LC_CTYPE", "USER", "LOGNAME", "YAM_TEST_EXECUTABLE")
     allowed = {k: os.environ[k] for k in keep if k in os.environ}
+    # On macOS /etc/zprofile runs path_helper. Keep the CLI under test
+    # ahead of any other installation in this disposable login shell.
+    bins = [str(Path(exe).parent) for exe in (shutil.which(kind), shutil.which("node")) if exe]
+    (home / ".zlogin").write_text('export PATH=' + shlex.quote(os.pathsep.join(bins)) + ':"$PATH"\n')
     os.environ.clear()
     os.environ.update(allowed, SHELL="/bin/zsh", HOME=str(home), ZDOTDIR=str(home),
                       YAM_CWD=str(project), YAM_HOME=str(home / ".yam"), TERM="xterm-256color",
@@ -123,7 +128,7 @@ trust_level = "trusted"
 
 
 def exercise(home, http, kind):
-    project = configure(home, f"http://127.0.0.1:{http.server_port}")
+    project = configure(home, f"http://127.0.0.1:{http.server_port}", kind)
     with server():
         pane = cli("tab", "shell", "--cwd", str(project))
     marker = home / (".yam-session-" + pane) / "interactive.json"
