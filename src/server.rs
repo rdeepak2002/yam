@@ -85,6 +85,21 @@ fn event_for(
             json!({"connection":{"id":id,"phase":phase,"delay":delay.parse::<u32>()?}}),
         ));
     }
+    // Tie detach to exactly one committed close. An unrelated service error
+    // must never turn detach into "quit the app" or affect a later close.
+    let (args, detached) = match args.as_slice() {
+        [kind, id] if from_gui && kind == "_detach" => {
+            let Some(pane) = state.pane(id) else {
+                return Ok(None); // A repeated click raced the first response.
+            };
+            ensure!(
+                pane.kind == crate::workspace::Kind::Window,
+                "Select an application window to detach"
+            );
+            (vec!["close".to_owned(), id.clone()], Some(id.clone()))
+        }
+        _ => (args, None),
+    };
     let mut request = Request::try_parse_from(std::iter::once("yam".to_string()).chain(args))?;
     use crate::workspace::Action;
     // A closing terminal can emit its final title or exit notification
@@ -128,6 +143,7 @@ fn event_for(
     save(root, &next)?;
     *state = next;
     Ok(Some(match request.command {
+        Action::Close { .. } if detached.is_some() => json!({"state":state, "detached":detached}),
         Action::Resize { id, ratio } => json!({"resize":{"id":id, "ratio":ratio}}),
         _ => json!({"state":state}),
     }))
@@ -286,12 +302,22 @@ pub fn serve(root: PathBuf) -> Result<()> {
         .open(root.join("lock"))?;
     lock.try_lock()
         .context("A YAM window already owns this workspace")?;
-    let mut state = initialize(&root)?;
+    let state = initialize(&root)?;
     let socket_path = root.join("yam.sock");
     if socket_path.try_exists()? {
         fs::remove_file(&socket_path)?;
     }
     let socket = UnixListener::bind(&socket_path)?;
+    let result = run_service(root, state, socket);
+    // A GUI crash can break stdout before stdin reaches EOF. Clear the
+    // readiness marker on both exits while we still hold the workspace lock.
+    let cleanup = fs::remove_file(socket_path);
+    result?;
+    cleanup?;
+    Ok(())
+}
+
+fn run_service(root: PathBuf, mut state: Workspace, socket: UnixListener) -> Result<()> {
     let (sender, receiver) = mpsc::channel();
     let cli_sender = sender.clone();
     thread::spawn(move || accept(socket, cli_sender));
@@ -364,7 +390,6 @@ pub fn serve(root: PathBuf) -> Result<()> {
             publish(&json!({"error":error.to_string()}))?;
         }
     }
-    fs::remove_file(socket_path)?;
     Ok(())
 }
 
@@ -388,6 +413,38 @@ mod tests {
 
     fn apply(root: &Path, state: &mut Workspace, line: &str) -> Result<Option<Value>> {
         event_for(root, state, line, false)
+    }
+
+    #[test]
+    fn detach_applies_only_to_the_requested_native_window_and_snapshot() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let mut state = initialize(root)?;
+        apply(root, &mut state, r#"["tab","shell"]"#)?;
+        let shell = state.selected().id.clone();
+        let invalid = json!(["_detach", shell]).to_string();
+        assert!(event_for(root, &mut state, &invalid, true).is_err());
+        apply(
+            root,
+            &mut state,
+            r#"["split","window","--value","com.example.Probe"]"#,
+        )?;
+        let window = state.selected().id.clone();
+        let detach = json!(["_detach", window]).to_string();
+        assert!(apply(root, &mut state, &detach).is_err());
+        // A failed save can't release the window or alter the last snapshot.
+        let unavailable = root.join("unavailable");
+        assert!(event_for(&unavailable, &mut state, &detach, true).is_err());
+        assert!(load(root)?.pane(&window).is_some());
+        assert!(state.pane(&window).is_some());
+        let event = event_for(root, &mut state, &detach, true)?.unwrap();
+        assert_eq!(event["detached"], window);
+        assert_eq!(event["state"], json!(state));
+        assert!(state.pane(&window).is_none());
+        assert!(event_for(root, &mut state, &detach, true)?.is_none());
+        let close = apply(root, &mut state, &json!(["close", shell]).to_string())?.unwrap();
+        assert!(close.get("detached").is_none());
+        Ok(())
     }
 
     #[test]

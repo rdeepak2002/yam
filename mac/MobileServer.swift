@@ -32,6 +32,12 @@ struct SharingNetwork: Hashable {
 
     static let simulator = SharingNetwork(address: "127.0.0.1", kind: .simulator)
 
+    func refreshed(in available: [Self]) -> Self {
+        // Multiple VPNs can share the same address range. Keep only the
+        // exact choice across Stop/Start and fall back to this Mac alone.
+        available.contains(self) ? self : .simulator
+    }
+
     static func available() -> [SharingNetwork] {
         var head: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&head) == 0 else { return [.simulator] }
@@ -171,7 +177,8 @@ private struct ReplyBudget {
 final class MobileServer {
     private var listener: NWListener?
     private var clients = [UUID: MobileLink]()
-    private(set) var paired = 0
+    private var handshakes = [MobileLink]()
+    var paired: Int { clients.count }
     private(set) var invitation: Pairing?
     private(set) var error: String?
     var running: Bool { listener != nil }
@@ -205,7 +212,7 @@ final class MobileServer {
             }
             server.newConnectionHandler = { [weak self, weak server] connection in
                 Task { @MainActor in
-                    guard let self, let server, self.listener === server, self.clients.count < 4
+                    guard let self, let server, self.listener === server, self.paired < 4
                     else { connection.cancel(); return }
                     await self.serve(MobileLink(connection), reply: reply)
                 }
@@ -216,13 +223,20 @@ final class MobileServer {
 
     private func serve(_ link: MobileLink, reply: @MainActor (MobileRequest) async -> MobileReply) async {
         let id = UUID()
-        clients[id] = link
-        defer { clients[id] = nil; link.close() }
+        // Incomplete handshakes must not occupy a paired device's slot.
+        // Bound pending work separately, dropping the oldest idle attempt.
+        if handshakes.count >= 8 { handshakes.removeFirst().close() }
+        handshakes.append(link)
+        defer {
+            handshakes.removeAll { $0 === link }
+            clients[id] = nil
+            link.close()
+        }
         do {
             try await link.start()
-            guard clients[id] != nil else { return }
-            paired += 1
-            defer { if clients[id] != nil { paired -= 1 } }
+            guard let index = handshakes.firstIndex(where: { $0 === link }), paired < 4 else { return }
+            handshakes.remove(at: index)
+            clients[id] = link
             var budget = ReplyBudget()
             while clients[id] != nil {
                 let timeout = link.deadline()
@@ -240,8 +254,9 @@ final class MobileServer {
         listener?.cancel()
         listener = nil
         invitation = nil
+        handshakes.forEach { $0.close() }
+        handshakes.removeAll()
         clients.values.forEach { $0.close() }
         clients.removeAll()
-        paired = 0
     }
 }

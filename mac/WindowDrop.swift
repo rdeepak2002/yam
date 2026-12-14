@@ -48,15 +48,14 @@ extension Workspace {
     }
 
     func detach(_ node: Node) {
-        guard node.type == "window", !detaching.contains(node.id) else { return }
+        guard node.type == "window" else { return }
         guard let view = views[node.id] as? EmbeddedWindow, view.canDetach else {
             error = "Wait for the app window to connect before detaching it."
             return
         }
-        // Only release the native window after the workspace acknowledges
-        // the close. A failed state save must leave the mounted view usable.
-        detaching.insert(node.id)
-        send(["close", node.id])
+        // The service returns the detach ID with the committed snapshot.
+        // A failed close leaves this window mounted and usable.
+        send(["_detach", node.id])
     }
 }
 
@@ -67,7 +66,7 @@ extension Workspace {
 final class WindowDrop {
     private weak var workspace: Workspace?
     private var monitor: Any?
-    private var drag: (pid: pid_t, id: CGWindowID, frame: CGRect, start: CGPoint, target: String)?
+    private var drag: (pid: pid_t, id: CGWindowID, move: WindowMove, target: String)?
     private var badge: NSPanel?
     private var tracker: Timer?
     private var armed = false
@@ -113,8 +112,8 @@ final class WindowDrop {
                       let frame = CGRect(dictionaryRepresentation: bounds), frame.contains(point) else { continue }
                 guard let id = info[kCGWindowNumber as String] as? CGWindowID,
                       let pid = info[kCGWindowOwnerPID as String] as? pid_t, pid != getpid(),
-                      point.y - frame.minY < 84, frame.width >= 100, frame.height >= 60 else { break }
-                drag = (pid, id, frame, point, target)
+                      let move = WindowMove(frame: frame, start: point) else { break }
+                drag = (pid, id, move, target)
                 // WindowServer can consume the remainder of a title-bar drag.
                 let timer = Timer(timeInterval: 1.0 / 40, repeats: true) { [weak self] _ in
                     MainActor.assumeIsolated { self?.handle(starting: false) }
@@ -134,10 +133,7 @@ final class WindowDrop {
             armed = false
             return
         }
-        let dx = point.x - drag.start.x, dy = point.y - drag.start.y
-        guard hypot(dx, dy) > 10, let now = windowFrame(drag.id, owner: drag.pid),
-              abs(now.minX - drag.frame.minX - dx) < 8, abs(now.minY - drag.frame.minY - dy) < 8,
-              now.size == drag.frame.size else { return }
+        guard drag.move.follows(point, current: windowFrame(drag.id, owner: drag.pid)) else { return }
         let area = CGRect(x: host.frame.midX - 138, y: host.frame.maxY - 82, width: 276, height: 70)
         let inside = area.contains(mouse)
         if releasing {

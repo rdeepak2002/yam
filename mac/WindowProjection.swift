@@ -53,6 +53,26 @@ struct WindowTarget: Equatable {
     let frame: CGRect
 }
 
+/// Check for a real window move in Window Server coordinates. A toolbar
+/// item drag or resize must never take ownership of the app window.
+struct WindowMove {
+    let frame: CGRect
+    let start: CGPoint
+
+    init?(frame: CGRect, start: CGPoint) {
+        guard frame.contains(start), start.y - frame.minY < 84,
+              frame.width >= 100, frame.height >= 60 else { return nil }
+        self.frame = frame
+        self.start = start
+    }
+
+    func follows(_ point: CGPoint, current: @autoclosure () -> CGRect?) -> Bool {
+        let dx = point.x - start.x, dy = point.y - start.y
+        guard hypot(dx, dy) > 10, let now = current(), now.size == frame.size else { return false }
+        return abs(now.minX - frame.minX - dx) < 8 && abs(now.minY - frame.minY - dy) < 8
+    }
+}
+
 /// A press owns its drag and release, even across a divider or if the
 /// mouse-down opened a new sheet over the parent window.
 struct WindowGesture {

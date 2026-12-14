@@ -322,7 +322,6 @@ final class Workspace: ObservableObject {
     }
     @Published var connections = [String: Connection]()
     @Published var minimums = [String: CGSize]()
-    var detaching = Set<String>()
     @Published var state: WorkspaceSnapshot?
     @Published var error: String?
     @Published var sidebar: String? = "Spaces" { didSet { scheduleLayoutSave() } }
@@ -393,6 +392,7 @@ final class Workspace: ObservableObject {
         let error: String?
         let connection: Connection?
         let closed: String?
+        let detached: String?
     }
 
     func start() {
@@ -441,10 +441,7 @@ final class Workspace: ObservableObject {
                 if let request = event.panelRequest {
                     Task { await panelTools.respond(to: request, in: self) }
                 }
-                if let error = event.error {
-                    self.detaching.removeAll()
-                    self.error = error
-                }
+                if let error = event.error { self.error = error }
                 if let closed = event.closed { state?.closing?.removeValue(forKey: closed) }
                 if let connection = event.connection {
                     connections[connection.id] = connection
@@ -474,7 +471,7 @@ final class Workspace: ObservableObject {
                         (views[agent.id] as? TerminalView)?.promoteCaption(node.display)
                     }
                 }
-                if let next = event.state { update(next) }
+                if let next = event.state { update(next, detached: event.detached) }
             } catch { self.error = error.localizedDescription }
         }
     }
@@ -489,7 +486,7 @@ final class Workspace: ObservableObject {
         return true
     }
 
-    private func update(_ next: WorkspaceSnapshot) {
+    private func update(_ next: WorkspaceSnapshot, detached: String?) {
         let initialLoad = state == nil
         let changed = state?.pane.id != next.pane.id
         if changed { newBrowser = nil }
@@ -549,13 +546,13 @@ final class Workspace: ObservableObject {
             agents = agents.filter { ids.contains($0.key) }
         }
         for (id, view) in views where !ids.contains(id) {
-            if detaching.remove(id) != nil, let native = view as? EmbeddedWindow {
+            if id == detached, let native = view as? EmbeddedWindow {
                 native.stop(preserving: false, detach: true)
             } else { release(view) }
         }
         WindowJournal.release(keeping: ids, settings: settings)
         if let leases = settings.leases, leases.keys.contains(where: { !ids.contains($0) }) {
-            for (id, lease) in leases where views[id] == nil && !ids.contains(id) && state?.panes.contains(where: { $0.id == id }) == true {
+            for (id, lease) in leases where id != detached && views[id] == nil && !ids.contains(id) && state?.panes.contains(where: { $0.id == id }) == true {
                 if settings.allowsLease(lease) { lease.close() }
             }
             settings.leases = leases.filter { ids.contains($0.key) }

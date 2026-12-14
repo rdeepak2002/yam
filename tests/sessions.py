@@ -216,6 +216,14 @@ def exercise(host):
         os.environ.update(YAM_HOME=temp, YAM_CWD="/tmp", TERM="xterm-256color")
         os.environ.pop("YAM_PANE", None)
         command = "echo yam_probe_ready; exec /bin/bash --noprofile --norc -i"
+        # Reproduce a Mac app that exits before reading the first snapshot.
+        read, write = os.pipe()
+        os.close(read)
+        with os.fdopen(write, "wb") as gone:
+            crashed = subprocess.run([executable, "serve"], stdin=subprocess.DEVNULL,
+                                     stdout=gone, stderr=subprocess.PIPE, timeout=5)
+        assert crashed.returncode != 0 and b"Broken pipe" in crashed.stderr, crashed
+        assert not (Path(temp) / "yam.sock").exists(), "stale service socket after GUI exit"
         with server():
             # A pipeline consumer may exit before the CLI writes its response.
             read, write = os.pipe()

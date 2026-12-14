@@ -1,4 +1,5 @@
 import Foundation
+import Network
 
 @MainActor
 private final class TestStore: PairingStore {
@@ -72,6 +73,13 @@ struct LinkTests {
         precondition(SharingNetwork.kind(interface: "en0", ip: "100.64.0.1") == nil)
         precondition(SharingNetwork.kind(interface: "en1", ip: "192.168.2.1") == .lan)
         precondition(SharingNetwork.kind(interface: "en0", ip: "8.8.8.8") == nil)
+        let lan = SharingNetwork(address: "192.168.1.2", kind: .lan)
+        let vpn = SharingNetwork(address: "100.64.0.5", kind: .tailnet)
+        precondition(vpn.refreshed(in: [lan, .simulator, vpn]) == vpn)
+        precondition(vpn.refreshed(in: [lan, .simulator]) == .simulator)
+        let anotherVPN = SharingNetwork(address: "100.64.0.7", kind: .tailnet)
+        precondition(vpn.refreshed(in: [anotherVPN, .simulator]) == .simulator)
+        precondition(SharingNetwork.simulator.refreshed(in: [lan, .simulator]) == .simulator)
         let legacy = #"{"panes":[{"id":"t","space":"S","name":"T","machine":"local","phase":"ready","input":false}]}"#
         let old = try JSONDecoder().decode(MobileReply.self, from: Data(legacy.utf8))
         precondition(old.appearance == nil && old.panes.first?.symbol == nil)
@@ -159,6 +167,14 @@ struct LinkTests {
             try await unauthorized.start()
             fatalError("Accepted an unpaired client")
         } catch { unauthorized.close() }
+        // Slow, incomplete connections can't crowd out the real paired phone.
+        let waiting = (0..<4).map { _ in
+            let link = NWConnection(host: "127.0.0.1", port: .init(rawValue: invitation.port)!, using: .tcp)
+            link.start(queue: .main)
+            return link
+        }
+        defer { waiting.forEach { $0.cancel() } }
+        try await wait { waiting.allSatisfy { if case .ready = $0.state { true } else { false } } }
         let message = String(repeating: "🎹", count: 10_000)
         for dark in [false, true] {
             let link = MobileLink(invitation.connect())

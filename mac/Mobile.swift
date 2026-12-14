@@ -18,6 +18,7 @@ extension Node {
 final class MobileSharing {
     let server = MobileServer()
     var access = MobileAccess()
+    var network = SharingNetwork.available().first ?? .simulator
     @ObservationIgnored var reviewText = [String: String]()
     private var typing = Set<String>()
 
@@ -169,7 +170,6 @@ struct MobilePreferences: View {
     @ObservedObject var workspace: Workspace
     @Bindable var sharing: MobileSharing
     @State private var networks = SharingNetwork.available()
-    @State private var network = SharingNetwork.simulator
     @State private var installation = TailscaleInstall.detect()
     @State private var reveal = false
     private var server: MobileServer { sharing.server }
@@ -213,23 +213,26 @@ struct MobilePreferences: View {
             } else {
                 Text("Pair over an encrypted connection. Shared panels can show private data, including terminal output, web pages and open files.").fixedSize(horizontal: false, vertical: true)
                 HStack {
-                    Picker("Network", selection: $network) {
+                    Picker("Network", selection: $sharing.network) {
                         ForEach(networks, id: \.self) { item in Text(item.label).tag(item) }
                     }
                     Button {
                         networks = SharingNetwork.available()
                         installation = TailscaleInstall.detect()
-                        if !networks.contains(network) { network = networks.first ?? .simulator }
+                        sharing.network = sharing.network.refreshed(in: networks)
                     } label: { Image(systemName: "arrow.clockwise") }
                         .help("Refresh Networks").accessibilityLabel("Refresh Networks")
-                    Button("Start Sharing") { sharing.start(network.address, workspace: workspace) }
+                    Button("Start Sharing") { sharing.start(sharing.network.address, workspace: workspace) }
                         .disabled(sharing.access.subset?.isEmpty == true)
-                }.onAppear { network = networks.first ?? .simulator }
+                }.onAppear {
+                    networks = SharingNetwork.available()
+                    sharing.network = sharing.network.refreshed(in: networks)
+                }
                 HStack {
                     Text(installation.status)
                     Link("Set up Tailscale", destination: URL(string: "https://tailscale.com/docs/install")!)
                 }.font(.callout)
-                if network.kind == .tailnet {
+                if sharing.network.kind == .tailnet {
                     Text("Check that the address matches this Mac in Tailscale. Other VPNs can use this range. Connect both devices to the same tailnet and keep this Mac awake.")
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 } else {
