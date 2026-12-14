@@ -9,48 +9,80 @@ struct Introduction: View {
     @State private var checked = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.palette) private var palette
-    private let titles = ["Your workspace, on the go", "Answer an agent", "Bring your Mac along"]
+    @Environment(\.dynamicTypeSize) private var type
+    private let titles = ["Take your work with you", "Answer an agent", "Connect your Mac"]
     private let descriptions = [
-        "Tap a panel to switch terminals. On a wide screen you can keep two from the same space side by side.",
-        "See when an agent needs you. Try the sample below. On your Mac, you choose which panels accept input.",
-        "Install YAM on your Mac, choose the terminals to share and scan a code. Use Wi-Fi at home or Tailscale on the go."
+        "Follow a test run or check in on an agent. Switch panels below to try it.",
+        "When an agent needs a decision, answer right from your phone. Try the sample request.",
+        "Start sharing in YAM on your Mac, then scan the code. Use Wi-Fi at home or Tailscale on the go."
     ]
 
     var body: some View {
         GeometryReader { area in
+            let wide = area.size.width >= 700 && !type.isAccessibilitySize
             ScrollView {
-                VStack(spacing: 24) {
+                VStack(spacing: wide ? 32 : 20) {
                     HStack {
                         Button("Back", systemImage: "chevron.left") { move(-1) }
                             .opacity(page == 0 ? 0 : 1).disabled(page == 0)
                         Spacer()
                         Button("Skip", action: start).opacity(page == 2 ? 0 : 1).disabled(page == 2)
                     }
-                    VStack(spacing: 15) {
-                        Text("YAM MOBILE").tracking(2).font(.caption.bold()).foregroundStyle(.tint)
-                        Text(titles[page]).font(.largeTitle.bold()).fixedSize(horizontal: false, vertical: true)
-                        Text(descriptions[page]).foregroundStyle(Color(hex: palette.muted))
-                            .fixedSize(horizontal: false, vertical: true)
-                    }.multilineTextAlignment(.center).id(page)
-                    sample.padding(20).frame(maxWidth: .infinity, minHeight: 185)
-                        .background(Color(hex: palette.base), in: RoundedRectangle(cornerRadius: 22))
-                        .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color(hex: palette.border)))
-                        .shadow(color: .black.opacity(0.05), radius: 16, y: 8)
-                    HStack(spacing: 7) {
-                        ForEach(titles.indices, id: \.self) { step in
-                            Capsule().fill(Color(hex: step == page ? palette.blue : palette.border))
-                                .frame(width: step == page ? 22 : 7, height: 7)
+                    if wide {
+                        HStack(spacing: 36) {
+                            VStack(alignment: .leading, spacing: 28) {
+                                copy(leading: true)
+                                actions
+                            }.frame(maxWidth: 384)
+                            preview.frame(maxWidth: 490)
                         }
-                    }.accessibilityElement().accessibilityLabel("Step \(page + 1) of 3")
-                    Button {
-                        if page == 2 { start() } else { move(1) }
-                    } label: {
-                        Text(page == 2 ? "Pair with a Mac" : "Continue").frame(maxWidth: .infinity)
-                    }.buttonStyle(.borderedProminent).controlSize(.large)
-                    Button(action: demo) { Label("Try Offline Demo", systemImage: "play.circle") }
-                }.padding(24).frame(maxWidth: 494)
-                    .frame(maxWidth: .infinity, minHeight: area.size.height)
+                    } else {
+                        copy(leading: false)
+                        preview
+                        actions
+                    }
+                }
+                .padding(wide ? 36 : 22)
+                .frame(maxWidth: wide ? 990 : 494)
+                .frame(maxWidth: .infinity, minHeight: area.size.height)
             }.background(Color(hex: palette.chrome).ignoresSafeArea())
+        }
+    }
+
+    private func copy(leading: Bool) -> some View {
+        VStack(alignment: leading ? .leading : .center, spacing: 14) {
+            HStack(spacing: 8) {
+                Text("YAM MOBILE").tracking(2).font(.caption.bold()).foregroundStyle(.tint)
+                ForEach(titles.indices, id: \.self) { step in
+                    Capsule().fill(Color(hex: step == page ? palette.blue : palette.border))
+                        .frame(width: step == page ? 22 : 7, height: 7)
+                }
+            }.accessibilityElement().accessibilityLabel("YAM Mobile, step \(page + 1) of 3")
+            Text(titles[page]).font(.largeTitle.bold())
+            Text(descriptions[page]).foregroundStyle(Color(hex: palette.muted))
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .multilineTextAlignment(leading ? .leading : .center)
+        .id(page)
+    }
+
+    private var preview: some View {
+        sample.padding(20).frame(maxWidth: .infinity, minHeight: 188)
+            .background(Color(hex: palette.base), in: RoundedRectangle(cornerRadius: 22))
+            .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color(hex: palette.border)))
+            .shadow(color: .black.opacity(0.05), radius: 16, y: 8)
+    }
+
+    private var actions: some View {
+        VStack(spacing: 10) {
+            Button {
+                if page == 2 { start() } else { move(1) }
+            } label: {
+                Text(page == 2 ? "Pair with a Mac" : "Continue").frame(maxWidth: .infinity)
+            }.buttonStyle(.borderedProminent).controlSize(.large)
+            Button(action: demo) {
+                Label("Try Offline Demo", systemImage: "play.circle").frame(minHeight: 44)
+            }
         }
     }
 

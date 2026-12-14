@@ -18,14 +18,17 @@ private enum Credential {
     }
 
     static func save(_ pairing: Pairing) -> Bool {
-        clear()
+        guard clear() else { return false }
         var fields = query
         fields[kSecValueData as String] = Data(pairing.code.utf8)
         fields[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         return SecItemAdd(fields as CFDictionary, nil) == errSecSuccess
     }
 
-    static func clear() { SecItemDelete(query as CFDictionary) }
+    static func clear() -> Bool {
+        let result = SecItemDelete(query as CFDictionary)
+        return result == errSecSuccess || result == errSecItemNotFound
+    }
 }
 
 @MainActor @Observable
@@ -116,9 +119,13 @@ final class MobileSession {
         pending = nil
     }
 
-    func forget() {
+    func unpair() -> Bool {
+        guard !demonstrating else { return false }
+        guard Credential.clear() else {
+            warning = "Can’t remove the saved pairing. Unlock your device and try again."
+            return false
+        }
         suspend()
-        Credential.clear()
         pairing = nil
         appearance = .initial
         selected = nil
@@ -126,6 +133,8 @@ final class MobileSession {
         output.removeAll()
         panes = []
         warning = nil
+        status = "Not paired"
+        return true
     }
 
     func select(_ id: String) {

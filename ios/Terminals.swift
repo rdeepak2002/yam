@@ -15,6 +15,8 @@ struct Terminals: View {
     @State private var alertsOnly = false
     @State private var collapsed = Set<String>()
     @State private var confirm = false
+    @AppStorage("completedIntroduction") private var introduced = false
+    @AppStorage("appearance") private var mode: MobileMode = .system
     @State private var single = false
     @State private var drafts = [String: String]()
     @Environment(\.dynamicTypeSize) private var type
@@ -80,8 +82,17 @@ struct Terminals: View {
         .sheet(isPresented: $browsing) {
             library.presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
         }
-        .confirmationDialog("Remove this pairing?", isPresented: $confirm) {
-            Button("Forget Mac", role: .destructive) { session.forget() }
+        .confirmationDialog("Unpair this Mac?", isPresented: $confirm, titleVisibility: .visible) {
+            Button("Unpair", role: .destructive) { _ = session.unpair() }
+            Button("Unpair and Reset App", role: .destructive) {
+                if session.unpair() {
+                    introduced = false
+                    mode = .system
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Unpairing clears the saved code and drafts on this device. Reset also restores System appearance and the introduction. Terminals keep running on your Mac.")
         }
     }
 
@@ -117,7 +128,7 @@ struct Terminals: View {
         } actions: {
             Link("Setup Guide", destination: Guide.setup)
             Button("Retry Now") { session.reconnect() }.buttonStyle(.borderedProminent)
-            Button("Forget Mac", role: .destructive) { confirm = true }
+            Button("Unpair Mac…", role: .destructive) { confirm = true }
         }
     }
 
@@ -163,7 +174,7 @@ struct Terminals: View {
                 Link("Setup Guide", destination: Guide.setup)
                 Link("Mobile Privacy", destination: Guide.privacy)
                 if !session.demonstrating {
-                    Button("Forget Mac", systemImage: "link.badge.minus", role: .destructive) { confirm = true }
+                    Button("Unpair Mac…", systemImage: "link.badge.minus", role: .destructive) { confirm = true }
                 }
             } label: {
                 Image(systemName: "gearshape").font(.title3).frame(width: 44, height: 44)

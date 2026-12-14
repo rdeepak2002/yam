@@ -70,29 +70,27 @@ private struct PairDevice: View {
     let replay: () -> Void
     @State private var code = ""
     @State private var scanning = false
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         GeometryReader { area in
+            let wide = area.size.width >= 700 && !type.isAccessibilitySize
             ScrollView {
-                VStack(spacing: 20) {
-                    Image(systemName: "macbook.and.iphone").font(.system(size: 54)).foregroundStyle(.tint)
-                    Text("Connect to your Mac").font(.title.bold()).multilineTextAlignment(.center)
-                    Link("Get YAM for Mac ↗", destination: Guide.home)
-                    Divider()
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("Pair with your Mac").font(.headline)
-                        Text("1. Connect both devices to the same Wi-Fi or Tailscale network.")
-                        Text("2. On your Mac, open YAM → Settings → Mobile. Choose that network and select terminals.")
-                        Text("3. Click Start Sharing, then Show Pairing Code. Scan it here or paste the code below.")
-                    }.font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
-                    pairingControls
-                    Divider()
-                    Button("Try Offline Demo") { session.tryDemo() }.buttonStyle(.bordered)
-                    Button("Replay introduction", action: replay)
-                    Link("Setup guide ↗", destination: Guide.setup)
-                    Link("Mobile privacy", destination: Guide.privacy).font(.footnote)
+                Group {
+                    if wide {
+                        HStack(spacing: 32) {
+                            setup
+                            Divider()
+                            controls
+                        }
+                    } else {
+                        VStack(spacing: 20) {
+                            setup
+                            controls
+                        }
+                    }
                 }
-                .padding(24).frame(maxWidth: 508).controlSize(.large)
+                .padding(24).frame(maxWidth: wide ? 950 : 508).controlSize(.large)
                 .background(.background, in: RoundedRectangle(cornerRadius: 24))
                 .padding(area.size.width > 550 ? 24 : 0)
                 .frame(maxWidth: .infinity, minHeight: area.size.height)
@@ -112,6 +110,31 @@ private struct PairDevice: View {
                         .toolbar { Button("Cancel") { scanning = false } }
                 }
             }
+    }
+
+    private var setup: some View {
+        VStack(spacing: 18) {
+            Image(systemName: "macbook.and.iphone").font(.system(size: 48)).foregroundStyle(.tint)
+            Text("Connect to your Mac").font(.title.bold()).multilineTextAlignment(.center)
+            Link("Get YAM for Mac ↗", destination: Guide.home)
+            Divider()
+            VStack(alignment: .leading, spacing: 12) {
+                Text("1. Connect both devices to the same Wi-Fi or Tailscale network.")
+                Text("2. Open YAM → Settings → Mobile on your Mac. Check the network, terminals and input access.")
+                Text("3. Choose Start Sharing, then Show Pairing Code. Scan it or paste it here.")
+            }.font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
+        }.frame(maxWidth: .infinity)
+    }
+
+    private var controls: some View {
+        VStack(spacing: 16) {
+            pairingControls
+            Divider()
+            Button("Try Offline Demo") { session.tryDemo() }.buttonStyle(.bordered)
+            Button("Replay introduction", action: replay)
+            Link("Setup guide ↗", destination: Guide.setup)
+            Link("Mobile privacy", destination: Guide.privacy).font(.footnote)
+        }.frame(maxWidth: .infinity)
     }
 
     @ViewBuilder private var pairingControls: some View {

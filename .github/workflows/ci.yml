@@ -36,8 +36,8 @@ jobs:
         run: bash scripts/check.sh
 
   mobile:
-    name: iPhone and iPad
-    runs-on: macos-26
+    name: iPhone, Duo and iPad
+    runs-on: xcode-27
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -51,6 +51,23 @@ jobs:
               -configuration Release -sdk "$sdk" -derivedDataPath ".build/$sdk" \
               CODE_SIGNING_ALLOWED=NO build
           done
+
+      - name: Verify the full-screen Duo SDK and package the unsigned device app
+        run: |
+          app=.build/iphoneos/Build/Products/Release-iphoneos/YAMMobile.app
+          sdk=$(plutil -extract DTSDKName raw "$app/Info.plist")
+          echo "Device SDK $sdk"
+          [[ $sdk =~ ^iphoneos([0-9]+)\.([0-9]+) ]]
+          (( BASH_REMATCH[1] > 27 || (BASH_REMATCH[1] == 27 && BASH_REMATCH[2] >= 1) ))
+          ditto -c -k --keepParent "$app" .build/YAMMobile-unsigned.zip
+      - name: Save unsigned device build for local signing
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: YAMMobile-unsigned
+          path: .build/YAMMobile-unsigned.zip
+          if-no-files-found: error
+          retention-days: 3
 
   desktop:
     name: Mac app, installer and updates
