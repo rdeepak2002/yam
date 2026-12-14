@@ -38,6 +38,7 @@ class Server:
         self.sequence = 0
         self.documents = {}
         self.diagnostics = {}
+        self.pulls = {}
         self.busy = set()
         self.started = time.monotonic()
         self.reader = selectors.DefaultSelector()
@@ -59,6 +60,11 @@ class Server:
             "textDocument": {
                 "hover": {"contentFormat": ["plaintext", "markdown"]},
                 "completion": {"completionItem": {"snippetSupport": False}},
+                "signatureHelp": {"signatureInformation": {
+                    "documentationFormat": ["plaintext", "markdown"],
+                    "parameterInformation": {"labelOffsetSupport": True},
+                    "activeParameterSupport": True,
+                }},
                 "publishDiagnostics": {"versionSupport": True},
             },
         }
@@ -116,6 +122,16 @@ class Server:
     def handle(self, message):
         method = message.get("method")
         params = message.get("params") or {}
+        if not method:
+            # A deferred diagnostic can arrive while we're waiting for a
+            # navigation response. Edits and closes invalidate its request ID.
+            uri = next((path for path, seq in self.pulls.items() if seq == message.get("id")), None)
+            if uri is not None:
+                del self.pulls[uri]
+                items = (message.get("result") or {}).get("items")
+                if items:
+                    self.diagnostics[uri] = items[:200]
+            return
         if method == "textDocument/publishDiagnostics":
             uri = params["uri"]
             if uri in self.documents and params.get("version") in (None, self.documents[uri][0]):
@@ -160,19 +176,21 @@ class Server:
                 return
             self.handle(message)
 
-    def sync(self, uri, language, text):
+    def sync(self, uri, language, text, wait=True):
         doc = dict(uri=uri)
         if uri not in self.documents:
             self.documents[uri] = (1, text)
             self.notify("textDocument/didOpen", dict(textDocument=dict(uri=uri, languageId=language,
                                                                        version=1, text=text)))
-            self.pump(0.35, lambda: False)
-            self.pump(6, lambda: not self.busy)
+            if wait:
+                self.pump(0.35, lambda: False)
+                self.pump(6, lambda: not self.busy)
         elif self.documents[uri][1] != text:
             version = self.documents[uri][0] + 1
             before = self.documents[uri][1]
             self.documents[uri] = (version, text)
             self.diagnostics.pop(uri, None)
+            self.pulls.pop(uri, None)
             change = dict(text=text)
             sync = self.capabilities.get("textDocumentSync", {})
             if (sync.get("change") if isinstance(sync, dict) else sync) == 2:
@@ -182,6 +200,26 @@ class Server:
             self.notify("textDocument/didChange", dict(textDocument=dict(doc, version=version),
                                                        contentChanges=[change]))
 
+    def background_diagnostics(self, request, uri, language):
+        # Never monopolize the single project pipe while a server indexes
+        # or waits to publish errors. Follow-up reads send only a version.
+        if "revision" in request:
+            if uri not in self.documents or str(self.documents[uri][0]) != request["revision"]:
+                return {}
+        else:
+            self.sync(uri, language, request["text"], wait=False)
+            provider = self.capabilities.get("diagnosticProvider")
+            if provider is not None and provider is not False and uri not in self.pulls:
+                self.sequence += 1
+                self.pulls[uri] = self.sequence
+                self.send(id=self.sequence, method="textDocument/diagnostic",
+                          params=dict(textDocument=dict(uri=uri)))
+        self.pump(0.01, lambda: False)
+        issues = self.diagnostics.get(uri)
+        if issues:
+            return diagnostic_items(request["path"], issues)
+        return dict(partial=True, revision=str(self.documents[uri][0]))
+
     def query(self, request, language, file):
         op = request["op"]
         uri = file.as_uri()
@@ -190,7 +228,10 @@ class Server:
             if self.documents.pop(uri, None):
                 self.notify("textDocument/didClose", dict(textDocument=document))
                 self.diagnostics.pop(uri, None)
+                self.pulls.pop(uri, None)
             return {}
+        if op == "diagnostics" and request.get("background") == "1":
+            return self.background_diagnostics(request, uri, language)
         self.sync(uri, language, request["text"])
         if op == "sync":
             return {}
@@ -207,19 +248,21 @@ class Server:
                 self.pump(0.35, lambda: bool(self.diagnostics.get(uri)) and not self.busy)
             if uri in self.diagnostics:
                 results = self.diagnostics[uri]
-            elif provider:
+            elif provider is not None and provider is not False:
                 response = self.ask("textDocument/diagnostic", dict(textDocument=document))
                 if not response["items"] and uri not in self.diagnostics:
                     self.pump(0.5, lambda: uri in self.diagnostics)
                 results = self.diagnostics.get(uri, response["items"])
             else:
                 return dict(error="Diagnostics are pending. Check again after indexing.")
-            return dict(items=[dict(path=request["path"], line=d["range"]["start"]["line"] + 1,
-                        column=d["range"]["start"]["character"], snippet=d["message"][:1000],
-                        end=d["range"]["end"]["character"] if d["range"]["end"]["line"] == d["range"]["start"]["line"] else None,
-                        severity=d.get("severity", 1)) for d in results[:200]])
-        if op not in ("definition", "references", "hover", "completion"):
+            return diagnostic_items(request["path"], results)
+        if op not in ("definition", "implementation", "typeDefinition", "references",
+                      "signatureHelp", "hover", "completion"):
             raise ValueError("Unknown language action.")
+        if op in ("implementation", "typeDefinition", "signatureHelp"):
+            provider = self.capabilities.get(op + "Provider")
+            if provider is None or provider is False:
+                return dict(text=f"{self.command[0]} does not offer this action for this project.")
         if op == "references":
             params["context"] = dict(includeDeclaration=True)
         method = "textDocument/" + op
@@ -236,6 +279,8 @@ class Server:
             return dict(text="\n".join(x if isinstance(x, str) else x["value"] for x in values)[:8000])
         if op == "completion":
             return completions(result, position, request["text"])
+        if op == "signatureHelp":
+            return dict(text=parameter_info(result))
         return dict(items=self.locations(result or []))
 
     def locations(self, values):
@@ -251,6 +296,43 @@ class Server:
             start = (row.get("range") or row["targetSelectionRange"])["start"]
             items.append(dict(path=path, line=start["line"] + 1, column=start["character"]))
         return items[:200]
+
+
+def diagnostic_items(path, results):
+    return dict(items=[dict(path=path, line=d["range"]["start"]["line"] + 1,
+                column=d["range"]["start"]["character"], snippet=d["message"][:1000],
+                end=d["range"]["end"]["character"] if d["range"]["end"]["line"] == d["range"]["start"]["line"] else None,
+                severity=d.get("severity", 1)) for d in results[:200]])
+
+
+def parameter_info(result):
+    signatures = (result or {}).get("signatures") or []
+    if not signatures:
+        return "Place the cursor inside a function call to see its parameters."
+    index = result.get("activeSignature")
+    current = signatures[index if isinstance(index, int) and 0 <= index < len(signatures) else 0]
+    label = current["label"]
+    lines = [label]
+    parameters = current.get("parameters") or []
+    active = current.get("activeParameter", result.get("activeParameter", 0))
+    doc = current.get("documentation")
+    if isinstance(active, int) and 0 <= active < len(parameters):
+        parameter = parameters[active]
+        name = parameter["label"]
+        if isinstance(name, list) and len(name) == 2:
+            # LSP offsets index UTF-16 units, including in signature labels.
+            start, end = name
+            raw = label.encode("utf-16-le")
+            name = (raw[2 * start:2 * end].decode("utf-16-le", errors="replace")
+                    if 0 <= start <= end <= len(raw) // 2 else "")
+        if name:
+            lines.append(f"Argument {active + 1} of {len(parameters)} · {name}")
+        doc = parameter.get("documentation") or doc
+    if isinstance(doc, dict):
+        doc = doc.get("value")
+    if doc:
+        lines.append(doc)
+    return "\n".join(lines)[:8000]
 
 
 def completions(result, cursor, text):

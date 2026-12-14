@@ -201,9 +201,8 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
         let loc = editor.selectedRange().location
         let source = editor.string as NSString
         guard loc <= source.length else { return }
-        let line = 1 + source.substring(to: loc).utf8.filter { $0 == 10 }.count
-        let start = source.lineRange(for: NSRange(location: loc, length: 0)).location
-        position = "\(line):\(1 + loc - start)"
+        let point = editor.location(at: loc)
+        position = "\(point.line):\(1 + point.column)"
     }
     func colorize() {
         scheduleDiagnostics()
@@ -329,7 +328,7 @@ struct EditorToolbar: View {
 
     @ViewBuilder private var symbols: some View {
         ForEach(model.symbols) { symbol in
-            Button("\(symbol.name)    \(symbol.line)") { model.editor?.jump(line: symbol.line) }
+            Button("\(symbol.name)    \(symbol.line)") { model.jump(to: SourceLocation(line: symbol.line, column: 0)) }
         }
     }
 
@@ -373,9 +372,7 @@ struct EditorToolbar: View {
             } else {
                 Menu {
                     if !model.symbols.isEmpty { Menu("Symbols") { symbols } }
-                    ForEach(CodeAction.allCases, id: \.self) { action in
-                        Button(action.title + "  " + action.shortcut) { model.run(action) }
-                    }
+                    CodeCommands(model: model)
                     Divider()
                     Button("Find  ⌘F") { model.find() }
                     Button("Reload from Disk") { Task { await model.load(discard: true) } }.disabled(model.saving)

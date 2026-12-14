@@ -48,12 +48,22 @@ enum SourceSyntax {
 }
 
 @MainActor
-final class CodeTextView: NSTextView {
+final class CodeTextView: NSTextView, @MainActor NSTextStorageDelegate {
     weak var model: EditorModel?
     let vim = Vim()
     var engine: Neovim?
     var revision = 0
     var nativeOnly = false
+    private var lines = SourceLines()
+
+    func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions,
+                     range editedRange: NSRange, changeInLength delta: Int) {
+        if editedMask.contains(.editedCharacters) { lines.invalidate(from: editedRange.location) }
+    }
+
+    func location(at offset: Int) -> SourceLocation {
+        lines.location(at: offset, in: string as NSString)
+    }
 
     private var blockCaret: Bool {
         model?.workspace?.settings.vimEnabled == true && model?.mode != .insert && !hasMarkedText()
@@ -183,13 +193,8 @@ final class CodeTextView: NSTextView {
     }
 
     func jump(line: Int, column: Int = 0) {
-        let source = string as NSString
-        var start = 0
-        for _ in 1..<max(1, line) {
-            if start >= source.length { break }
-            start = NSMaxRange(source.lineRange(for: NSRange(location: start, length: 0)))
-        }
-        let range = NSRange(location: min(source.length, start + max(0, column)), length: 0)
+        let offset = lines.offset(of: SourceLocation(line: line, column: column), in: string as NSString)
+        let range = NSRange(location: offset, length: 0)
         setSelectedRange(range)
         scrollRangeToVisible(range)
         window?.makeFirstResponder(self)
@@ -226,15 +231,10 @@ final class CodeTextView: NSTextView {
         for attribute: NSAttributedString.Key in [.underlineStyle, .underlineColor, .toolTip] {
             layout.removeTemporaryAttribute(attribute, forCharacterRange: full)
         }
-        var line = 1, start = 0
-        for issue in issues.sorted(by: { ($0.line ?? 0) < ($1.line ?? 0) }) {
-            guard let point = issue.location, point.line > 0 else { continue }
-            while line < point.line && start < source.length {
-                start = NSMaxRange(source.lineRange(for: NSRange(location: start, length: 0)))
-                line += 1
-            }
-            guard start < source.length else { break }
-            let span = source.lineRange(for: NSRange(location: start, length: 0))
+        for issue in issues {
+            guard let point = issue.location, let span = lines.span(of: point.line, in: source),
+                  span.length > 0 else { continue }
+            let start = span.location
             let offset = min(max(0, point.column), span.length - 1)
             let end = max(offset + 1, min(span.length, issue.end ?? span.length))
             let range = source.rangeOfComposedCharacterSequences(for: NSRange(location: start + offset, length: end - offset))
@@ -276,7 +276,7 @@ final class LineNumbers: NSRulerView {
         ]
         let visible = layout.glyphRange(forBoundingRect: text.visibleRect, in: container)
         let start = layout.characterRange(forGlyphRange: visible, actualGlyphRange: nil).location
-        var number = 1 + (text.string as NSString).substring(to: start).utf8.filter { $0 == 10 }.count
+        var number = text.location(at: start).line
         let origin = convert(text.textContainerOrigin, from: text).y
         layout.enumerateLineFragments(forGlyphRange: visible) { bounds, _, _, _, _ in
             let label = String(number) as NSString
@@ -320,6 +320,7 @@ struct SourceView: NSViewRepresentable {
         view.string = model.text
         view.setSelectedRange(NSRange(location: 0, length: 0))
         view.delegate = model
+        view.textStorage?.delegate = view
         view.model = model
         scroll.documentView = view
         let ruler = LineNumbers(scrollView: scroll, orientation: .verticalRuler)

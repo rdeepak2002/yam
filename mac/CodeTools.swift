@@ -46,10 +46,13 @@ extension Workspace {
 }
 
 enum CodeAction: String, CaseIterable {
-    case definition, references, completion, hover, diagnostics
+    case definition, implementation, typeDefinition, references, completion, signatureHelp, hover, diagnostics
     var title: String {
         switch self {
         case .definition: "Go to Declaration"
+        case .implementation: "Go to Implementation"
+        case .typeDefinition: "Go to Type Declaration"
+        case .signatureHelp: "Parameter Info"
         case .references: "Find Usages"
         case .completion: "Code Completion"
         case .hover: "Quick Documentation"
@@ -59,6 +62,9 @@ enum CodeAction: String, CaseIterable {
     var shortcut: String {
         switch self {
         case .definition: "⌘B"
+        case .implementation: "⌃⌘B"
+        case .typeDefinition: "⌃⌘T"
+        case .signatureHelp: "⌃⌘P"
         case .references: "⌥F7"
         case .completion: "⌃Space"
         case .hover: "⌃J"
@@ -78,6 +84,37 @@ struct CodeResults {
 }
 
 extension EditorModel {
+    private var currentEntry: CodeHistory.Entry? {
+        guard let editor, isSelected else { return nil }
+        return CodeHistory.Entry(pane: pane.id, location: editor.location(at: editor.selectedRange().location))
+    }
+
+    func navigate(_ direction: CodeHistory.Direction) {
+        guard let workspace, let space = workspace.state?.space, let current = currentEntry else { return }
+        dismissResults()
+        let open = Set(space.tabs.flatMap { $0.root.leaves }.filter { $0.type == "editor" }.map(\.id))
+        guard let target = workspace.codeHistory[space.id]?.move(direction, from: current, open: open) else {
+            NSSound.beep()
+            return
+        }
+        if target.pane == pane.id {
+            editor?.jump(line: target.location.line, column: target.location.column)
+        } else {
+            workspace.jumps[target.pane] = target.location
+            workspace.focus(target.pane)
+        }
+    }
+
+    func jump(to point: SourceLocation, file: FileItem? = nil) {
+        guard let workspace, let space = workspace.state?.space, let current = currentEntry else { return }
+        let other = file.map { $0.path != pane.source } ?? false
+        if other || point != current.location {
+            workspace.codeHistory[space.id, default: CodeHistory()].record(current)
+        }
+        if other { workspace.openFile(project.key, file, builtIn: true) }
+        else { editor?.jump(line: point.line, column: point.column) }
+    }
+
     func dismissResults() {
         lookup?.cancel()
         lookup = nil
@@ -97,10 +134,19 @@ extension EditorModel {
             do {
                 try await Task.sleep(for: .milliseconds(550))
                 guard let self, let workspace, editor?.window != nil, snapshot == text else { return }
-                let result = try await workspace.languageWorker(for: pane).request("diagnostics",
-                    ["path": pane.source, "text": snapshot, "line": "0", "column": "0"])
-                guard !Task.isCancelled, snapshot == text else { return }
-                displayDiagnostics(result.items ?? [])
+                let worker = workspace.languageWorker(for: pane)
+                var request = ["path": pane.source, "text": snapshot, "background": "1"]
+                for delay in [0, 120, 240, 480, 800, 1500] {
+                    if delay > 0 { try await Task.sleep(for: .milliseconds(delay)) }
+                    guard !Task.isCancelled, editor?.window != nil, snapshot == text else { return }
+                    let result = try await worker.request("diagnostics", request)
+                    guard !Task.isCancelled, snapshot == text else { return }
+                    guard result.partial == true, let version = result.revision else {
+                        displayDiagnostics(result.items ?? [])
+                        return
+                    }
+                    request = ["path": pane.source, "revision": version, "background": "1"]
+                }
             } catch {
                 // The explicit Check for Problems action surfaces connection
                 // and server errors. Avoid a popup on every edit.
@@ -116,6 +162,7 @@ extension EditorModel {
     func run(_ action: CodeAction, enable: Bool = false) {
         guard let workspace, let editor else { return }
         dismissResults()
+        if action == .diagnostics { diagnosticsTask?.cancel() }
         let key = LanguageKey(pane)
         if enable {
             workspace.trustedProjects.insert(key.folder)
@@ -131,10 +178,8 @@ extension EditorModel {
         let source = text as NSString
         let caret = editor.selectedRange().location
         guard caret <= source.length else { return }
-        let prefix = source.substring(to: caret)
-        let line = prefix.utf8.filter { $0 == 10 }.count
-        let column = caret - source.lineRange(for: NSRange(location: caret, length: 0)).location
-        let request = ["path": pane.source, "text": text, "line": String(line), "column": String(column)]
+        let point = editor.location(at: caret)
+        let request = ["path": pane.source, "text": text, "line": String(point.line - 1), "column": String(point.column)]
         let service = workspace.languageWorker(for: pane)
         let siblings = workspace.editors.values.filter {
             $0 !== self && $0.ready && LanguageKey($0.pane) == key
@@ -149,7 +194,8 @@ extension EditorModel {
                 tools.waiting = false
                 tools.items = result.items ?? []
                 if action == .diagnostics { displayDiagnostics(tools.items) }
-                if action == .definition, tools.items.count == 1 {
+                if [.definition, .implementation, .typeDefinition].contains(action), tools.items.count == 1,
+                   isSelected, editor.selectedRange().location == caret {
                     pickResult(0)
                 } else if tools.items.isEmpty {
                     if let text = result.text, !text.isEmpty {
@@ -185,10 +231,22 @@ extension EditorModel {
             editor.insertText(insert, replacementRange: NSRange(location: line.location + start, length: end - start))
             editor.breakUndoCoalescing()
             editor.window?.makeFirstResponder(editor)
-        } else if let point = item.location, item.path == pane.source {
-            editor.jump(line: point.line, column: point.column)
+        } else if let point = item.location {
+            jump(to: point, file: item)
         } else {
             workspace?.openFile(project.key, item, builtIn: true)
+        }
+    }
+}
+
+struct CodeCommands: View {
+    let model: EditorModel
+    var body: some View {
+        Button("Back  ⌃⌘←") { model.navigate(.back) }
+        Button("Forward  ⌃⌘→") { model.navigate(.forward) }
+        Divider()
+        ForEach(CodeAction.allCases, id: \.self) { action in
+            Button(action.title + (action.shortcut.isEmpty ? "" : "     " + action.shortcut)) { model.run(action) }
         }
     }
 }
@@ -197,9 +255,7 @@ struct CodeMenu: View {
     @ObservedObject var model: EditorModel
     var body: some View {
         Menu {
-            ForEach(CodeAction.allCases, id: \.self) { action in
-                Button(action.title + "     " + action.shortcut) { model.run(action) }
-            }
+            CodeCommands(model: model)
         } label: { Image(systemName: "chevron.left.forwardslash.chevron.right") }
             .menuStyle(.borderlessButton).fixedSize()
             .accessibilityLabel("Code Intelligence")
@@ -229,7 +285,9 @@ struct CodePanel: View {
                 Text("Checking the project on \(model.project.key.label)…").foregroundStyle(Ink.muted)
             } else if !result.message.isEmpty {
                 ScrollView {
-                    Text(result.message).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(result.message).textSelection(.enabled)
+                        .font(result.action == .signatureHelp ? .system(size: 12, design: .monospaced) : .body)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }.frame(height: min(135, 35 + CGFloat(result.message.filter { $0 == "\n" }.count) * 15))
             } else {
                 list

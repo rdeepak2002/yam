@@ -29,9 +29,19 @@ The server runs on the machine that owns the file. Rust uses rust-analyzer with 
 
 The SwiftUI host retains the AppKit text view across tabs. This keeps its selection and undo history. The saved workspace stores the selection for a normal app restart. A rapid shortcut following a tab switch waits briefly for the new first responder. Cancel pending input on mouse interaction, app deactivation or timeout.
 
+## Following a call
+
+Choose **Go to Implementation** (⌃⌘B) on a trait or **Go to Type Declaration** (⌃⌘T) on a variable. A single match opens directly if the cursor is still in place. Multiple matches open a list. **Parameter Info** (⌃⌘P) shows the signature and active argument inside a call. The server determines which actions are available.
+
+Use ⌃⌘← and ⌃⌘→ to retrace jumps. Each space remembers up to 100 positions while YAM runs. History distinguishes panels even when their files have the same name on different machines. It skips closed editors and clamps old positions to the current text. The editor shares a lazy index of line starts between the gutter, cursor and navigation. An edit invalidates the changed portion, including a possible split line ending.
+
+After 550 ms without typing, the editor sends unsaved text up to 512 KiB to the trusted worker. Short reads leave time for navigation while the server computes diagnostics. Follow-up reads carry the document version and path. New edits cancel pending reads and clear old marks. Use **Check for Problems** to wait longer during indexing.
+
 ## Evidence
 
-Run `cargo build --locked` and `RUSTUP_TOOLCHAIN=1.100.1 python3 tests/language.py`. This uses the installed analyzer, a temporary crate and the real CLI. It checks cross-file definitions, docs, references, completion after an emoji, unsaved syntax errors and recovery without changing the source.
+Run `cargo build --locked` and `RUSTUP_TOOLCHAIN=1.100.1 python3 tests/language.py`. The CLI checks a temporary Rust crate for definitions, implementations, types, parameter help, docs, references, completion after an emoji, unsaved syntax errors and stale diagnostic replies. When clangd is available the test also checks a C++ implementation, type and active parameter.
+
+In the Mac editor, a variable in `lib.rs` opened the type in `effects.rs`. Back and Forward returned to the two original columns. The trait opened its implementation. Parameter Info identified the second argument of `blend(0.2, 0.8)`. Typing an incomplete function surfaced a syntax error. Undo cleared the error, and a declaration jump followed by Back restored the call site at line 7, column 8.
 
 In the Mac app, ⌘B opened an existing split at line 3 column 8. ⌥F7 returned five locations. ⌃J displayed the signature and documentation. Completion replaced just the prefix. Diagnostics found two syntax errors on line seven and the edit was undone. A two-character selection survived quit and reopen. Rapid tab switching followed by Undo returned the correct file to clean. Hermes lacked rust-analyzer and displayed the installation hint. The remote editor and search continued to work. Other language servers have separate capabilities and have not all been exercised.
 

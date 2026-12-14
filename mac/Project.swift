@@ -11,10 +11,6 @@ struct ProjectKey: Hashable, Sendable {
     var name: String { (directory as NSString).lastPathComponent }
 }
 
-struct SourceLocation: Equatable, Sendable {
-    let line, column: Int
-}
-
 struct FileItem: Decodable, Identifiable, Equatable, Sendable {
     let path: String
     var line, column, end, severity: Int?

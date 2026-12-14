@@ -349,6 +349,7 @@ final class Workspace: ObservableObject {
         return model
     }
     var languageWorkers = [LanguageKey: ProjectService]()
+    var codeHistory = [String: CodeHistory]()
     var trustedProjects = Set<ProjectFolder>()
     @Published var jumps: [String: SourceLocation] = [:]
     var pendingJump: (host: String, directory: String, path: String, point: SourceLocation)?
@@ -536,6 +537,10 @@ final class Workspace: ObservableObject {
         views = views.filter { ids.contains($0.key) }
         retireLanguageWorkers(keeping: ids)
         editors = editors.filter { ids.contains($0.key) }
+        if !codeHistory.isEmpty {
+            let spaces = Set(next.spaces.map(\.id))
+            codeHistory = codeHistory.filter { spaces.contains($0.key) }
+        }
         if let jump = pendingJump, next.pane.type == "editor", next.pane.machine == jump.host,
            next.pane.directory == jump.directory, next.pane.source == jump.path {
             jumps[next.pane.id] = jump.point

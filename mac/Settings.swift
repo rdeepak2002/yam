@@ -276,6 +276,8 @@ struct SettingsSheet: View {
             }
             shortcutSection("Code intelligence", [
                 ("Go to declaration", "⌘B"), ("Find usages", "⌥F7"),
+                ("Go to implementation", "⌃⌘B"), ("Go to type declaration", "⌃⌘T"),
+                ("Parameter info", "⌃⌘P"), ("Code back and forward", "⌃⌘← or ⌃⌘→"),
                 ("Code completion", "⌃Space"), ("Quick documentation", "⌃J")
             ])
         }.padding(5)

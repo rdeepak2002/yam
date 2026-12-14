@@ -14,6 +14,12 @@ A divider drag used to decode a new copy of every space and publish the entire w
 
 One paired run on an Apple M1 Pro, macOS 26.5.2, 1300 × 810 pt at 2×. Release builds starting from `e607970`. The divider command took 15.2 → 15.0 ms at the median and 21.8 → 17.2 ms at the 95th percentile, including starting the CLI and receiving a reply. This measures command handling. Rendering, monitor latency and perceived typing speed require separate measurements. The CPU change during resize was about 34% relative. The small increase on restore is within the range that needs repeated runs before drawing conclusions.
 
+## Editor navigation
+
+In an optimized Swift test, 200 cursor lookups near the end of 50,000 identical lines of Rust took 2,548 ms scanning each prefix. A shared index took 3.82 ms total including its first scan. Both runs produced the same line checksum. This isolates position calculations from text layout and drawing.
+
+With a local rust-analyzer worker, four consecutive clean edits held the shared request pipe for 2.07–3.51 seconds each while waiting for diagnostics. The first background reads released it in 10.6–11.6 ms each. Subsequent reads collect problems by document version. Indexing still affects response time. One declaration lookup took about a second while the server was busy.
+
 ## SSH command latency
 
 A Linux agent ran eight sequential `yam inspect` commands while its pane was attached to the Mac. Each measurement includes starting the adapter, requesting workspace metadata, decoding the reply and checking the returned pane ID. The terminal was already connected. With periodic sampling alone the median was 1,283 ms (1,077–1,377 ms). Waking the observer on enqueue reduced the median to 180.5 ms (174–220 ms). These are two short runs over the same SSH route. Network and process startup times vary.

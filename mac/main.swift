@@ -255,6 +255,13 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if state.pane.type == "selector", mods.isEmpty, !(window.firstResponder is NSTextView),
            workspace.handlePanelKey(key, code: event.keyCode, in: state.pane) { return true }
         if let editor = window.firstResponder as? CodeTextView, let model = editor.model {
+            if mods == [.control, .command] {
+                if event.keyCode == 123 { model.navigate(.back); return true }
+                if event.keyCode == 124 { model.navigate(.forward); return true }
+                if key == "b" { model.run(.implementation); return true }
+                if key == "t" { model.run(.typeDefinition); return true }
+                if key == "p" { model.run(.signatureHelp); return true }
+            }
             if key == "b", mods == .command { model.run(.definition); return true }
             if event.keyCode == 98, mods == .option { model.run(.references); return true }
             if event.keyCode == 49, mods == .control { model.run(.completion); return true }

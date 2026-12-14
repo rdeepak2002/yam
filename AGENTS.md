@@ -10,6 +10,8 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ### Current release checks
 
+- [x] Checked implementation and type navigation, parameter help and back/forward in a two-file Rust project in the Mac UI. Undid a syntax error, jumped to the declaration and returned to the exact call site. The signed bundle passed real Rust and C++ server checks. See [language tools](docs/architecture/09-language-tools.md) and [timings](docs/performance.md).
+- [x] [Run 49260762986](https://github.com/rdeepak2002/yam/actions/runs/49260762986) passed all three jobs including real agent recovery and the mobile transport regressions.
 - [x] Reproduced a mobile disconnect with a 101-panel workspace, large Unicode alerts and a full-size preview. The compact reply kept every panel and the image. Tested input exactly once and a follow-up request on the same connection after an oversized 2,001-panel reply. See [mobile transport](docs/architecture/10-mobile.md).
 - [x] Verified the signed app against a fixed-size native test window at three divider positions and a separate source resize while attached. The refit settled across two monitor ticks and restored the original frame. Manual continuous drags remain in [window tests](docs/window-tests.md).
 
