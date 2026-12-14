@@ -10,6 +10,10 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ### Current release checks
 
+- [ ] Verify all three [GitHub Actions jobs](https://github.com/rdeepak2002/yam/actions/workflows/ci.yml) on a clean hosted Mac. Run `bash scripts/check.sh` locally. Keep device provisioning, authorized windows, real agents and remote host checks separate.
+- [ ] Install the development build on the connected iPhone Duo after confirming provisioning for that device. Verify physical QR pairing and reconnect separately from Simulator.
+- [ ] Match Herdr's per-space still backgrounds and agent cats, remove scenery controls and labels, refresh the gallery and give the light README a playable film preview with fewer titles.
+
 - [x] Checked Settings → Agents in the running release with a temporary profile. Terminal recovery started on, switching it off persisted across quit, and a fresh disabled shell resolved Codex, Claude and Pi to the ordinary commands. The test app exited normally.
 
 - [x] Run `tests/agent_recovery.py` for Codex, Claude and Pi with the packaged helper. All three restored the first reply after loss of both the terminal server and controller, appeared in the agent list and sent completion callbacks on both turns. The test uses a temporary profile and a loopback model. Wait for the replacement process and its new prompt before sending input, since a restored screen may already contain the old prompt.

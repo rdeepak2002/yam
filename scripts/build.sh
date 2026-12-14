@@ -57,9 +57,9 @@ if [[ $name != YAM ]]; then
 fi
 cp "target/$mode/yam" "$app/Helpers/yam"
 cp docs/migrate-herdr.md mac/terminal.conf runtime/editor.lua "$app/Resources/"
-theme_url=https://raw.githubusercontent.com/rdeepak2002/yam-whisker-quest/3f013c9036531c88a88994e3236e378820e8b3c7
-fetch .build/whisker-quest.yam "$theme_url/theme.yam" aa9be5e35f07099c9cee1801232b10ce871e347ded792e3f1d88f0c7ee022571
-cp runtime/AGENTS.md runtime/theme_host.py runtime/theme_language.py .build/whisker-quest.yam "$app/Resources/"
+theme=$(bash scripts/theme.sh)
+cp "$theme" "$app/Resources/whisker-quest.yam"
+cp runtime/AGENTS.md runtime/theme_host.py runtime/theme_language.py "$app/Resources/"
 cp -R "$ghostty"/zig-out/share/{terminfo,ghostty} "$app/Resources/"
 cp "$ghostty/LICENSE" "$app/Resources/Ghostty-LICENSE"
 xcrun swiftc -swift-version 6 -target arm64-apple-macos15.0 "${flags[@]}" \

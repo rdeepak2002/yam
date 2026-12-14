@@ -42,3 +42,19 @@ The [Sparkle publishing guide](https://sparkle-project.org/documentation/publish
 ## Test boundary
 
 On macOS 26.5.2 the installer test copied the mounted image to a new path containing spaces, ejected it and ran the installed bundle's real local PTY and session suite with Homebrew absent from PATH. A separate isolated Sparkle test used a new throwaway signing key and a loopback feed. A one-byte change to the archive produced a pre-extraction signature error and left version 1 intact. The valid archive installed and relaunched version 2. This is a real Sparkle upgrade of a test app. A production YAM upgrade with Apple signing is still unverified.
+
+## Continuous integration
+
+The [workflow](../../.github/workflows/ci.yml) runs on pull requests, main pushes and manual dispatch. Each job has its own Apple Silicon runner and read-only source access. Checkout discards its credentials. The cache contains only compiled Ghostty resources and is keyed by Xcode, architecture and build scripts.
+
+```mermaid
+flowchart LR
+    Source[GitHub revision] --> Tests[Review inventory and scripts/check.sh]
+    Source --> Mobile[Unsigned simulator and device builds]
+    Source --> Desktop[Ad hoc Mac build]
+    Desktop --> Install[Mount DMG and exercise installed sessions]
+    Install --> Update[Loopback Sparkle upgrade with disposable key]
+    Update -->|Push to main| Artifact[Retain DMG for seven days]
+```
+
+The artifact is a test build. Developer ID signing, notarization and publishing the update feed stay outside this workflow. A device build without a profile checks compilation and linking. Physical installation, a paired camera, native windows with macOS grants, real agent credentials and SSH host restarts require separate checks.

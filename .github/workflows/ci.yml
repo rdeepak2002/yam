@@ -1,0 +1,91 @@
+name: YAM CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: yam-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_NO_INSTALL_CLEANUP: "1"
+
+jobs:
+  checks:
+    name: Rust, Swift and integration tests
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the human review inventory
+        run: |
+          python3 scripts/review.py
+          git diff --exit-code -- README.md
+      - name: Install terminal test dependencies
+        run: brew install tmux neovim
+      - name: Check Rust, Swift, local sessions, agent tools, editor and themes
+        run: bash scripts/check.sh
+
+  mobile:
+    name: iPhone and iPad
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build simulator and device without signing
+        run: |
+          xcodebuild -version
+          for sdk in iphonesimulator iphoneos; do
+            xcodebuild -quiet -project ios/YAMMobile.xcodeproj -scheme YAMMobile \
+              -configuration Release -sdk "$sdk" -derivedDataPath ".build/$sdk" \
+              CODE_SIGNING_ALLOWED=NO build
+          done
+
+  desktop:
+    name: Mac app, installer and updates
+    runs-on: macos-26
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install build tools
+        run: brew install libevent utf8proc pkgconf zstd
+      - name: Identify Xcode
+        id: sdk
+        run: echo "build=$(xcodebuild -version | awk '/Build version/ {print $3}')" >> "$GITHUB_OUTPUT"
+      - name: Cache compiled Ghostty and terminal resources
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ghostty-${{ runner.arch }}-${{ steps.sdk.outputs.build }}-${{ hashFiles('scripts/ghostty.sh', 'scripts/fetch.sh') }}
+          path: |
+            .build/ghostty-*/macos/GhosttyKit.xcframework
+            .build/ghostty-*/zig-out/share
+            .build/ghostty-*/LICENSE
+      - name: Build the ad hoc Mac app
+        run: bash scripts/build.sh release
+      - name: Verify installation and bundled sessions
+        run: |
+          bash scripts/package.sh
+          bash tests/installer.sh dist/YAM-*-arm64.dmg
+      - name: Reject a damaged update and install an authentic one on loopback
+        run: python3 tests/updates.py
+      - name: Save the tested disk image for main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: YAM-arm64-adhoc
+          path: dist/YAM-*-arm64.dmg
+          if-no-files-found: error
+          retention-days: 7

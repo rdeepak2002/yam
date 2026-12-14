@@ -19,7 +19,8 @@ def render(process, **event):
     return reply
 
 
-package = Path(os.environ.get("YAM_TEST_THEME", ".build/whisker-quest.yam"))
+package = Path(os.environ.get("YAM_TEST_THEME") or subprocess.check_output(
+    ["bash", "scripts/theme.sh"], text=True).strip())
 with tempfile.TemporaryDirectory() as temp:
     validator = Path(temp) / "verify"
     subprocess.run(["xcrun", "swiftc", "-swift-version", "6", "mac/ThemeCatalog.swift",

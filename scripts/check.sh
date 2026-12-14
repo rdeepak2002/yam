@@ -1,0 +1,31 @@
+#!/bin/bash
+# Headless checks shared by developers and GitHub Actions.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p .build
+
+cargo fmt --all -- --check
+cargo build --locked
+cargo test --locked
+cargo clippy --all-targets --locked -- -D warnings
+
+swift_test() {
+    local name=$1
+    shift
+    echo "Testing $name"
+    xcrun swiftc -swift-version 6 "$@" "tests/${name}Tests.swift" -o ".build/$name-tests"
+    ".build/$name-tests"
+}
+for module in ChromeGroup WindowProjection Access Vim Patch; do
+    swift_test "$module" "mac/$module.swift"
+done
+swift_test MobileLink shared/Palette.swift shared/MobileLink.swift mac/MobileServer.swift
+
+# The test project runs outside this checkout. Keep rust-analyzer on this toolchain.
+export RUSTUP_TOOLCHAIN
+RUSTUP_TOOLCHAIN=$(rustup show active-toolchain | awk '{print $1}')
+for suite in arguments mcp sessions recovery project language embedded_vim; do
+    echo "Testing $suite"
+    python3 "tests/$suite.py"
+done
+python3 tests/themes.py
