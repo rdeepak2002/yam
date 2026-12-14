@@ -391,7 +391,7 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`runtime/driver.py`](runtime/driver.py) · AI-generated <!-- 9d9933d69f1c091a30f9962672539db6a2200955 -->
 - [ ] [`runtime/editor.lua`](runtime/editor.lua) · AI-generated <!-- b28a5381f9d84fe819a556a15e7a681eed989f31 -->
 - [ ] [`runtime/harness.py`](runtime/harness.py) · AI-generated <!-- 33ebe6e2550ff2967a8adae5c4bc64fefc30ad2f -->
-- [ ] [`runtime/language.py`](runtime/language.py) · AI-generated <!-- 55d85d13ae815f8498062e44917da00e7f63e132 -->
+- [ ] [`runtime/language.py`](runtime/language.py) · AI-generated <!-- a6e8188fe0f61fa4c5ca9b4fed75dbc3a543736c -->
 - [ ] [`runtime/nvim.lua`](runtime/nvim.lua) · AI-generated <!-- 188ff47c17a494fd6c8825f6c26a5d78a39c0c63 -->
 - [ ] [`runtime/pi.js`](runtime/pi.js) · AI-generated <!-- a5f2b77d8a04fc3cc0f03f71159e031770f67f3c -->
 - [ ] [`runtime/project.py`](runtime/project.py) · AI-generated <!-- 527ce0603cb10ce90d1f2fcaaf57972dfe512272 -->
@@ -410,7 +410,7 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`scripts/ghostty.sh`](scripts/ghostty.sh) · AI-generated <!-- 8268913c3cabb885f2b51fd1578dc615765a4a70 -->
 - [ ] [`scripts/icon.swift`](scripts/icon.swift) · AI-generated <!-- b75ec713158d932d996e2ca85cee96f9cf5a323a -->
 - [ ] [`scripts/package.sh`](scripts/package.sh) · AI-generated <!-- 3b5127d8447f9642d93adb0b1219af907f528dfc -->
-- [ ] [`scripts/release-deps.sh`](scripts/release-deps.sh) · AI-generated <!-- 6a5ab4fbf1ab0663b579901f31142f6ef1e63b80 -->
+- [ ] [`scripts/release-deps.sh`](scripts/release-deps.sh) · AI-generated <!-- 6759f4c91cf82d729ba74478540bb88d5988b41d -->
 - [ ] [`scripts/review.py`](scripts/review.py) · AI-generated <!-- ab6a8762b8f50e457cfe145be2510948575b5188 -->
 - [ ] [`scripts/theme.sh`](scripts/theme.sh) · AI-generated <!-- bafd82f3c7ffb59bf69cd606352a0f247d732e7c -->
 

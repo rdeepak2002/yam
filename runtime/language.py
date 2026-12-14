@@ -200,11 +200,17 @@ class Server:
             # Some servers advertise pull support but send syntax errors
             # only as asynchronous, versioned publishDiagnostics events.
             provider = self.capabilities.get("diagnosticProvider")
-            self.pump(0.6 if provider else 3, lambda: uri in self.diagnostics and not self.busy)
+            self.pump(3, lambda: uri in self.diagnostics and not self.busy)
+            # An empty publication can clear the previous edit before the
+            # syntax pass finishes. Allow a bounded window for its replacement.
+            if self.diagnostics.get(uri) == []:
+                self.pump(0.35, lambda: bool(self.diagnostics.get(uri)) and not self.busy)
             if uri in self.diagnostics:
                 results = self.diagnostics[uri]
             elif provider:
                 response = self.ask("textDocument/diagnostic", dict(textDocument=document))
+                if not response["items"] and uri not in self.diagnostics:
+                    self.pump(0.5, lambda: uri in self.diagnostics)
                 results = self.diagnostics.get(uri, response["items"])
             else:
                 return dict(error="Diagnostics are pending. Check again after indexing.")

@@ -35,9 +35,15 @@ fi
 ln -sfn "licenses-$build/licenses" licenses
 # Homebrew may ship only dynamic libraries. Build the two static archives
 # from pinned sources so the installed tmux never depends on a brew prefix.
-if [[ ! -f libevent-$event/.libs/libevent_core.a ]]; then
+if [[ ! -f libevent-$event/.libs/libevent_core.a || ! -f libevent-$event/include/event2/event-config.h ]]; then
     tar -xzf "libevent-$event.tar.gz"
-    (cd "libevent-$event" && ./configure --disable-shared --disable-openssl --disable-samples --disable-libevent-regress && make -j4 libevent_core.la)
+    (
+        cd "libevent-$event"
+        ./configure --disable-shared --disable-openssl --disable-samples --disable-libevent-regress
+        # Building just the core archive skips the generated headers in 'all'.
+        make include/event2/event-config.h
+        make -j4 libevent_core.la
+    )
 fi
 if [[ ! -f utf8proc-$utf/libutf8proc.a ]]; then
     tar -xzf "utf8proc-$utf.tar.gz"
