@@ -94,7 +94,7 @@ fn event_for(
             Action::Caption { .. }
                 | Action::Title { .. }
                 | Action::Notify { .. }
-                | Action::Clear
+                | Action::Clear { .. }
                 | Action::Cwd { .. }
                 | Action::Navigate { .. }
         )

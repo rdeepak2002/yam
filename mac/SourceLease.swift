@@ -25,8 +25,7 @@ struct SourceLease: Codable, Equatable {
     @MainActor var owner: NSRunningApplication? {
         guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated,
               app.bundleIdentifier == bundle, app.launchDate == started,
-              let list = CGWindowListCopyWindowInfo([.optionIncludingWindow], window) as? [[String: Any]],
-              list.first?[kCGWindowOwnerPID as String] as? pid_t == pid else { return nil }
+              windowFrame(window, owner: pid) != nil else { return nil }
         return app
     }
 

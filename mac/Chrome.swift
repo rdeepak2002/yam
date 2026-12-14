@@ -56,7 +56,7 @@ enum Chrome {
             guard unique.count == 1, let source = unique.first else { return nil }
             return WindowSource(window: source.window, pid: source.pid, application: "Google Chrome",
                                 title: title, bundle: source.bundle, tabID: Int(tabID), browserWindow: Int(browserID),
-                                appPath: source.appPath)
+                                appPath: source.appPath, started: source.started)
         }
     }
 
@@ -213,7 +213,7 @@ enum Chrome {
                 connected = true
                 return WindowSource(window: window, pid: app.processIdentifier, application: "Google Chrome",
                                     title: "Google Chrome", bundle: Permission.chromeID, tabID: createdID,
-                                    browserWindow: id, appPath: app.bundleURL?.path, page: address)
+                                    browserWindow: id, appPath: app.bundleURL?.path, page: address, started: app.launchDate)
             }
             try await Task.sleep(for: .milliseconds(100))
         }

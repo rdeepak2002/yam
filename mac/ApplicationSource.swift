@@ -7,6 +7,9 @@ enum ApplicationSource {
     private static func appURL(_ name: String, prior: WindowSource?) throws -> URL {
         let system = NSWorkspace.shared
         if let prior {
+            guard !prior.bundle.isEmpty else {
+                throw AttachError(reason: "Open \(prior.application) again, then choose its window to reconnect.")
+            }
             if let path = prior.appPath, let bundle = Bundle(path: path),
                bundle.bundleIdentifier == prior.bundle { return bundle.bundleURL }
             if let url = system.urlForApplication(withBundleIdentifier: prior.bundle) { return url }

@@ -36,17 +36,26 @@ final class Probe: NSView {
 }
 let app = NSApplication.shared
 app.setActivationPolicy(.regular)
-let view = Probe()
-let win = NSWindow(contentRect: .init(x: 120, y: 110, width: 600, height: 400),
-                   styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-win.title = "YAM input test"
-win.contentView = view
-win.makeFirstResponder(view)
-win.makeKeyAndOrderFront(nil)
-print("WINDOW", win.windowNumber, getpid())
-fflush(nil)
+// The single-window test deliberately omits the minimize button. The twins
+// exercise per-window behavior when hiding the entire app would hide a sibling.
+let twins = CommandLine.arguments.contains("--twins")
+let windows = (0..<(twins ? 2 : 1)).map { index in
+    var style: NSWindow.StyleMask = [.titled, .closable, .resizable]
+    if twins { style.insert(.miniaturizable) }
+    let view = Probe()
+    view.key = index == 1
+    let win = NSWindow(contentRect: .init(x: 120 + 640 * index, y: 110, width: 600, height: 400),
+                       styleMask: style, backing: .buffered, defer: false)
+    win.title = "YAM input test"
+    win.contentView = view
+    win.makeFirstResponder(view)
+    win.makeKeyAndOrderFront(nil)
+    print("WINDOW", win.windowNumber, getpid())
+    fflush(nil)
+    return win
+}
 let monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown,.leftMouseUp,.leftMouseDragged,.scrollWheel,.keyDown,.rightMouseDown]) { e in
-    view.record(e)
+    (e.window?.contentView as? Probe)?.record(e)
     return e
 }
 app.run()

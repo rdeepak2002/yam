@@ -286,7 +286,11 @@ pub enum Action {
         #[arg(long)]
         if_idle: bool,
     },
-    Clear,
+    Clear {
+        /// Clear only a matching alert so a delayed callback cannot dismiss a newer request.
+        #[arg(long)]
+        if_message: Option<String>,
+    },
     /// Show a running web app next to the invoking terminal.
     Preview {
         url: String,
@@ -506,6 +510,9 @@ pub struct Space {
     // Treat names from older snapshots as user-owned.
     #[serde(default)]
     pub automatic: bool,
+    // A shell caption can replace a pane title while a space has a manual name.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    work_title: String,
     pub active: String,
     pub tabs: Vec<Tab>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -518,6 +525,7 @@ impl Space {
             id: id(),
             name,
             automatic,
+            work_title: String::new(),
             active: tab.id.clone(),
             tabs: vec![tab],
             comments: vec![],
@@ -1040,20 +1048,10 @@ impl Workspace {
                 for space in &mut self.spaces {
                     if space.id == *id {
                         space.automatic = name.trim().is_empty();
-                        space.name = if space.automatic {
-                            space
-                                .tabs
-                                .iter()
-                                .flat_map(|t| {
-                                    let mut keys = Vec::new();
-                                    t.root.visit(&mut keys);
-                                    keys.into_iter().filter_map(|id| t.root.pane(&id))
-                                })
-                                .find(|p| p.kind.is_terminal() && !p.title.is_empty())
-                                .map(|p| p.title.clone())
-                                .unwrap_or_else(|| "Workspace".into())
-                        } else {
-                            name.trim().to_owned()
+                        space.name = match (space.automatic, space.work_title.is_empty()) {
+                            (false, _) => name.trim().to_owned(),
+                            (true, false) => space.work_title.clone(),
+                            (true, true) => "Workspace".into(),
                         };
                         return Ok(());
                     }
@@ -1084,11 +1082,15 @@ impl Workspace {
                 if matches!(request.command, Action::Title { .. })
                     && pane.kind.is_terminal()
                     && !title.trim().is_empty()
-                    && let Some(space) = self.spaces.iter_mut().find(|s| {
-                        s.automatic && s.tabs.iter().any(|tab| tab.root.pane(&key).is_some())
-                    })
+                    && let Some(space) = self
+                        .spaces
+                        .iter_mut()
+                        .find(|s| s.tabs.iter().any(|tab| tab.root.pane(&key).is_some()))
                 {
-                    space.name = title.trim().chars().take(100).collect();
+                    space.work_title = title.trim().chars().take(100).collect();
+                    if space.automatic {
+                        space.name.clone_from(&space.work_title);
+                    }
                 }
             }
             Action::Notify { message, if_idle } => {
@@ -1097,7 +1099,12 @@ impl Workspace {
                     alert.clone_from(message);
                 }
             }
-            Action::Clear => self.pane_mut(&key)?.alert.clear(),
+            Action::Clear { if_message } => {
+                let alert = &mut self.pane_mut(&key)?.alert;
+                if if_message.as_ref().is_none_or(|expected| expected == alert) {
+                    alert.clear();
+                }
+            }
             Action::Navigate { value } => self.pane_mut(&key)?.value.clone_from(value),
             Action::Reattach { value } => {
                 let pane = self.pane_mut(&key)?;
@@ -1259,6 +1266,7 @@ mod tests {
     fn titles_follow_work_unless_the_space_has_an_explicit_name() -> Result<()> {
         let mut state = Workspace::new("/work");
         let id = state.active.clone();
+        run(&mut state, &["caption", "shell prompt"])?;
         run(&mut state, &["tab", "codex"])?;
         run(&mut state, &["title", "Refine Blender lighting"])?;
         assert_eq!(state.spaces[0].name, "Refine Blender lighting");
@@ -1266,6 +1274,12 @@ mod tests {
         let mut state: Workspace = serde_json::from_slice(&serde_json::to_vec(&state)?)?;
         run(&mut state, &["title", "Edit materials"])?;
         assert_eq!(state.spaces[0].name, "Design");
+        let agent = state.selected().id.clone();
+        run(&mut state, &["tab", "claude"])?;
+        run(&mut state, &["title", "Check materials"])?;
+        run(&mut state, &["--from", &agent, "title", "Edit materials"])?;
+        run(&mut state, &["--from", &agent, "caption", "zsh"])?;
+        let mut state: Workspace = serde_json::from_slice(&serde_json::to_vec(&state)?)?;
         run(&mut state, &["rename", &id, ""])?;
         assert_eq!(state.spaces[0].name, "Edit materials");
         run(&mut state, &["caption", "zsh"])?;
@@ -1383,8 +1397,21 @@ mod tests {
             &mut state,
             &["--from", &first, "notify", "--if-idle", "Finished"],
         )?;
+        run(
+            &mut state,
+            &["--from", &first, "clear", "--if-message", "Session ended"],
+        )?;
         assert_eq!(state.pane(&first).unwrap().alert, "Choose an output");
-        run(&mut state, &["--from", &first, "clear"])?;
+        run(
+            &mut state,
+            &[
+                "--from",
+                &first,
+                "clear",
+                "--if-message",
+                "Choose an output",
+            ],
+        )?;
         run(
             &mut state,
             &["--from", &first, "notify", "--if-idle", "Finished"],

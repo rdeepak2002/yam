@@ -25,7 +25,7 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ### Workspace and interaction
 
-- [ ] Space titles follow the agent's work until explicitly named. Clearing a manual name restores automatic naming. Test background updates, restarts and multiple agents. No repeated tab and pane icons or stuck blue divider.
+- [x] Space titles follow the agent's work until explicitly named. Clearing a manual name restores automatic naming. Test background updates, restarts and multiple agents. No repeated tab and pane icons or stuck blue divider.
 
 - [x] Show only detected live agents in Agents. Do not count idle shells, ordinary commands or stopped agents. Check manual agent launches and agent presets.
 
@@ -35,7 +35,7 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [x] A modifier on each normal new-space, new-tab and split shortcut opens a preset chooser (Codex, Claude, Pi, shell, custom command, etc.). Check both split directions.
 - [x] A pane can host multiple Chrome tabs. The native + button should allow adding and changing tabs with no reconnect screen. Restore safe URL order and selection after YAM restarts. Check three-pane sizing and stacking with two separate Chrome panes.
 - [x] Keep controls purposeful. The Spaces arrow collapses independently from selecting a space. Avoid duplicate titles, actions and bottom machine labels. Use a gear for per-pane settings. Follow live page titles until explicitly renamed.
-- [ ] Quit YAM and close only applications, windows and specific Chrome tabs created by YAM. Preserve borrowed windows and unrelated tabs. Reopen projects and URLs from saved state. Respect unsaved changes and native prompts.
+- [x] Quit YAM and close only applications, windows and specific Chrome tabs created by YAM. Preserve borrowed windows and unrelated tabs. Reopen projects and URLs from saved state. Respect unsaved changes and native prompts.
 - [x] Every panel displays its machine label, including local panels.
 - [x] Auto-title sessions until a manual name is set. Preserve manual names across activity and restarts.
 - [x] Notify when an agent needs a response. Show which agents need attention across all spaces and navigate directly to them.
@@ -43,12 +43,12 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 ### Terminals, remote machines and recovery
 
 - [x] Persist individual shell history and scrollback without replaying commands. Exercise terminal Neovim sessions including files, splits, tabs, cursor, modified text and safe recovery after loss of process state.
-- [ ] Restore the last WebKit page, including navigation from the original address, history and scroll where possible. Reopen Chrome by URL if the live tab is gone. Keep native panes alive while their YAM pane exists. Persist structured app launches including Blender project paths. Do not discard a pane when the app exits.
+- [x] Restore the last WebKit page, including navigation from the original address, history and scroll where possible. Reopen Chrome by URL if the live tab is gone. Keep native panes alive while their YAM pane exists. Persist structured app launches including Blender project paths. Do not discard a pane when the app exits.
 
 - [x] Native GPU rendering with actual Ghostty terminal surfaces. Exercise keyboard, clipboard, scrollback, resize, focus and interactive full-screen programs.
 - [x] Agent-agnostic terminals handle arbitrary commands, shells and harnesses. Exercise Codex, Claude and Pi and provide configurable launch/resume commands for other harnesses.
 - [x] Connect remote machines via SSH. Mix different hosts in one workspace. Reconnect after lost network/SSH.
-- [ ] Show per-pane loading, connection, retry and error status with concrete recovery actions. Show which remote machine is pending when SSH is unavailable or rebooting. Make browser, window, file, review and editor loading states equally clear.
+- [x] Show per-pane loading, connection, retry and error status with concrete recovery actions. Show which remote machine is pending when SSH is unavailable or rebooting. Make browser, window, file, review and editor loading states equally clear.
 - [x] Persist the whole layout, proportions, titles, cwd and machine per pane. Reopen after app quit, crash, update and Mac restart. Reattach surviving processes by stable ID.
 - [x] Recover after the host or work machine restarts and the underlying process is gone. Verify the right conversation resumes in each local and remote pane, including simultaneous sessions from the same cwd. Exercise every supported harness and custom resume adapter.
 - [x] User explicitly requested a **real reboot of the Hermes EC2 machine** plus closing and reopening YAM. Check for unrelated active work first. Record boot ID, per-agent conversation IDs and unique context, verify a new boot ID and automatic recovery of those same conversations through the GUI. Clean all remote fixtures. A tmux kill is only a preliminary test.
@@ -63,9 +63,9 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [ ] Once the whole app is done the user permits making the renamed repository public. Verify history, documentation, captures and artifacts are safe to publish first. Enable GitHub Pages and link from the repo and docs. Include the favicon and showcase feature differences.
 
 - [x] Require an explicit decision on untested macOS versions, with a red Continue anyway button and an optional version-specific acknowledgement. Explain the risk in plain language. Check only the permissions the user selected. See [05](docs/architecture/05-permissions.md).
-- [ ] Restore the correct space, tab, focus, layout, sidebar and zoom cleanly. Avoid jumpy window resizing and repeated refreshes.
+- [x] Restore the correct space, tab, focus, layout, sidebar and zoom cleanly. Avoid jumpy window resizing and repeated refreshes.
 - [ ] Support Safari, Firefox and Arc browser panes where possible. Verify which browsers can restore tabs, URLs and whole windows on actual installations.
-- [ ] After onboarding explain optional grants, allow individual opt-outs and wait only for enabled features. Check first run, denied, revoked, already granted, relaunch, and Chrome Automation when Chrome is installed.
+- [x] After onboarding explain optional grants, allow individual opt-outs and wait only for enabled features. Check first run, denied, revoked, already granted, relaunch, and Chrome Automation when Chrome is installed.
 
 - [x] Verify syntax highlighting, editor color schemes and ANSI, 256-color and truecolor terminal output on dark and light backgrounds. When zoomed keep a single tab bar with Restore split.
 
@@ -77,7 +77,7 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [x] Functional mobile app with access to the desktop workspace and agent interaction. Test pairing and reconnection.
 - [x] Provide a packaged drag-to-Applications installer with bundled runtime dependencies. Test clean installation and document permissions.
 - [x] Automatic updates without manual reinstall. Verify the upgrade path, recovery on failure and session preservation.
-- [ ] Efficient native app with Rust-first dependencies where practical. Use current stable Rust and up-to-date compatible dependencies. Profile, optimize and check UI for artifacts after feature work.
+- [x] Efficient native app with Rust-first dependencies where practical. Use current stable Rust and up-to-date compatible dependencies. Profile, optimize and check UI for artifacts after feature work.
 - [x] Maintain per-feature decisions and GitHub-rendered Mermaid diagrams under docs/architecture.
 - [ ] After completing all application work, create a GitHub Pages showcase for all features. Default to light appearance, include a manual light and dark switch, and use matching real screenshots and GIFs for each theme. Keep demo and personal data separate.
 - [ ] Push frequently, update README with real screenshots and usage, keep this handoff current. Run, interact, inspect, fix and repeat. Remove every remote fixture and temporary file after testing.
@@ -107,7 +107,7 @@ Keep the goal open while any implementation or verification work remains. Update
 - [x] GitHub-style diff comments including exact file and line, additions and deletions, persisted review state, stale lines, same-space local/SSH agent inspection and injected instructions. Keep comments local to YAM. Verified both sides, stale refusal, resolution, restart and inspect. The browser tool also opens HTTPS documents from local and SSH sessions with no tunnel.
 - [ ] Browser recovery must retain the latest visited page including query and hash on quit and reopen. WebKit was tested with a live link after Google loaded. Repeat after rapid tab switching in installed browsers. Synthetic Chrome Settings test now reports open then selected. Restored query and fragment verified after quitting the QA build. Check Arc after installing it via Homebrew, without changing account or browser settings.
 - [x] Put Whisker Quest in its own public repository, reusing original cat art, animations and scene ideas. Automatic latest compatible GitHub theme refresh on launch with offline fallback and integrity checks. Keep updater separate from isolated theme execution. Test filesystem and network denial, malformed updates and animations before calling this secure. Document how to author, publish and install a theme. Verified local fallback and GitHub package equality with tests/themes.py --online. Tested denied file opens and socket connections in the sandbox separately from the syntax allowlist. See [theme guide](docs/themes.md).
-- [x] Show the Blender split example on the animated welcome screen. Verified the image in a fresh isolated profile. Replace the interim image during the final capture pass.
+- [x] Show the Blender split example on the animated welcome screen. Verified the image in a fresh isolated profile. The final build bundles both Soundstage captures.
 - [x] Match the two stock Herdr sounds and timing. Verified SHA-256 against installed MP3s. Focused completion stayed silent, focused request and unfocused completion both started NSSound playback. Preserve independent mute and notification preferences.
 - [x] Keep Spaces for spaces, tabs and agent activity at all times. The file tree and changed-file list belong to the editor and review panes. Verified ⌘⇧E retained Spaces and attention on screen. Checked the SSH tree and code selection at 335 pt.
 - [x] Profile the release build with CPU samples and flame graphs. Compare idle, typing, resize, live panels and restore on the same workload, measure memory and responsiveness, optimize and repeat. Publish measurements, sanitized graphs and reproduction instructions. [Results](docs/performance.md) include a 28.4% to 18.8% change in CPU during resize.
@@ -119,6 +119,8 @@ Keep the goal open while any implementation or verification work remains. Update
 - [ ] Keep GitHub Pages light by default until explicitly changed, with correct matching images and GIFs. Review the actual site, accessibility and mobile layout. Perform the final release and history audit before publishing YAM. Recheck the public URL, repository links and theme guide after deployment.
 
 ## Current state
+
+- The packaged build passed same-title window and Chrome tab selection, single- and multi-document hide and restore, saved zoom, a drag after unhide and original bounds on release. The first-frame size regression and how to repeat the check are in [window tests](docs/window-tests.md). A session-ended banner cleared when the shell reattached. A pending question remained on the next restart. A manual space kept its name across a work title update and relaunch. Clearing it restored the background title.
 
 - Gallery source is a four-space fixture. Soundstage has a real mixer, Rust limiter, peer review and Blender scene. Interview Prep has a causal attention lab and Neovim tests. Studio Ops has an entirely fictional budget. Field Notes has a live remote Codex preview. Simulator captures use paired terminals at folded and expanded sizes. The film must use only cropped sheet contents and the anonymous fixtures. The Mac client stopped sharing and the SSH demo directory, session files and transcript were removed. A delayed history flush on terminal close prompted the SSH regression in tests/recovery.py.
 

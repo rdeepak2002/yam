@@ -164,8 +164,7 @@ final class WindowInput {
         lastPoint = nil
         firstDrag = nil
         defer { heldButton = nil }
-        guard let source, let up = heldButton?.copy(), windowFrame(source.window) != nil,
-              NSRunningApplication(processIdentifier: source.pid)?.bundleIdentifier == source.bundle else { return }
+        guard let source, let up = heldButton?.copy(), source.frame != nil, source.owner != nil else { return }
         switch up.type {
         case .rightMouseDown, .rightMouseDragged: up.type = .rightMouseUp
         case .otherMouseDown, .otherMouseDragged: up.type = .otherMouseUp

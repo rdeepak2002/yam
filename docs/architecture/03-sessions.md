@@ -2,6 +2,12 @@
 
 Machine settings save the display name, SSH destination, initial directory and preset. The Test Connection action uses the same batch SSH authentication and checks the login shell for tmux and Python. Profiles supply defaults when opening a new tab, split or space. A running pane owns its connection independently of later changes to the profile. Ports, identity files, jump hosts and trust settings stay in OpenSSH.
 
+### Reconnection and alerts
+
+A ready terminal clears the previous session-ended alert by matching its exact text in the Rust workspace owner. If a new request arrived during reconnect, it stays in the queue. A delayed Codex status update uses the same check.
+
+Use a separate `YAM_HOME` for development. A system tmux client can have an incompatible protocol with the packaged server. In testing, the 3.4 client failed to attach to a live 3.8a server. Reopening the packaged app restored the session without killing the server.
+
 ## Decision
 
 One Ghostty terminal attaches to one private tmux server named for the pane UUID. The same client runs locally or over OpenSSH using the selected alias and the user's SSH configuration. The GUI-bound Rust service stores the pane tree. A small Python 3 standard-library adapter boots on either host so connecting to Linux does not require a Rust compiler or a preinstalled YAM agent.

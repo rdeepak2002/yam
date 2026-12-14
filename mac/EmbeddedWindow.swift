@@ -130,8 +130,12 @@ final class EmbeddedWindow: NSView {
 
     func fit() {
         guard window != nil, !stopped, let placement, let workspace else { return }
-        if workspace.settings.fitApps { placement.fit(to: self) }
-        else { placement.restore() }
+        if workspace.settings.fitApps {
+            placement.fit(to: self)
+            if stream != nil, let applied = placement.applied { alignCapture(to: applied) }
+        } else {
+            placement.restore()
+        }
         var minimum = workspace.settings.fitApps ? placement.minimum : .zero
         if workspace.settings.fitApps, let saved = workspace.minimums[pane.id] {
             if minimum.width == 0 { minimum.width = saved.width }
@@ -147,7 +151,7 @@ final class EmbeddedWindow: NSView {
         workspace?.updateOrder()
         guard !stopped else { return }
         if window != nil {
-            placement?.park(false)
+            placement?.unpark()
             if let route, !routeStarted {
                 routeStarted = true
                 route.start { [weak self] info in
@@ -171,7 +175,7 @@ final class EmbeddedWindow: NSView {
     // A navigation may have completed between the last sample and a tab
     // switch or quit. Read it while the original window is still available.
     private func checkpoint() {
-        guard stream != nil, let source, windowFrame(source.window) != nil else { return }
+        guard stream != nil, let source, source.frame != nil else { return }
         updateDocument()
         try? checkTab()
     }
@@ -190,9 +194,9 @@ final class EmbeddedWindow: NSView {
         guard !stopped else { return }
         if parked {
             suspend()
-            placement?.park(true)
+            if let source { placement?.park(source) }
         } else if let window {
-            placement?.park(false)
+            placement?.unpark()
             if NSApp.isActive { window.orderFrontRegardless() }
             connect()
         }
@@ -286,7 +290,9 @@ final class EmbeddedWindow: NSView {
                 updateDocument()
                 if lastCaption == nil && source.tabID == nil { updateCaption(source.display) }
                 fit()
-                sourceRect = windowFrame(source.window) ?? target.frame
+                // The window server can report the old size for the first few
+                // frames after a fit. Use the bounds the app just accepted.
+                sourceRect = placement?.applied ?? source.frame ?? target.frame
                 let filter = SCContentFilter(desktopIndependentWindow: target)
                 let config = configuration(sourceRect, density: CGFloat(filter.pointPixelScale))
                 let sink = FrameSink(renderer: display.sampleBufferRenderer, firstFrame: { [weak self] in
@@ -325,7 +331,7 @@ final class EmbeddedWindow: NSView {
                 guard generation == token else { return }
                 // Immediately after quit a closing window can still appear in
                 // the shareable list but disappear before the first frame.
-                let vanished = source.map { windowFrame($0.window) == nil } ?? false
+                let vanished = source.map { $0.frame == nil } ?? false
                 if stream != nil || (vanished && !isDriveHelper) {
                     recover(vanished ? "The previous window closed." : "Waiting for the first live frame.")
                 } else {
@@ -343,8 +349,7 @@ final class EmbeddedWindow: NSView {
     }
 
     private func needsSource() throws -> Bool {
-        guard let source, windowFrame(source.window) != nil,
-              NSRunningApplication(processIdentifier: source.pid)?.bundleIdentifier == source.bundle else { return true }
+        guard let source, source.frame != nil, source.owner != nil else { return true }
         if source.tabID != nil { return try !chrome.isLive(source) }
         if let lease = workspace?.settings.leases?[pane.id], lease.owner == nil { return true }
         return false
@@ -406,7 +411,7 @@ final class EmbeddedWindow: NSView {
                 try? await Task.sleep(for: .milliseconds(650))
                 guard !Task.isCancelled, let self else { return }
                 if placement == nil { placement = WindowPlacement(source) }
-                guard let current = windowFrame(source.window) else {
+                guard let current = source.frame else {
                     recover("The original window closed.")
                     return
                 }
@@ -419,9 +424,7 @@ final class EmbeddedWindow: NSView {
                     placement?.invalidateIfMoved(current)
                     fit()
                 }
-                let aligned = workspace?.settings.fitApps == true ? (placement?.applied ?? current) : current
-                if aligned.size != sourceRect.size { refreshSize(aligned) }
-                sourceRect = aligned
+                if placement?.applied == nil { alignCapture(to: current) }
                 workspace?.updateOrder()
             }
         }
@@ -440,8 +443,10 @@ final class EmbeddedWindow: NSView {
         return config
     }
 
-    private func refreshSize(_ frame: CGRect) {
-        guard let stream, let window else { return }
+    private func alignCapture(to frame: CGRect) {
+        let resized = frame.size != sourceRect.size
+        sourceRect = frame
+        guard resized, let stream, let window else { return }
         let config = configuration(frame, density: window.backingScaleFactor)
         let token = generation
         stream.updateConfiguration(config) { [weak self] error in
@@ -472,6 +477,7 @@ final class EmbeddedWindow: NSView {
         stopped = true
         route?.stop()
         suspend()
+        placement?.unpark()
         if let source { chrome.release(source) }
         let lease = workspace?.settings.leases?[pane.id]
         if lease?.createdWindow != true { placement?.restore() }
@@ -534,7 +540,7 @@ final class EmbeddedWindow: NSView {
         workspace?.cover(source.pid)
         guard let window, !window.styleMask.contains(.fullScreen), let placement, let workspace, !routing,
               workspace.settings.needsFocus(source),
-              let owner = NSRunningApplication(processIdentifier: source.pid),
+              let owner = source.owner,
               !owner.isActive || !placement.isMain else { return }
         guard NSApp.isActive || owner.isActive else { return }
         routing = true
@@ -569,7 +575,7 @@ final class EmbeddedWindow: NSView {
         guard let source else { return }
         workspace?.revealOriginal()
         if let placement { placement.focus(source) }
-        else { NSRunningApplication(processIdentifier: source.pid)?.activate() }
+        else { source.owner?.activate() }
     }
 
     func intercept(_ event: NSEvent) -> Bool {

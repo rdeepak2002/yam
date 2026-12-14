@@ -4,8 +4,9 @@ Use expendable documents in an isolated YAM_HOME. Record macOS and app versions 
 
 ## Sources and privacy
 
-- [ ] Window picker shows app icons and identifies each document. Exclude AutoFill, YAM and transient helpers. Filter by app and document. Test an empty result and Refresh.
-- [ ] Select one of two windows from the same process, then repeat with matching titles. Only the chosen document moves or receives input. Reject ambiguous ownership.
+- [x] Window picker shows app icons and identifies each document. Exclude AutoFill, YAM and transient helpers. Filter by app and document. Test an empty result and Refresh.
+- [x] Select one of two windows with matching titles in the same process. Only the chosen document moves or receives input.
+- [ ] Check two windows with identical bounds and title. Reject ambiguous ownership.
 - [ ] Verify missing Screen Recording, Accessibility and Chrome Automation permissions individually. Grant, reconnect and check recovery. Handle protected or absent content.
 - [ ] No secrets, app image data or user paths in diagnostic logs or published screenshots.
 
@@ -21,7 +22,7 @@ Use expendable documents in an isolated YAM_HOME. Record macOS and app versions 
 
 To check browser focus, run `python3 tests/preview.py` and use its loopback origin with path `/menu`. Click Profile and then Settings. An activation change between clicks can dismiss the menu. Check for **open selected** in the event log and the URL ending in `/preferences?view=account#settings`. On the Chrome default this passed, including a quit and reopen at that URL. Command-L, paste, Return and typing `abcX` in the form also passed in this mode. This test does not access an actual account.
 
-The first Chrome run passed the background-tab identity, unsaved input, selection, click, scroll and detach checks. Two identical tabs still need a separate check.
+The packaged build distinguished two identical Service monitor titles by their actual numbers, Tab 2 and Tab 3. Selecting the background Tab 2 opened the first route. After typing into that form, the third tab accepted Profile → Settings and reported **open selected**. A quit and reopen restored its selected state, query and fragment. Switching back to Tab 2 showed the unsaved form text. Closing the borrowed pane preserved both Chrome tabs.
 
 ## Geometry and lifetime
 
@@ -51,8 +52,15 @@ The first Chrome run passed the background-tab identity, unsaved input, selectio
 
 - Checked Calculator with 5 × 5, then narrowed the split. The fixed 230 × 408 pt window remained behind YAM. Minimizing YAM removed both windows from the on-screen list. Restoring YAM restored their positions. Calculator accepted input in full screen. After reserving ⌃⌘F in YAM, the same shortcut changed a 2600 px window to 3456 px full screen and back with the displayed digit intact. [Measurements and flame graphs](performance.md) cover resizing, capture and relaunch.
 
+- The non-minimizable input probe attached from the filtered picker after testing no matches and Refresh. Click, drag, release, A, right-click and wheel input reached the selected window. The pane widened from 525 to 628 pt and reopened at 628 pt. A zoomed pane reached 1059 pt. The maximized host was 1728 pt wide. With the selector tab active, hiding YAM removed both windows. Bringing YAM back left the probe hidden until its tab was selected. A drag from (220, 221) to (324, 362) and a color toggle reached the same window after restoration. A quit while hidden returned the borrowed window to its original 600 × 432 pt frame.
+
+- Two same-title windows in the same process appeared as Left window and Right window. The left window received the drag and A key. Hiding YAM from another tab minimized only the chosen window. The sibling stayed visible at its original position and size. Relaunching with a zoomed pane restored its 1059 × 723 pt frame. Restore split returned it to 568 × 692 pt. Closing the space returned it to the original frame without moving or closing the sibling.
+- A sequence of frames taken during reattachment showed the old frame at the wrong scale until the next poll. Using the dimensions accepted by the application in the initial capture configuration removed that intermediate frame in the repeat test.
+
 ## Reproducible native input reference
 
 For a resize regression test, keep a real web document open in an attached Chrome pane. Widen the pane, narrow it and widen it again without reloading. Compare actual bounds using `tests/WindowOrder.swift`. The window should occupy the pane without stale margins, retain the same document and remain behind YAM. Repeat after quit and reopen. Passed with Google Sheets on macOS 26.5.2.
 
 Compile `xcrun swiftc tests/InputProbe.swift -o .build/YAMInputProbe` and run the executable. Attach **YAM input test**. Drag its circle and compare the printed local coordinates with the intended points. The probe window should receive the entire gesture, including mouse-up, at its own window number. Press A to toggle the circle color, right-click and scroll. Inspect the resulting text. Stop the disposable probe after detaching.
+
+Run the same executable with `--twins` to open two documents with identical titles and different starting colors. Pick the left document. Check the event log against the first window number. Switch tabs, hide YAM and confirm the right document remains visible. Return, zoom the pane, quit and reopen. Restore the split and close it. Both original windows should remain open.

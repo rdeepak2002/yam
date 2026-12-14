@@ -100,6 +100,7 @@ final class TerminalEngine {
 
 @MainActor
 final class TerminalView: NSView {
+    static let exitMessage = "Session ended. Press Return to reconnect."
     nonisolated(unsafe) fileprivate var surface: ghostty_surface_t?
     private let id: String
     private weak var workspace: Workspace?
@@ -154,7 +155,7 @@ final class TerminalView: NSView {
             if waiting != codexNeedsInput {
                 codexNeedsInput = waiting
                 if waiting { event("notify", request) }
-                else if pane.message == request { workspace?.send(["--from", id, "clear"]) }
+                else if pane.message == request { workspace?.send(["--from", id, "clear", "--if-message", request]) }
             }
             if waiting || status.hasPrefix("[") {
                 guard fields.count >= 3 else { return }
@@ -186,7 +187,7 @@ final class TerminalView: NSView {
     func didExit() {
         guard !ended else { return }
         ended = true
-        event("notify", "Session ended. Press Return to reconnect.")
+        event("notify", Self.exitMessage)
     }
 
     override var acceptsFirstResponder: Bool { true }

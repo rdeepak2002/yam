@@ -21,6 +21,10 @@ A tab stores a recursive binary tree. Each split carries an orientation and a fr
 
 AppKit can embed Metal layers and WebKit and talk directly to macOS window APIs. It costs a platform-specific UI. A browser shell for the whole product would also need a native helper for these integrations and would move terminal input through a browser bridge.
 
+### Space names
+
+Each space remembers the latest nonempty work title from a terminal, including a background agent. A manual name wins until the user clears it. Store the last work title separately so that a shell prompt, tab reorder or relaunch cannot replace it. A space with no reported work falls back to Workspace.
+
 ### Reordering from either view
 
 The top strip and Spaces tree share the same ordering. During a drag, SwiftUI measures sibling frames in the enclosing scroll view, shows an insertion line and scrolls at the edges. Only the drop changes the persisted order. The command refers to stable IDs, so a concurrent open cannot shift the intended destination. A missing destination or a tab in a different space fails validation. Focus and alerts are separate from order.

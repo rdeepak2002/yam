@@ -26,7 +26,7 @@ final class WindowPlacement {
     }
     private(set) var applied: CGRect?
     private var request: CGRect?
-    private var minimizedByUs = false
+    private var parking: (target: AXUIElement, attribute: CFString)?
     private(set) var minimum = CGSize.zero
     private var webArea: AXUIElement?
     private func attribute(_ name: String, of node: AXUIElement? = nil) -> String? {
@@ -121,7 +121,7 @@ final class WindowPlacement {
     }
 
     init?(_ source: WindowSource) {
-        guard AXIsProcessTrusted(), let frame = windowFrame(source.window) else { return nil }
+        guard AXIsProcessTrusted(), let frame = source.frame, source.owner != nil else { return nil }
         let app = AXUIElementCreateApplication(source.pid)
         AXUIElementSetMessagingTimeout(app, 0.25)
         var value: CFTypeRef?
@@ -182,13 +182,13 @@ final class WindowPlacement {
     // Enforce the last frame the app accepted. Comparing against the accepted
     // size also allows for nonresizable windows and native minimum dimensions.
     func invalidateIfMoved(_ current: CGRect) {
-        if !minimizedByUs, let applied, !applied.near(current) { request = nil }
+        if parking == nil, let applied, !applied.near(current) { request = nil }
     }
 
     // A hidden tab still belongs to this workspace. Keep it covered when
     // the workspace moves, without animating it into or out of the Dock.
     func tuckBehind(_ window: NSWindow) {
-        guard let primary = NSScreen.screens.first, !minimizedByUs, var rect = applied else { return }
+        guard let primary = NSScreen.screens.first, parking == nil, var rect = applied else { return }
         let origin = CGPoint(x: (window.frame.midX - rect.width / 2).rounded(),
                              y: (primary.frame.height - window.frame.midY - rect.height / 2).rounded())
         guard rect.origin != origin else { return }
@@ -200,16 +200,34 @@ final class WindowPlacement {
         }
     }
 
-    func park(_ shouldPark: Bool) {
-        guard minimizedByUs != shouldPark else { return }
+    // Only hide an entire application when this window is its sole document.
+    // A window without a minimize button may silently ignore AXMinimized.
+    func park(_ source: WindowSource) {
+        guard parking == nil, matches(source.window), source.frame != nil,
+              let app = source.owner, !app.isHidden else { return }
         let key = kAXMinimizedAttribute as CFString
         var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, key, &value) == .success else { return }
-        if shouldPark && value as? Bool == true { return }
-        if AXUIElementSetAttributeValue(element, key, shouldPark ? kCFBooleanTrue : kCFBooleanFalse) == .success {
-            minimizedByUs = shouldPark
-            request = nil
+        let canMinimize = AXUIElementCopyAttributeValue(element, key, &value) == .success
+        guard value as? Bool != true else { return }
+        if isOnlyWindow {
+            let owner = AXUIElementCreateApplication(source.pid)
+            AXUIElementSetMessagingTimeout(owner, 0.25)
+            let hidden = kAXHiddenAttribute as CFString
+            if AXUIElementSetAttributeValue(owner, hidden, kCFBooleanTrue) == .success {
+                parking = (owner, hidden)
+                return
+            }
         }
+        if canMinimize && AXUIElementSetAttributeValue(element, key, kCFBooleanTrue) == .success {
+            parking = (element, key)
+        }
+    }
+
+    func unpark() {
+        guard let parking else { return }
+        AXUIElementSetAttributeValue(parking.target, parking.attribute, kCFBooleanFalse)
+        self.parking = nil
+        request = nil
     }
 
     func fit(to view: NSView) {
@@ -218,7 +236,7 @@ final class WindowPlacement {
         let screen = window.convertToScreen(view.convert(view.bounds, to: nil))
         let target = CGRect(x: screen.minX.rounded(), y: (primary.frame.height - screen.maxY).rounded(),
                             width: screen.width.rounded(), height: screen.height.rounded())
-        guard request != target, !minimizedByUs else { return }
+        guard request != target, parking == nil else { return }
         request = target
         if let actual = Self.frame(of: element), actual.size == target.size {
             var point = target.origin
@@ -250,8 +268,8 @@ final class WindowPlacement {
     }
 
     func restore() {
-        park(false)
-        guard let applied, let current = windowFrame(id), current.near(applied) else { return }
+        unpark()
+        guard let applied, let current = Self.frame(of: element), current.near(applied) else { return }
         setFrame(original)
         request = nil
         self.applied = nil
@@ -265,8 +283,7 @@ final class WindowPlacement {
     }
 
     func focus(_ source: WindowSource) {
-        guard let app = NSRunningApplication(processIdentifier: source.pid),
-              app.bundleIdentifier == source.bundle else { return }
+        guard let app = source.owner else { return }
         let owner = AXUIElementCreateApplication(source.pid)
         AXUIElementSetMessagingTimeout(owner, 0.2)
         AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
