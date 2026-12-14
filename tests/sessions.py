@@ -33,9 +33,37 @@ def cli(*args):
     return run(executable, *args).stdout.strip()
 
 
+def tmux_command(pane, host):
+    # A developer's PATH may contain an incompatible tmux. Follow the same
+    # resolution as the shipped helper, even if it was launched from a shell.
+    bundled = executable.with_name("tmux")
+    program = str(bundled) if not host and bundled.is_file() else "tmux"
+    return ["env", "LC_ALL=C", program, "-L", "yam-" + pane]
+
+
+def session_gone(machine, command):
+    result = machine(*command, "has-session")
+    if result.returncode == 0:
+        return False
+    # An SSH error or protocol mismatch is not evidence of a stopped server.
+    reason = result.stderr.strip().rpartition("\n")[2]
+    socket = "/" + command[-1]
+    if result.returncode == 1 and (
+        (reason.startswith("no server running on ") and reason.endswith(socket))
+        or reason.endswith(socket + " (No such file or directory)")
+    ):
+        return True
+    raise AssertionError(f"Could not verify tmux shutdown: {result.stderr}")
+
+
+def stop_session(machine, command):
+    machine(*command, "kill-server")
+    wait_for(lambda: session_gone(machine, command), "tmux shutdown")
+
+
 @contextlib.contextmanager
-def server():
-    child = subprocess.Popen([executable, "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+def server(env=None):
+    child = subprocess.Popen([executable, "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
     connections = []
 
     def drain():
@@ -162,7 +190,7 @@ def exercise(host):
             if host:
                 args.extend(["--ssh", host])
             pane = cli(*args)
-        session = ["tmux", "-L", "yam-" + pane]
+        session = tmux_command(pane, host)
         folder = ".yam-session-" + pane
         try:
             with server() as connections, attached(pane) as attachment:
@@ -277,22 +305,39 @@ def exercise(host):
                 cli("send", pane, 'echo "marker-$YAM_PROBE"', "--enter")
                 wait_for(lambda: "marker-alive" in capture(), "surviving shell")
                 print("Reattach after UI restart passed", flush=True)
-            assert machine(*session, "kill-server").returncode == 0
+            stop_session(machine, session)
             with server():
                 with attached(pane):
                     assert "restored" in capture()
                     print("Cold resume passed", flush=True)
-                cli("close", pane)
+            # The app bundle supplies its own tmux. Only the development
+            # binary should see this stand-in for an incompatible client.
+            deferred = not host and not executable.with_name("tmux").is_file()
+            if deferred:
+                broken = Path(temp) / "tmux"
+                broken.write_text('#!/bin/sh\necho mismatch >&2\ntouch "$YAM_HOME/attempted"\nexit 1\n')
+                broken.chmod(0o700)
+                with server(dict(os.environ, PATH=temp + os.pathsep + os.environ["PATH"])):
+                    cli("close", pane)
+                    wait_for(lambda: (Path(temp) / "attempted").exists(), "failed cleanup attempt")
+                    assert json.loads(cli("list"))["closing"] == {pane: "local"}
+                assert not session_gone(machine, session) and (Path.home() / folder).is_dir()
+            with server():
+                if not deferred:
+                    cli("close", pane)
+                wait_for(lambda: not json.loads(cli("list")).get("closing"), "closure confirmation")
                 wait_for(lambda: machine("test", "!", "-e", folder if host else str(Path.home() / folder)).returncode == 0,
                          "automatic cleanup")
+                assert session_gone(machine, session)
+                if deferred:
+                    print("Unconfirmed close retried on restart and verified", flush=True)
         finally:
-            machine(*session, "kill-server")
+            stop_session(machine, session)
             if host:
                 machine("rm", "-rf", "--", folder)
             else:
                 import shutil
                 shutil.rmtree(Path.home() / folder, ignore_errors=True)
-            assert machine(*session, "has-session").returncode != 0
             assert machine("test", "!", "-e", folder if host else str(Path.home() / folder)).returncode == 0
             print(f"Verified cleanup for {host or 'local'} / {pane}", flush=True)
 

@@ -73,12 +73,15 @@ fn quote(value: &str) -> String {
 }
 
 fn shell(pane: &Pane, script: &str, tty: bool) -> Command {
+    session_shell(&pane.id, &pane.host, script, tty)
+}
+
+fn session_shell(id: &str, host: &str, script: &str, tty: bool) -> Command {
     let setup = format!(
-        "export YAM_PANE={} YAM_DIR=\"$HOME/.yam-session-{}\"; unset TMUX TMUX_PANE; {script}",
-        quote(&pane.id),
-        pane.id
+        "export YAM_PANE={} YAM_DIR=\"$HOME/.yam-session-{id}\"; unset TMUX TMUX_PANE; {script}",
+        quote(id)
     );
-    if pane.host == "local" {
+    if host == "local" {
         let mut command = Command::new("/bin/bash");
         if let Ok(executable) = std::env::current_exe() {
             if let Some(contents) = executable.parent().and_then(Path::parent) {
@@ -113,7 +116,7 @@ fn shell(pane: &Pane, script: &str, tty: bool) -> Command {
             "-oServerAliveInterval=10",
             "-oServerAliveCountMax=3",
             "--",
-            &pane.host,
+            host,
             &format!("bash -lc {}", quote(&setup)),
         ]);
         command
@@ -403,12 +406,23 @@ pub fn attach(root: &Path, pane: &Pane) -> Result<()> {
     }
 }
 
-pub fn cleanup(pane: &Pane) -> Result<()> {
-    let status = shell(
-        pane,
-        r##"socket="yam-$YAM_PANE"
+pub fn cleanup(id: &str, host: &str) -> Result<()> {
+    let status = session_shell(
+        id,
+        host,
+        r##"export LC_ALL=C
+socket="yam-$YAM_PANE"
+[[ ! -L "$YAM_DIR" ]] || exit 1
+[[ -d "$YAM_DIR" ]] || exit 0
 pid=$(tmux -L "$socket" display-message -pt main '#{pane_pid}' 2>/dev/null) || pid=
-tmux -L "$socket" kill-server 2>/dev/null || true
+# A dead server is fine after a reboot or an interrupted close. Keep the
+# session directory on protocol errors so a compatible client can retry.
+if ! reason=$(tmux -L "$socket" kill-server 2>&1); then
+    case "$reason" in
+        "no server running on "*/"$socket"|"error connecting to "*/"$socket (No such file or directory)") ;;
+        *) printf '%s\n' "$reason" >&2; exit 1 ;;
+    esac
+fi
 # tmux returns before the shell has finished writing history on SIGHUP.
 # Bound the wait in case the foreground program ignores the hangup.
 if [[ $pid =~ ^[1-9][0-9]*$ ]]; then
@@ -422,8 +436,9 @@ rm -rf -- "$YAM_DIR""##,
     )
     .stdin(Stdio::null())
     .stdout(Stdio::null())
+    .stderr(Stdio::null())
     .status()?;
-    ensure!(status.success(), "Could not reach {}", pane.host);
+    ensure!(status.success(), "Could not confirm shutdown on {host}");
     Ok(())
 }
 

@@ -2,6 +2,7 @@ import AppKit
 import Combine
 
 struct WorkspaceSnapshot: Decodable {
+    var closing: [String: String]?
     let active: String
     let spaces: [Space]
     var space: Space { spaces.first { $0.id == active } ?? spaces[0] }
@@ -353,6 +354,7 @@ final class Workspace: ObservableObject {
         let state: WorkspaceSnapshot?
         let error: String?
         let connection: Connection?
+        let closed: String?
     }
 
     func start() {
@@ -389,6 +391,7 @@ final class Workspace: ObservableObject {
             do {
                 let event = try JSONDecoder().decode(Event.self, from: line)
                 if let error = event.error { self.error = error }
+                if let closed = event.closed { state?.closing?.removeValue(forKey: closed) }
                 if let connection = event.connection {
                     connections[connection.id] = connection
                     if connection.phase != "ready" && connection.phase != "controls" {

@@ -348,6 +348,18 @@ pub struct AppLaunch {
     pub url: Option<String>,
 }
 
+fn validate_host(host: &str) -> Result<()> {
+    ensure!(
+        !host.is_empty()
+            && !host.starts_with('-')
+            && host
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || ".-_@".contains(ch)),
+        "Use an SSH config alias or user@host"
+    );
+    Ok(())
+}
+
 impl Pane {
     fn from_preset(preset: &Preset, previous: Option<&Pane>) -> Result<Self> {
         let kind = preset.kind.unwrap_or(Kind::Shell);
@@ -360,14 +372,7 @@ impl Pane {
                 .or(previous.map(|pane| pane.host.as_str()))
                 .unwrap_or("local")
         };
-        ensure!(
-            !host.is_empty()
-                && !host.starts_with('-')
-                && host
-                    .chars()
-                    .all(|ch| ch.is_ascii_alphanumeric() || ".-_@".contains(ch)),
-            "Use an SSH config alias or user@host"
-        );
+        validate_host(host)?;
         ensure!(
             !(matches!(kind, Kind::Browser | Kind::Window) && preset.ssh.is_some()),
             "Window and web views run on the Mac"
@@ -545,6 +550,10 @@ pub struct Workspace {
     pub version: u32,
     pub active: String,
     pub spaces: Vec<Space>,
+    /// Explicitly closed terminal IDs and their hosts. Kept in the same
+    /// atomic snapshot as the layout until the host confirms shutdown.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub closing: BTreeMap<String, String>,
 }
 
 impl Workspace {
@@ -598,6 +607,7 @@ impl Workspace {
             version: 1,
             active: space.id.clone(),
             spaces: vec![space],
+            closing: BTreeMap::new(),
         }
     }
 
@@ -630,6 +640,14 @@ impl Workspace {
             "Missing selected space"
         );
         let mut ids = HashSet::new();
+        for (key, host) in &self.closing {
+            ensure!(
+                Uuid::try_parse(key)?.to_string() == *key,
+                "Invalid closed terminal ID"
+            );
+            validate_host(host)?;
+            ids.insert(key.clone());
+        }
         for space in &self.spaces {
             ensure!(ids.insert(space.id.clone()), "Repeated space");
             ensure!(
@@ -785,7 +803,10 @@ impl Workspace {
         });
         ensure!(found, "Unknown space, tab or pane");
         if self.spaces.is_empty() {
-            *self = Self::new("~");
+            *self = Self {
+                closing: std::mem::take(&mut self.closing),
+                ..Self::new("~")
+            };
         } else if !self.spaces.iter().any(|space| space.id == self.active) {
             self.active.clone_from(&self.spaces[0].id);
         }

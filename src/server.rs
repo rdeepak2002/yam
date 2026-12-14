@@ -3,6 +3,7 @@ use crate::workspace::{Request, Workspace};
 use anyhow::{Context, Result, bail, ensure};
 use clap::Parser;
 use serde_json::{Value, json};
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
@@ -116,19 +117,14 @@ fn event_for(
     if next == *state {
         return Ok(None);
     }
-    save(root, &next)?;
     for id in state.pane_ids() {
         if next.pane(&id).is_none()
             && let Some(pane) = state.pane(&id).filter(|pane| pane.kind.is_terminal())
         {
-            let pane = pane.clone();
-            thread::spawn(move || {
-                if let Err(err) = session::cleanup(&pane) {
-                    eprintln!("Closing {}: {err:#}", pane.id);
-                }
-            });
+            next.closing.insert(id, pane.host.clone());
         }
     }
+    save(root, &next)?;
     *state = next;
     Ok(Some(match request.command {
         Action::Resize { id, ratio } => json!({"resize":{"id":id, "ratio":ratio}}),
@@ -146,7 +142,43 @@ fn publish(event: &Value) -> Result<()> {
 
 enum Message {
     Request(String, Option<UnixStream>),
+    CloseResult { id: String, confirmed: bool },
     Quit,
+}
+
+// One background job per host keeps a disconnected machine from blocking
+// the GUI or generating an SSH connection storm when a whole space closes.
+#[derive(Default)]
+struct SessionClosures {
+    busy: HashSet<String>,
+    attempts: HashMap<String, u32>,
+}
+
+impl SessionClosures {
+    fn start(&mut self, state: &Workspace, sender: &mpsc::Sender<Message>) {
+        if state.closing.is_empty() {
+            return;
+        }
+        // Give each pane a turn even when a particular close keeps failing.
+        let mut pending: Vec<_> = state.closing.iter().collect();
+        pending.sort_by_key(|(id, _)| self.attempts.get(*id).copied().unwrap_or_default());
+        for (id, host) in pending {
+            if !self.busy.insert(host.clone()) {
+                continue;
+            }
+            let attempt = self.attempts.entry(id.clone()).or_default();
+            let delay = 5 * 3_u64.pow((*attempt).min(4));
+            *attempt += 1;
+            let (id, host, sender) = (id.clone(), host.clone(), sender.clone());
+            thread::spawn(move || {
+                let confirmed = session::cleanup(&id, &host).is_ok();
+                if !confirmed {
+                    thread::sleep(Duration::from_secs(delay.min(300)));
+                }
+                let _ = sender.send(Message::CloseResult { id, confirmed });
+            });
+        }
+    }
 }
 
 fn accept(socket: UnixListener, sender: mpsc::Sender<Message>) {
@@ -197,17 +229,41 @@ pub fn serve(root: PathBuf) -> Result<()> {
     let (sender, receiver) = mpsc::channel();
     let cli_sender = sender.clone();
     thread::spawn(move || accept(socket, cli_sender));
+    let gui_sender = sender.clone();
     thread::spawn(move || {
         for line in io::stdin().lock().lines().map_while(Result::ok) {
-            if sender.send(Message::Request(line, None)).is_err() {
+            if gui_sender.send(Message::Request(line, None)).is_err() {
                 return;
             }
         }
-        let _ = sender.send(Message::Quit);
+        let _ = gui_sender.send(Message::Quit);
     });
     publish(&json!({"state":state}))?;
-    while let Ok(Message::Request(line, client)) = receiver.recv() {
+    let mut closures = SessionClosures::default();
+    closures.start(&state, &sender);
+    loop {
+        let (line, client) = match receiver.recv() {
+            Ok(Message::Request(line, client)) => (line, client),
+            Ok(Message::CloseResult { id, confirmed }) => {
+                if let Some(host) = state.closing.get(&id) {
+                    closures.busy.remove(host);
+                }
+                if confirmed {
+                    state.closing.remove(&id);
+                    closures.attempts.remove(&id);
+                    save(&root, &state)?;
+                    publish(&json!({"closed":id}))?;
+                }
+                closures.start(&state, &sender);
+                continue;
+            }
+            Ok(Message::Quit) | Err(_) => break,
+        };
+        let pending = state.closing.len();
         let change = event_for(&root, &mut state, &line, client.is_none());
+        if state.closing.len() > pending {
+            closures.start(&state, &sender);
+        }
         if let Ok(Some(event)) = &change {
             publish(event)?;
         }
@@ -245,6 +301,33 @@ mod tests {
 
     fn apply(root: &Path, state: &mut Workspace, line: &str) -> Result<Option<Value>> {
         event_for(root, state, line, false)
+    }
+
+    #[test]
+    fn closing_last_space_preserves_pending_shutdowns_and_excludes_live_panes() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let mut state = initialize(root)?;
+        let local = state.selected().id.clone();
+        apply(root, &mut state, r#"["split","shell","--ssh","builder"]"#)?;
+        let remote = state.selected().id.clone();
+        apply(root, &mut state, &json!(["close", remote]).to_string())?;
+        apply(root, &mut state, r#"["tab","browser"]"#)?;
+        let space = state.active.clone();
+        apply(root, &mut state, &json!(["close", space]).to_string())?;
+
+        let mut restored = load(root)?;
+        assert_eq!(restored.closing.len(), 2);
+        assert_eq!(restored.closing[&local], "local");
+        assert_eq!(restored.closing[&remote], "builder");
+        let live = restored.selected().id.clone();
+        assert!(restored.inspect(&live)?.get("closing").is_none());
+        restored.closing.insert(live.clone(), "local".into());
+        assert!(restored.validate().is_err());
+        restored.closing.remove(&live);
+        restored.closing.insert(remote, "-bad".into());
+        assert!(restored.validate().is_err());
+        Ok(())
     }
 
     #[test]

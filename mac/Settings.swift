@@ -304,7 +304,7 @@ struct SettingsSheet: View {
             Toggle("Confirm before closing an entire space",
                    isOn: Binding(get: { workspace.settings.confirmSpaceClose ?? true },
                                  set: { workspace.settings.confirmSpaceClose = $0 }))
-            Text("Closing a terminal ends its session. Quitting YAM keeps it running. Unsaved editor changes always get a warning.")
+            Text("Closing a terminal ends its session once the host is reachable. Quitting YAM keeps open terminals running. Unsaved editor changes always get a warning.")
                 .foregroundStyle(Ink.muted).font(.callout).fixedSize(horizontal: false, vertical: true)
             Divider()
             VStack(alignment: .leading, spacing: 12) {

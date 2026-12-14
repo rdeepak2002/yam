@@ -32,6 +32,25 @@ The private tmux server listens for wheel events so scrollback remains available
 
 Run `python3 tests/recovery.py` and `python3 tests/recovery.py --user-init` with Neovim installed. They exercise the PTY, terminate only the test editor and tmux, verify two tabs, split, cursor, edits, an unnamed buffer and external conflict, then check cleanup. The `--ssh` variant covers remote output and shell history. In the Mac QA run the editor and tmux were stopped while YAM was closed. Reopening YAM restored two unsaved buffers with the cursor on the second line.
 
-Closing a terminal stops its dedicated tmux server. The cleanup process waits up to two seconds for the pane process to flush history before removing the directory. The SSH test installs a delayed shell exit hook and checks that the directory stays gone. Quitting the UI leaves the terminal and history in place.
+## Closing a terminal
+
+Quitting YAM keeps open terminals running. Closing a pane, tab or space asks YAM to stop only the terminals removed by that action. The workspace snapshot records their IDs and hosts in the same write that removes them from the layout. A pending close survives quitting the app, losing SSH and closing the final space.
+
+```mermaid
+flowchart LR
+    Close[Close pane, tab or space] --> Save[Save layout and pending terminal IDs]
+    Save --> Worker[One job per host]
+    Reopen[Reopen YAM] --> Worker
+    Worker --> Confirm{tmux stopped or already absent?}
+    Confirm -->|Yes| Flush[Allow shell history to flush]
+    Flush --> Remove[Remove private pane directory]
+    Remove --> Done[Clear pending ID]
+    Confirm -->|No| Wait[Keep state and retry with backoff]
+    Wait --> Worker
+```
+
+Settings → Machines lists hosts with outstanding shutdowns. Startup validates the stored host and UUID and rejects a pending ID that is still in the layout. Workers use a separate socket per pane. An incompatible tmux client or unreachable host leaves the job pending. Retries back off to five minutes while YAM is running. A new launch tries outstanding jobs immediately. The cleanup process waits up to two seconds for the pane process to flush history before removing its directory.
+
+The SSH recovery test installs a delayed shell exit hook and checks that the directory stays gone. The development session test simulates a mismatched tmux client, relaunches the controller and checks that the original server and directory disappear. Packaged tests use the bundled client even when a different version appears first on PATH.
 
 ![Recovered Neovim in the native Mac app](../nvim-recovered.png)

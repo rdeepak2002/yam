@@ -63,6 +63,8 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ### Terminals, remote machines and recovery
 
+- [x] Persist explicit terminal closes across unavailable hosts and controller restarts. Check the layout and shutdown list together, including a last-space close. Tests must check the fixture's own tmux with the same client as the application. A protocol or SSH failure is inconclusive. See [terminal shutdown](docs/architecture/06-terminal-recovery.md#closing-a-terminal).
+
 - [x] Reconnect agent controls independently while the terminal stays usable. Verified loss of the control process, reattachment to the original shell, hangup cleanup, and cold resume locally and on SSH. On SSH, checked concurrent inspections, expiry and cancellation during a disconnect, and delivery of a pending question on return. The packaged app showed and dismissed the reconnect indicator during live input.
 
 - [x] Persist individual shell history and scrollback without replaying commands. Exercise terminal Neovim sessions including files, splits, tabs, cursor, modified text and safe recovery after loss of process state.

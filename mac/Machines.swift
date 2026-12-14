@@ -31,6 +31,13 @@ struct MachinePreferences: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            if let closing = workspace.state?.closing, !closing.isEmpty {
+                Label("Waiting for terminal shutdown", systemImage: "clock")
+                    .fontWeight(.semibold)
+                Text("Sessions on \(Set(closing.values).sorted().joined(separator: ", ")) may still be running. YAM retries automatically, even after you reopen it.")
+                    .foregroundStyle(Ink.muted).font(.callout).fixedSize(horizontal: false, vertical: true)
+                Divider()
+            }
             Text("SSH connections").fontWeight(.semibold)
             Text("Use an SSH alias or user@host. YAM uses your Mac’s OpenSSH keys, ports and network settings. Saving a profile leaves running sessions unchanged.")
                 .foregroundStyle(Ink.muted).font(.callout).fixedSize(horizontal: false, vertical: true)

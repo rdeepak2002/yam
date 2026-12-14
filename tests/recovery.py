@@ -9,7 +9,7 @@ import signal
 import tempfile
 import time
 
-from sessions import attached, cli, run, server, wait_for
+from sessions import attached, cli, run, server, stop_session, tmux_command, wait_for
 
 
 def exercise(temp, host, user_init):
@@ -19,7 +19,7 @@ def exercise(temp, host, user_init):
         pane = cli("tab", "shell", *(["--ssh", host] if host else []))
     folder = ".yam-session-" + pane
     root = Path(folder) if host else Path.home() / folder
-    tmux = ["tmux", "-L", "yam-" + pane]
+    tmux = tmux_command(pane, host)
 
     def machine(*args):
         if host:
@@ -33,8 +33,7 @@ def exercise(temp, host, user_init):
         cli("send", pane, text, "--enter")
 
     def end():
-        assert machine(*tmux, "kill-server").returncode == 0
-        wait_for(lambda: machine(*tmux, "has-session").returncode != 0, "termination")
+        stop_session(machine, tmux)
 
     def checkpoint():
         return json.loads(read("nvim.json") or "{}")
@@ -127,7 +126,7 @@ def exercise(temp, host, user_init):
             wait_for(lambda: not (root / "nvim.json").exists(), "clean editor exit")
             cli("close", pane)
     finally:
-        machine(*tmux, "kill-server")
+        stop_session(machine, tmux)
         if not host:
             swaps = Path.home() / ".local/state/nvim/swap"
             for swap in swaps.glob("*%" + Path(temp).name + "*.sw?"):
