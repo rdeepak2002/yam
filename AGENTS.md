@@ -1,6 +1,8 @@
 # YAM handoff
 
-Build Yet Another (Agent) Multiplexer autonomously in ~/projects/yam-vibe-coded-poc. The full user brief is in ~/Documents/rdeepak2002/YAM/Yet Another (Agent) Multiplexer.md. This is the user's fully agent-built POC. They requested frequent autonomous pushes to the private rdeepak2002/yam-vibe-coded-poc repo without manual actions. Keep this file and README screenshots up to date as each feature lands. Never include real session data, secrets or private screens in examples.
+Build Yet Another (Agent) Multiplexer autonomously in ~/projects/yam. The full user brief is in ~/Documents/rdeepak2002/YAM/Yet Another (Agent) Multiplexer.md. This is the user's fully agent-built POC. They requested frequent autonomous pushes to the private rdeepak2002/yam repo without manual actions. Keep this file and README screenshots up to date as each feature lands. Never include real session data, secrets or private screens in examples.
+
+The user has renamed the repository to `yam`. Keep the AI-generated disclosure first and the human verification checklist last in README.md. Stage files, run `python3 scripts/review.py`, then stage README.md before every commit. Never mark a human review based on AI activity. At the end audit module boundaries, clarity, test value, duplicated behavior, leaks, and slow or blocking work.
 
 ## Acceptance checklist
 
