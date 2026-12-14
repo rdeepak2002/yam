@@ -100,6 +100,83 @@ struct Connection: Decodable {
 
 @MainActor
 final class Workspace: ObservableObject {
+    weak var window: NSWindow?
+    private var saveLayoutTask: Task<Void, Never>?
+
+    init() {
+        if let layout = settings.layout {
+            minimums = layout.minimums
+            sidebar = layout.sidebar
+            sidebarWidth = min(440, max(160, layout.width))
+            collapsed = layout.collapsed
+            zoom = layout.zoom
+        }
+    }
+
+    func scheduleLayoutSave() {
+        guard state != nil, !stopping else { return }
+        saveLayoutTask?.cancel()
+        saveLayoutTask = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(220)) } catch { return }
+            self?.saveLayout()
+        }
+    }
+
+    private func saveLayout() {
+        guard state != nil, let window else { return }
+        let frame = window.styleMask.contains(.fullScreen) ? settings.layout?.frame ?? "" : window.frameDescriptor
+        let layout = WorkspaceLayout(frame: frame, sidebar: sidebar, width: sidebarWidth,
+                                     collapsed: collapsed, zoom: zoom, minimums: minimums)
+        if layout != settings.layout { settings.layout = layout }
+    }
+
+    private var interactingWith: pid_t?
+    private var showingOriginal = false
+
+    // Cover a native source only while the workspace, or the app explicitly
+    // focused through the pane, is active. One owner avoids overlapping timers
+    // restoring different window levels when the user switches panes quickly.
+    func cover(_ pid: pid_t? = nil) {
+        showingOriginal = false
+        interactingWith = pid
+        updateOrder()
+    }
+
+    func revealOriginal() {
+        showingOriginal = true
+        interactingWith = nil
+        updateOrder()
+    }
+
+    func updateOrder() {
+        guard let window else { return }
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        if front != getpid(), front != interactingWith { interactingWith = nil }
+        let native = views.values.contains { ($0 as? EmbeddedWindow)?.hasFocus(front) == true }
+        let focused = front == getpid() || native || (interactingWith != nil && front == interactingWith)
+        let visible = !NSApp.isHidden && !window.isMiniaturized && !window.styleMask.contains(.fullScreen)
+        let embedded = views.values.contains { $0 is EmbeddedWindow && $0.window === window }
+        let protect = !showingOriginal && embedded && focused && visible
+        let target = protect ? NSWindow.Level(rawValue: NSWindow.Level.normal.rawValue + 1) : .normal
+        if window.level != target { window.level = target }
+    }
+
+    func constrain(to required: CGSize) {
+        guard let window, let screen = window.screen else { return }
+        let bounds = screen.visibleFrame
+        let minimum = CGSize(width: min(bounds.width, max(800, required.width)),
+                             height: min(bounds.height, max(460, required.height)))
+        if window.minSize != minimum { window.minSize = minimum }
+        guard !window.styleMask.contains(.fullScreen), !window.inLiveResize else { return }
+        var frame = window.frame
+        guard frame.width < minimum.width || frame.height < minimum.height else { return }
+        frame.size.width = max(frame.width, minimum.width)
+        frame.size.height = max(frame.height, minimum.height)
+        frame.origin.x = max(bounds.minX, min(frame.minX, bounds.maxX - frame.width))
+        frame.origin.y = max(bounds.minY, min(frame.minY, bounds.maxY - frame.height))
+        window.setFrame(frame, display: true)
+    }
+
     @Published var agents = [String: String]()
     @Published var settingsOpen = false
     @Published var settings = Settings.load() {
@@ -111,12 +188,13 @@ final class Workspace: ObservableObject {
         }
     }
     @Published var connections = [String: Connection]()
-    @Published var minimums = [String: CGSize]()
+    @Published var minimums = [String: CGSize]() { didSet { scheduleLayoutSave() } }
     @Published var state: WorkspaceSnapshot?
     @Published var error: String?
-    @Published var sidebar: String? = "Spaces"
-    @Published var collapsed = Set<String>()
-    @Published var zoom: String?
+    @Published var sidebar: String? = "Spaces" { didSet { scheduleLayoutSave() } }
+    @Published var sidebarWidth: CGFloat = 222 { didSet { scheduleLayoutSave() } }
+    @Published var collapsed = Set<String>() { didSet { scheduleLayoutSave() } }
+    @Published var zoom: String? { didSet { scheduleLayoutSave() } }
     @Published var chooser: String?
     @Published var modifier: NSEvent.ModifierFlags = []
     @Published var searching = false
@@ -124,6 +202,13 @@ final class Workspace: ObservableObject {
 
     func source(for node: Node) -> WindowSource? {
         node.appSource ?? settings.browsers?[node.id]?.source
+    }
+
+    func record(_ lease: SourceLease, for id: String) {
+        guard settings.leases?[id] != lease else { return }
+        var records = settings.leases ?? [:]
+        records[id] = lease
+        settings.leases = records
     }
 
     func forEachVisibleWindow(_ action: (EmbeddedWindow) -> Void) {
@@ -195,7 +280,7 @@ final class Workspace: ObservableObject {
 
     private func update(_ next: WorkspaceSnapshot) {
         let changed = state?.pane.id != next.pane.id
-        if changed { zoom = nil }
+        if let zoom, zoom != next.pane.id || next.tab.root.children == nil { self.zoom = nil }
         let ids = Set(next.panes.map(\.id))
         let spaces = Set(next.spaces.map(\.id))
         if !collapsed.isSubset(of: spaces) { collapsed.formIntersection(spaces) }
@@ -207,6 +292,14 @@ final class Workspace: ObservableObject {
             }
             settings.browsers = choices
         }
+        if settings.fitApps {
+            // Chrome refuses widths below 500 pt on the current test machine.
+            // Reserve that width before the first native frame arrives.
+            for pane in next.panes where minimums[pane.id] == nil
+                && (settings.usesChrome(pane.id) || pane.appSource?.bundle == Permission.chromeID) {
+                minimums[pane.id] = CGSize(width: 500, height: 0)
+            }
+        }
         if minimums.keys.contains(where: { !ids.contains($0) }) {
             minimums = minimums.filter { ids.contains($0.key) }
         }
@@ -216,6 +309,12 @@ final class Workspace: ObservableObject {
         connections = connections.filter { ids.contains($0.key) }
         agents = agents.filter { ids.contains($0.key) }
         for (id, view) in views where !ids.contains(id) { release(view) }
+        if let leases = settings.leases, leases.keys.contains(where: { !ids.contains($0) }) {
+            for (id, lease) in leases where views[id] == nil && !ids.contains(id) && state?.panes.contains(where: { $0.id == id }) == true {
+                lease.close()
+            }
+            settings.leases = leases.filter { ids.contains($0.key) }
+        }
         views = views.filter { ids.contains($0.key) }
         let prior = state?.attention ?? []
         for pane in next.panes where pane.isTerminal && views[pane.id] == nil {
@@ -308,9 +407,14 @@ final class Workspace: ObservableObject {
 
     func stop() {
         stopping = true
+        saveLayoutTask?.cancel()
+        saveLayout()
+        for view in views.values { release(view) }
+        if let state {
+            for pane in state.panes where views[pane.id] == nil { settings.leases?[pane.id]?.close() }
+        }
         output.fileHandleForReading.readabilityHandler = nil
         try? input.fileHandleForWriting.close()
-        for view in views.values { release(view) }
         views.removeAll()
     }
 }

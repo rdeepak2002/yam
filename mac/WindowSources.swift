@@ -113,7 +113,8 @@ struct WindowChooser: View {
     private func load() async {
         error = ""; loading = true
         do {
-            let windows = try await WindowSource.windows()
+            let mounted = Set(workspace.state?.panes.compactMap { workspace.source(for: $0)?.window } ?? [])
+            let windows = try await WindowSource.windows().filter { !mounted.contains($0.window) }
             guard !Task.isCancelled else { return }
             if tabs {
                 items = try Chrome.tabs(in: windows)

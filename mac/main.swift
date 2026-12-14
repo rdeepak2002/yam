@@ -7,6 +7,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let workspace = Workspace()
     var window: NSWindow!
     var monitor: Any?
+    private var termination: DispatchSourceSignal?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.appearance = NSAppearance(named: .darkAqua)
@@ -16,6 +17,9 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                           backing: .buffered, defer: false)
         window.title = "YAM"
+        workspace.window = window
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(activeAppChanged),
+            name: NSWorkspace.didActivateApplicationNotification, object: nil)
         window.delegate = self
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
@@ -31,7 +35,16 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         content.sizingOptions = []
         window.contentView = content
         window.center()
-        if ProcessInfo.processInfo.environment["YAM_HOME"] == nil { window.setFrameAutosaveName("YAM.Workspace") }
+        if let frame = workspace.settings.layout?.frame, !frame.isEmpty {
+            window.setFrame(from: frame)
+        } else if ProcessInfo.processInfo.environment["YAM_HOME"] == nil {
+            window.setFrameAutosaveName("YAM.Workspace")
+        }
+        signal(SIGTERM, SIG_IGN)
+        let signalSource = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        signalSource.setEventHandler { NSApp.terminate(nil) }
+        signalSource.resume()
+        termination = signalSource
         window.makeKeyAndOrderFront(nil)
         positionControls()
         if ProcessInfo.processInfo.environment["YAM_PRINT_WINDOW"] == nil {
@@ -57,12 +70,21 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
     func windowDidMove(_ notification: Notification) {
+        workspace.scheduleLayoutSave()
         for case let view as EmbeddedWindow in workspace.views.values { view.followWorkspace(window) }
     }
-    func windowDidResize(_ notification: Notification) { positionControls() }
+    func windowDidResize(_ notification: Notification) {
+        workspace.scheduleLayoutSave()
+        positionControls()
+    }
     func windowDidEndLiveResize(_ notification: Notification) { windowDidMove(notification) }
-    func windowDidEnterFullScreen(_ notification: Notification) { workspace.forEachVisibleWindow { $0.fit() } }
+    @objc private func activeAppChanged(_ notification: Notification) { workspace.updateOrder() }
+    func windowDidEnterFullScreen(_ notification: Notification) {
+        workspace.updateOrder()
+        workspace.forEachVisibleWindow { $0.fit() }
+    }
     func windowDidExitFullScreen(_ notification: Notification) {
+        workspace.updateOrder()
         positionControls()
         workspace.forEachVisibleWindow { $0.fit() }
     }
@@ -75,6 +97,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) { NSApp.terminate(nil) }
     func applicationWillTerminate(_ notification: Notification) { workspace.stop() }
     func applicationDidBecomeActive(_ notification: Notification) {
+        workspace.cover()
         if workspace.state != nil { ghostty_app_set_focus(TerminalEngine.shared.app, true) }
     }
     func applicationDidResignActive(_ notification: Notification) {

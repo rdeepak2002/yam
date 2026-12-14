@@ -9,7 +9,18 @@ struct BrowserChoice: Codable {
     var source: WindowSource?
 }
 
+struct WorkspaceLayout: Codable, Equatable {
+    let frame: String
+    let sidebar: String?
+    let width: CGFloat
+    let collapsed: Set<String>
+    let zoom: String?
+    let minimums: [String: CGSize]
+}
+
 struct Settings: Codable {
+    var layout: WorkspaceLayout?
+    var leases: [String: SourceLease]?
     var browser: BrowserEngine?
     var browsers: [String: BrowserChoice]?
     func usesChrome(_ id: String) -> Bool { browsers?[id]?.engine == .chrome }

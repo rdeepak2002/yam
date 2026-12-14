@@ -38,6 +38,13 @@ The first Chrome run passed the background-tab identity, unsaved input, selectio
 - [ ] Reopen from disk after update and simulated laptop restart. Use an available document or an explicit reattachment path.
 - [ ] Measure idle resource use, capture latency, redraws during resize, file descriptors and repeated attach/detach. Check capture stream teardown and memory growth.
 
+### December 13 results on macOS 26.5.2
+
+- Opened a second tab with Chrome’s native +, navigated to a distinct route, switched tabs and verified the selected page. Closing YAM removed its created tab and kept the manually opened sibling. With the original window gone, both routes reopened in order with the second selected. A separate pane close removed its dedicated tab.
+- Restored two Chrome panes and a terminal together. Window order checks placed both sources behind YAM. Native widths matched both splits at 500 and 565 pt. The host frame was the same on restart. A link probe detected a synthetic Command modifier on an automated click. The corrected event stream delivered a normal left click. A separate Command-L selected the address bar.
+- The Chrome default rendered the SSH preview and navigated to a new route. See [the session record](architecture/03-sessions.md). On the mixed restore test the manually opened sibling had the same Chrome ID and remained second and selected. A new ID replaced the closed first tab at its original position. In the other pane both tabs were recreated with the second selected.
+- A Calculator launched via `yam app` closed on app quit. After a relaunch its new process opened in the same pane. Closing that pane also ended the new process. The close request uses the attached Accessibility object before its frame changes. The single-window check is repeated at close so newly opened documents receive protection.
+
 ## Reproducible native input reference
 
 Compile `xcrun swiftc tests/InputProbe.swift -o .build/YAMInputProbe` and run the executable. Attach **YAM input test**. Drag its circle and compare the printed local coordinates with the intended points. The probe window should receive the entire gesture, including mouse-up, at its own window number. Press A to toggle the circle color, right-click and scroll. Inspect the resulting text. Stop the disposable probe after detaching.

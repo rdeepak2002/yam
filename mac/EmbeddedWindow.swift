@@ -4,9 +4,12 @@ import AppKit
 
 private final class FrameSink: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
     private let renderer: AVSampleBufferVideoRenderer
+    private var firstFrame: (@Sendable () -> Void)?
     private let onStop: @Sendable (String) -> Void
-    init(renderer: AVSampleBufferVideoRenderer, onStop: @escaping @Sendable (String) -> Void) {
+    init(renderer: AVSampleBufferVideoRenderer, firstFrame: @escaping @Sendable () -> Void,
+         onStop: @escaping @Sendable (String) -> Void) {
         self.renderer = renderer
+        self.firstFrame = firstFrame
         self.onStop = onStop
     }
 
@@ -15,6 +18,9 @@ private final class FrameSink: NSObject, SCStreamOutput, SCStreamDelegate, @unch
         if renderer.status == .failed { renderer.flush() }
         if renderer.isReadyForMoreMediaData {
             renderer.enqueue(sampleBuffer)
+            // SCStream invokes this callback on our serial video queue.
+            firstFrame?()
+            firstFrame = nil
         }
     }
     func stream(_ stream: SCStream, didStopWithError error: any Error) {
@@ -41,12 +47,10 @@ final class EmbeddedWindow: NSView {
     private var operation: Task<Void, Never>?
     private var check: Task<Void, Never>?
     private var generation = UUID()
-    private var originalTab: Int?
+    private let chrome: ChromePane
     private var sourceRect: CGRect = .zero {
         didSet { if oldValue.size != sourceRect.size { updateDisplayFrame() } }
     }
-    private var inputDeadline = ContinuousClock.now
-    private var cover: Task<Void, Never>?
     private var placement: WindowPlacement?
     private var routing = false
     private var queued = [CGEvent]()
@@ -58,15 +62,13 @@ final class EmbeddedWindow: NSView {
     private let route: PreviewRoute?
     private var routeStarted = false
     private var needsNavigation = false
-    private var address: String
-    private var pageTitle = ""
     private weak var workspace: Workspace?
 
     init(_ pane: Node, workspace: Workspace) {
         self.pane = pane
         self.workspace = workspace
         route = pane.type == "browser" ? PreviewRoute(pane) : nil
-        address = pane.source
+        chrome = ChromePane(pane, workspace: workspace, route: route)
         source = workspace.settings.browsers?[pane.id]?.source ?? pane.appSource
         super.init(frame: .zero)
         wantsLayer = true
@@ -128,7 +130,11 @@ final class EmbeddedWindow: NSView {
         guard window != nil, !stopped, let placement, let workspace else { return }
         if workspace.settings.fitApps { placement.fit(to: self) }
         else { placement.restore() }
-        let minimum = workspace.settings.fitApps ? placement.minimum : .zero
+        var minimum = workspace.settings.fitApps ? placement.minimum : .zero
+        if workspace.settings.fitApps, let saved = workspace.minimums[pane.id] {
+            if minimum.width == 0 { minimum.width = saved.width }
+            if minimum.height == 0 { minimum.height = saved.height }
+        }
         if workspace.minimums[pane.id] != minimum {
             workspace.minimums[pane.id] = minimum
         }
@@ -136,6 +142,7 @@ final class EmbeddedWindow: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        workspace?.updateOrder()
         guard !stopped else { return }
         if window != nil {
             placement?.park(false)
@@ -161,6 +168,11 @@ final class EmbeddedWindow: NSView {
     func followWorkspace(_ parent: NSWindow) {
         if window != nil { fit() }
         else if workspace?.settings.fitApps == true { placement?.tuckBehind(parent) }
+    }
+
+    func hasFocus(_ pid: pid_t?) -> Bool {
+        guard window != nil, !stopped, let pid, source?.pid == pid else { return false }
+        return placement?.isMain == true
     }
 
     func setParked(_ parked: Bool) {
@@ -196,15 +208,15 @@ final class EmbeddedWindow: NSView {
                     let name = requested ?? old?.application ?? pane.display
                     show("Opening \(name)…", canRetry: false)
                     let currentSource: WindowSource
-                    if let route {
-                        let target = route.target(address)?.absoluteString
-                        guard address.isEmpty || target != nil else { throw AttachError(reason: "Invalid preview address.") }
-                        currentSource = try await Chrome.open(target ?? "", parent: window)
+                    if route != nil || old?.tabID != nil ||
+                        ["google chrome", "com.google.chrome"].contains(name.lowercased()) {
+                        let address = route != nil ? pane.source : old?.page ?? pane.launch?.url ?? (old == nil ? "" : nil)
+                        currentSource = try await chrome.open(address, in: self)
                         needsNavigation = false
-                    } else if old?.tabID != nil && old?.page == nil {
-                        throw AttachError(reason: "Reattach the Chrome tab to restore this page.")
                     } else {
-                        currentSource = try await ApplicationSource.resolve(name, previous: old, launch: pane.launch, parent: window)
+                        currentSource = try await ApplicationSource.resolve(name, previous: old, launch: pane.launch, parent: window) {
+                            self.workspace?.record($0, for: self.pane.id)
+                        }
                     }
                     guard generation == token, !Task.isCancelled else { return }
                     var current = currentSource
@@ -212,7 +224,6 @@ final class EmbeddedWindow: NSView {
                     if route != nil { current.page = nil }
                     placement?.restore()
                     placement = nil
-                    originalTab = nil
                     persist(current)
                 }
                 guard let source else { throw AttachError(reason: "Choose an application window.") }
@@ -224,23 +235,33 @@ final class EmbeddedWindow: NSView {
                 }) else {
                     throw AttachError(reason: "The original window is unavailable. Choose another window from Attach to Workspace.")
                 }
-                if let tabID = source.tabID, let window = source.browserWindow {
-                    let previous = try Chrome.select(tabID, in: window)
-                    if originalTab == nil { originalTab = previous }
-                    pageTitle = ""
-                    if needsNavigation, let target = route?.target(address) {
-                        try Chrome.navigate(target.absoluteString, tab: tabID, in: window)
-                        needsNavigation = false
-                    }
+                if source.tabID != nil {
+                    var current = source
+                    try chrome.connect(&current, reconnectTunnel: needsNavigation)
+                    needsNavigation = false
+                    if current.tabID != source.tabID { persist(current) }
                 }
                 if placement == nil { placement = WindowPlacement(source) }
+                workspace?.updateOrder()
                 updateDocument()
                 workspace?.send(["--from", pane.id, "caption", source.display])
                 fit()
                 sourceRect = windowFrame(source.window) ?? target.frame
                 let filter = SCContentFilter(desktopIndependentWindow: target)
                 let config = configuration(sourceRect, density: CGFloat(filter.pointPixelScale))
-                let sink = FrameSink(renderer: display.sampleBufferRenderer) { [weak self] reason in
+                let sink = FrameSink(renderer: display.sampleBufferRenderer, firstFrame: { [weak self] in
+                    DispatchQueue.main.async {
+                        guard let self, self.generation == token else { return }
+                        self.show("", canRetry: false)
+                        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                            let fade = CABasicAnimation(keyPath: "opacity")
+                            fade.fromValue = 0
+                            fade.toValue = 1
+                            fade.duration = 0.14
+                            self.display.add(fade, forKey: "firstFrame")
+                        }
+                    }
+                }) { [weak self] reason in
                     DispatchQueue.main.async {
                         guard let self, self.generation == token else { return }
                         self.recover(reason)
@@ -255,7 +276,6 @@ final class EmbeddedWindow: NSView {
                     try? await active.stopCapture()
                     return
                 }
-                show("", canRetry: false)
                 monitor(source)
             } catch {
                 guard generation == token else { return }
@@ -274,8 +294,7 @@ final class EmbeddedWindow: NSView {
     private func needsSource() throws -> Bool {
         guard let source, windowFrame(source.window) != nil,
               NSRunningApplication(processIdentifier: source.pid)?.bundleIdentifier == source.bundle else { return true }
-        if let tab = source.tabID, let browser = source.browserWindow,
-           case .closed = try Chrome.state(of: tab, in: browser) { return true }
+        if source.tabID != nil { return try !chrome.isLive(source) }
         return false
     }
 
@@ -285,46 +304,10 @@ final class EmbeddedWindow: NSView {
         persist(source)
     }
 
-    private func checkTab(_ tab: Int, in browser: Int) -> Bool {
-        do {
-            switch try Chrome.state(of: tab, in: browser) {
-            case .closed:
-                recover("The attached tab closed.")
-                return false
-            case .switched(let id):
-                if route != nil, id > 0, var item = source {
-                    // A dedicated browser window follows its active tab. The
-                    // tab chooser pins a specific object in a borrowed window.
-                    item.tabID = id
-                    originalTab = id
-                    persist(item)
-                    return true
-                }
-                suspend()
-                show("Chrome switched tabs. Reconnect to show the selected tab.", canRetry: true)
-                return false
-            case .selected(let url, let title):
-                if !title.isEmpty && title != pageTitle {
-                    pageTitle = title
-                    workspace?.send(["--from", pane.id, "caption", String(title.prefix(160))])
-                }
-                if let route {
-                    if let logical = route.logical(url), logical != address {
-                        address = logical
-                        workspace?.send(["--from", pane.id, "navigate", logical])
-                    }
-                } else if var item = source, item.page != url,
-                          let page = URL(string: url), ["https","http"].contains(page.scheme?.lowercased()),
-                          page.user == nil, page.password == nil {
-                    item.page = url
-                    persist(item)
-                }
-                return true
-            }
-        } catch {
-            recover(error.localizedDescription)
-            return false
-        }
+    private func checkTab() throws {
+        guard var item = source, item.tabID != nil else { return }
+        try chrome.sample(&item)
+        if source?.tabID != item.tabID || source?.page != item.page { persist(item) }
     }
 
     private func recover(_ error: String) {
@@ -346,13 +329,16 @@ final class EmbeddedWindow: NSView {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(650))
                 guard !Task.isCancelled, let self else { return }
-                fit()
+                if placement == nil { placement = WindowPlacement(source) }
                 guard let current = windowFrame(source.window) else {
                     recover("The original window closed.")
                     return
                 }
                 updateDocument()
-                if let tab = self.source?.tabID, let browser = source.browserWindow, !checkTab(tab, in: browser) { return }
+                do { try checkTab() } catch {
+                    recover(error.localizedDescription)
+                    return
+                }
                 if workspace?.settings.fitApps == true {
                     placement?.invalidateIfMoved(current)
                     fit()
@@ -360,7 +346,7 @@ final class EmbeddedWindow: NSView {
                 let aligned = windowFrame(source.window) ?? current
                 if aligned.size != sourceRect.size { refreshSize(aligned) }
                 sourceRect = aligned
-                keepSourceBehind(source)
+                workspace?.updateOrder()
             }
         }
     }
@@ -390,7 +376,6 @@ final class EmbeddedWindow: NSView {
     }
 
     private func suspend() {
-        cover?.cancel()
         queued.removeAll()
         routing = false
         generation = UUID()
@@ -405,13 +390,14 @@ final class EmbeddedWindow: NSView {
 
     func stop() {
         guard !stopped else { return }
+        if stream != nil { try? checkTab() }
         stopped = true
         route?.stop()
         suspend()
-        placement?.restore()
-        if let tab = source?.tabID, let browser = source?.browserWindow, let previous = originalTab, previous != tab {
-            _ = try? Chrome.select(previous, in: browser, onlyIf: tab)
-        }
+        if let source { chrome.release(source) }
+        let lease = workspace?.settings.leases?[pane.id]
+        if lease?.createdWindow != true { placement?.restore() }
+        lease?.close(placement: placement)
     }
 
     override func updateTrackingAreas() {
@@ -440,7 +426,7 @@ final class EmbeddedWindow: NSView {
                   point.y > sourceRect.minY + 4, point.y < sourceRect.maxY - 4 else { return }
             window?.makeFirstResponder(self)
             guard Self.setLocalPoint != nil else {
-                show("This macOS version requires native input. Use the keyboard menu to show the original window.", canRetry: true)
+                show("This macOS version requires native input. Use the pane gear to show the original window.", canRetry: true)
                 return
             }
             if !CGPreflightPostEventAccess() {
@@ -455,7 +441,15 @@ final class EmbeddedWindow: NSView {
         // to resolve a button press, including a click before any hover event.
         func post(_ copy: CGEvent) {
             copy.location = point
-            copy.flags = original.flags
+            var flags = original.flags
+            // A nonactivating click sent to a background window may carry a
+            // synthetic Command bit. Don't turn that into a new-tab gesture.
+            // Physical and session-wide Command clicks keep their modifiers.
+            if flags.contains(.maskCommand), original.getIntegerValueField(.eventSourceUnixProcessID) != 0,
+               !CGEventSource.flagsState(.combinedSessionState).contains(.maskCommand) {
+                flags.remove(.maskCommand)
+            }
+            copy.flags = flags
             Self.setLocalPoint?(copy, CGPoint(x: point.x - sourceRect.minX, y: point.y - sourceRect.minY))
             copy.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(source.window))
             copy.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(source.window))
@@ -502,60 +496,30 @@ final class EmbeddedWindow: NSView {
     // keyboard focus *under* the workspace and keep YAM above their windows.
     // Only a click can begin a handoff. Never raise on hover, launch or restore.
     private func beginInput(_ source: WindowSource) {
-        keepPanelInFront(source)
+        workspace?.cover(source.pid)
         guard let window, !window.styleMask.contains(.fullScreen), let placement, let workspace, !routing,
               workspace.settings.needsFocus(source),
-              let owner = NSRunningApplication(processIdentifier: source.pid), !owner.isActive else { return }
+              let owner = NSRunningApplication(processIdentifier: source.pid),
+              !owner.isActive || !placement.isMain else { return }
         routing = true
         let token = generation
         placement.focus(source)
         window.orderFrontRegardless()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self, weak window] in
+        Task { [weak self, weak window] in
+            for _ in 0..<10 {
+                try? await Task.sleep(for: .milliseconds(15))
+                guard self?.generation == token else { return }
+                if owner.isActive && placement.isMain { break }
+            }
             if owner.isActive { window?.orderFrontRegardless() }
             guard let self, self.generation == token else { return }
             routing = false
             defer { queued.removeAll() }
             guard !stopped, self.window != nil else { return }
             for event in queued { event.postToPid(source.pid) }
-        }
-    }
-
-    // An inactive app can order its own window to the front after mouse-up.
-    // Cover only this gesture and give up immediately if another app is chosen.
-    private func keepSourceBehind(_ source: WindowSource) {
-        guard let window, NSApp.isActive, window.isKeyWindow, !window.isMiniaturized,
-              let primary = NSScreen.screens.first else { return }
-        let center = CGPoint(x: sourceRect.midX, y: primary.frame.height - sourceRect.midY)
-        if window.frame.contains(center), NSWindow.windowNumber(at: center, belowWindowWithWindowNumber: 0) == Int(source.window) {
-            window.orderFrontRegardless()
-        }
-    }
-
-    private func keepPanelInFront(_ source: WindowSource) {
-        guard let window, !window.styleMask.contains(.fullScreen) else { return }
-        inputDeadline = .now + .milliseconds(450)
-        if cover != nil && cover?.isCancelled == false { return }
-        let level = window.level
-        window.level = .floating
-        cover = Task { [weak self, weak window] in
-            defer {
-                self?.cover = nil
-                window?.level = level
-                if let window, window.isVisible, !window.isMiniaturized, !NSApp.isHidden,
-                   NSApp.isActive || NSWorkspace.shared.frontmostApplication?.processIdentifier == source.pid {
-                    window.orderFrontRegardless()
-                }
-            }
-            while !Task.isCancelled {
-                do { try await Task.sleep(for: .milliseconds(45)) } catch { return }
-                guard let self, let window, window.isVisible, !window.isMiniaturized,
-                      let active = NSWorkspace.shared.frontmostApplication?.processIdentifier,
-                      active == getpid() || active == source.pid else { return }
-                if active == source.pid && workspace?.settings.needsFocus(source) == false {
-                    NSApp.activate()
-                    window.makeKeyAndOrderFront(nil)
-                }
-                if ContinuousClock.now > inputDeadline && NSEvent.pressedMouseButtons == 0 { return }
+            if !workspace.settings.forwardsKeys(pane.id), owner.isActive {
+                NSApp.activate()
+                window?.makeKeyAndOrderFront(nil)
             }
         }
     }
@@ -567,6 +531,7 @@ final class EmbeddedWindow: NSView {
 
     func showOriginal() {
         guard let source else { return }
+        workspace?.revealOriginal()
         if let placement { placement.focus(source) }
         else { NSRunningApplication(processIdentifier: source.pid)?.activate() }
     }
@@ -580,6 +545,7 @@ final class EmbeddedWindow: NSView {
     private func keyboard(_ event: NSEvent) {
         guard let source, stream != nil, !display.isHidden else { return }
         guard let copy = event.cgEvent?.copy() else { return }
+        copy.flags = CGEventFlags(rawValue: UInt64(event.modifierFlags.rawValue))
         if let lastPoint { copy.location = lastPoint }
         forward(copy, to: source)
     }

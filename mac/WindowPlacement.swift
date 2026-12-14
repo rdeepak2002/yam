@@ -7,6 +7,22 @@ final class WindowPlacement {
     private let original: CGRect
     private let element: AXUIElement
     private let id: CGWindowID
+    var isOnlyWindow: Bool {
+        var pid: pid_t = 0
+        guard AXUIElementGetPid(element, &pid) == .success else { return false }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.25)
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success,
+              let windows = value as? [AXUIElement] else { return false }
+        return windows.count == 1 && CFEqual(windows[0], element)
+    }
+    func matches(_ window: CGWindowID) -> Bool { id == window }
+    var isMain: Bool {
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(element, kAXMainAttribute as CFString, &value) == .success
+            && value as? Bool == true
+    }
     private var applied: CGRect?
     private var request: CGRect?
     private var minimizedByUs = false
@@ -147,6 +163,13 @@ final class WindowPlacement {
         setFrame(original)
         request = nil
         self.applied = nil
+    }
+
+    func requestClose() {
+        var item: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXCloseButtonAttribute as CFString, &item) == .success,
+              let item, CFGetTypeID(item) == AXUIElementGetTypeID() else { return }
+        AXUIElementPerformAction(item as! AXUIElement, kAXPressAction as CFString)
     }
 
     func focus(_ source: WindowSource) {

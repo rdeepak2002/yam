@@ -9,7 +9,7 @@ enum Chrome {
             throw AttachError(reason: "Open Google Chrome to select a tab.")
         }
         var error: NSDictionary?
-        let response = NSAppleScript(source: "tell application id \"com.google.Chrome\"\n\(code)\nend tell")?
+        let response = NSAppleScript(source: "with timeout of 3 seconds\ntell application id \"com.google.Chrome\"\n\(code)\nend tell\nend timeout")?
             .executeAndReturnError(&error)
         if let error {
             throw AttachError(reason: error[NSAppleScript.errorMessage] as? String ?? "Chrome automation unavailable.")
@@ -64,12 +64,8 @@ enum Chrome {
 
     private static func windowScript(_ window: Int, _ script: String) -> String {
         """
-        repeat with win in windows
-            if (id of win as integer) is \(window) then
-                \(script)
-            end if
-        end repeat
-        error "The Chrome window is no longer available."
+        set win to window id \(window)
+        \(script)
         """
     }
 
@@ -89,28 +85,54 @@ enum Chrome {
         return Int(result.int32Value)
     }
 
-    enum State {
-        case selected(String, String)
-        case switched(Int)
-        case closed
+    struct Snapshot {
+        let active: Int
+        let url: String
+        let title: String
+        let order: [Int]
     }
 
-    static func state(of tab: Int, in window: Int) throws -> State {
+    /// Ask for IDs in one batch. Only read the address of the displayed page.
+    static func snapshot(in window: Int) throws -> Snapshot {
         let response = try run(windowScript(window, """
-            if (id of active tab of win as integer) is \(tab) then
-                return {1, URL of active tab of win, title of active tab of win}
-            end if
+            set page to active tab of win
+            return {id of page as integer, URL of page, title of page, id of tabs of win}
+            """))
+        guard let ids = response.atIndex(4), ids.numberOfItems > 0,
+              let selected = response.atIndex(1)?.int32Value, selected > 0 else {
+            throw AttachError(reason: "No active Chrome tab.")
+        }
+        let order = (1...ids.numberOfItems).compactMap { ids.atIndex($0)?.stringValue.flatMap(Int.init) }
+        guard order.contains(Int(selected)) else { throw AttachError(reason: "Chrome switched windows. Try again.") }
+        return Snapshot(active: Int(selected), url: response.atIndex(2)?.stringValue ?? "",
+                        title: response.atIndex(3)?.stringValue ?? "", order: order)
+    }
+
+    static func add(_ address: String, in window: Int, before next: Int?) throws -> Int {
+        let properties = address.isEmpty ? "" : " with properties {URL:\(try literal(address))}"
+        let location = next.map { "at before tab id \($0) of win" } ?? "at end of tabs of win"
+        let response = try run(windowScript(window, """
+            set createdPage to make new tab \(location)\(properties)
+            return id of createdPage as integer
+            """))
+        guard response.int32Value > 0 else { throw AttachError(reason: "Chrome could not create a tab.") }
+        return Int(response.int32Value)
+    }
+
+    /// Never close a whole Chrome window. Even a dedicated window can acquire
+    /// unrelated tabs while the user works.
+    static func close(_ id: Int, in window: Int) throws {
+        guard id > 0 else { return }
+        _ = try run(windowScript(window, """
             set tabIDs to id of tabs of win
             repeat with idx from 1 to count tabIDs
-                if ((item idx of tabIDs) as integer) is \(tab) then return {2, id of active tab of win as integer}
+                if ((item idx of tabIDs) as integer) is \(id) then
+                    close tab id \(id) of win
+                    return true
+                end if
             end repeat
-            return {0}
+            return false
             """))
-        switch response.atIndex(1)?.int32Value {
-        case 1: return .selected(response.atIndex(2)?.stringValue ?? "", response.atIndex(3)?.stringValue ?? "")
-        case 2: return .switched(Int(response.atIndex(2)?.int32Value ?? 0))
-        default: return .closed
-        }
     }
 
     private static func literal(_ address: String) throws -> String {
@@ -130,7 +152,17 @@ enum Chrome {
             """))
     }
 
-    static func open(_ address: String, parent: NSWindow?) async throws -> WindowSource {
+    private static func nativeWindows() -> Set<CGWindowID> {
+        let windows = CGWindowListCopyWindowInfo([.excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let pid = NSRunningApplication.runningApplications(withBundleIdentifier: Permission.chromeID).first?.processIdentifier
+        return Set(windows.compactMap {
+            guard let pid, $0[kCGWindowOwnerPID as String] as? pid_t == pid,
+                  $0[kCGWindowLayer as String] as? Int == 0 else { return nil }
+            return $0[kCGWindowNumber as String] as? CGWindowID
+        })
+    }
+
+    static func open(_ address: String, in view: NSView) async throws -> WindowSource {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Permission.chromeID) else {
             throw AttachError(reason: "Install Google Chrome to use Chrome panes or select WebKit in Settings.")
         }
@@ -142,19 +174,41 @@ enum Chrome {
         }
         let setURL = address.isEmpty ? "" : "set URL of active tab of win to \(try literal(address))"
         try Task.checkCancellation()
+        // Record the native window set before launching. Existing Chrome
+        // windows can have identical titles and occupy the same rectangle.
+        let before = nativeWindows()
+        guard let parent = view.window else { throw CancellationError() }
+        let frame = parent.convertToScreen(view.convert(view.bounds, to: nil))
+        let top = (NSScreen.screens.first?.frame.height ?? 0) - frame.maxY
+        let bounds = frame.width > 0 ? "set bounds of win to {\(Int(frame.minX)), \(Int(top)), \(Int(frame.maxX)), \(Int(top + frame.height))}" : ""
         let response = try run("""
             set win to make new window
+            \(bounds)
             \(setURL)
-            return id of win as integer
+            return {id of win as integer, id of active tab of win as integer, bounds of win}
             """)
-        let id = Int(response.int32Value)
-        parent?.orderFrontRegardless()
-        for _ in 0..<16 {
-            try await Task.sleep(for: .milliseconds(160))
-            if var item = try tabs(in: await WindowSource.windows()).first(where: { $0.browserWindow == id }) {
-                item.page = address
-                return item
+        let id = Int(response.atIndex(1)?.int32Value ?? 0)
+        let createdID = Int(response.atIndex(2)?.int32Value ?? 0)
+        guard id > 0, createdID > 0 else { throw AttachError(reason: "Chrome returned an invalid tab.") }
+        var connected = false
+        defer { if !connected { try? close(createdID, in: id) } }
+        if !NSApp.isHidden && !parent.isMiniaturized { parent.orderFrontRegardless() }
+        guard let rect = response.atIndex(3) else { throw AttachError(reason: "Missing Chrome window frame.") }
+        let target = CGRect(x: coordinate(rect, 1), y: coordinate(rect, 2),
+                            width: coordinate(rect, 3) - coordinate(rect, 1),
+                            height: coordinate(rect, 4) - coordinate(rect, 2))
+        for _ in 0..<12 {
+            try Task.checkCancellation()
+            let fresh = nativeWindows().subtracting(before)
+            let matches = fresh.filter { windowFrame($0)?.near(target) == true }
+            if matches.count == 1, let window = matches.first,
+               let app = NSRunningApplication.runningApplications(withBundleIdentifier: Permission.chromeID).first {
+                connected = true
+                return WindowSource(window: window, pid: app.processIdentifier, application: "Google Chrome",
+                                    title: "Google Chrome", bundle: Permission.chromeID, tabID: createdID,
+                                    browserWindow: id, appPath: app.bundleURL?.path, page: address)
             }
+            try await Task.sleep(for: .milliseconds(100))
         }
         throw AttachError(reason: "Chrome opened but its window could not be matched. Choose the tab in Attach to Workspace.")
     }

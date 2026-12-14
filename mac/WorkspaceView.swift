@@ -2,10 +2,17 @@ import SwiftUI
 
 struct WorkspaceView: View {
     @ObservedObject var workspace: Workspace
-    @State private var sidebarWidth: CGFloat = 222
     @State private var originalWidth: CGFloat?
     @State private var showHelp = false
     @State private var query = ""
+
+    private var minimumSize: CGSize {
+        guard let state = workspace.state else { return .zero }
+        let tree = workspace.zoom == nil ? state.tab.root : state.pane
+        let gutter: CGFloat = workspace.sidebar == nil ? 51 : 56 + workspace.sidebarWidth
+        return CGSize(width: gutter + tree.minimumSpan(vertical: false, sizes: workspace.minimums),
+                      height: 87 + tree.minimumSpan(vertical: true, sizes: workspace.minimums))
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -14,14 +21,14 @@ struct WorkspaceView: View {
                 HStack(spacing: 0) {
                     activityBar
                     if let name = workspace.sidebar {
-                        sidebar(name, state).frame(width: sidebarWidth)
+                        sidebar(name, state).frame(width: workspace.sidebarWidth)
                         Color.clear.frame(width: 5).contentShape(Rectangle())
                             .onHover { inside in
                                 if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
                             }
                             .gesture(DragGesture(coordinateSpace: .global).onChanged { drag in
-                                if originalWidth == nil { originalWidth = sidebarWidth }
-                                sidebarWidth = min(440, max(160, (originalWidth ?? 222) + drag.translation.width))
+                                if originalWidth == nil { originalWidth = workspace.sidebarWidth }
+                                workspace.sidebarWidth = min(440, max(160, (originalWidth ?? 222) + drag.translation.width))
                             }.onEnded { _ in originalWidth = nil })
                     }
                     VStack(spacing: 0) {
@@ -36,9 +43,13 @@ struct WorkspaceView: View {
                     .padding(.trailing, 7)
                 }
                 .padding(.bottom, 7)
-            } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
+            } else {
+                ProgressView("Restoring workspace…").controlSize(.small)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
         .background(Ink.chrome).foregroundStyle(Ink.text)
+        .onChange(of: minimumSize, initial: true) { workspace.constrain(to: minimumSize) }
         .font(.system(size: 13)).ignoresSafeArea().preferredColorScheme(.dark)
         .sheet(isPresented: Binding(get: { workspace.chooser != nil }, set: { if !$0 { workspace.chooser = nil } })) {
             if let operation = workspace.chooser, operation.hasPrefix("attach-") {

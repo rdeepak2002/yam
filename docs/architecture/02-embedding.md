@@ -27,9 +27,28 @@ Pointer events include the target PID, window number, global and local coordinat
 
 ### Chrome identity and rendering
 
-The picker matches an ordinary Chrome window to ScreenCaptureKit by geometry and disambiguates by its current title. It skips ambiguous matches and excludes Incognito from the tab list. The selected tab ID stays independent of tab order, caption changes and duplicate URLs. Switching away from a borrowed tab pauses the display. Reconnect selects it again. Release restores the previously active tab if the selection has not changed. A closed tab can reopen its last HTTP(S) URL, losing any unsaved page state. This differs from reconnecting to a surviving tab. New browser panes remember their engine individually and share the same SSH forwarding logic.
+The picker matches an ordinary Chrome window to ScreenCaptureKit by geometry and disambiguates by its current title. It skips ambiguous matches and excludes Incognito from the tab list. The selected tab ID stays independent of tab order, caption changes and duplicate URLs. The pane follows the active tab in the attached window. New tabs and previously selected tabs form an ordered group, keyed by Chrome ID. Unvisited sibling URLs stay out of the saved group. Release restores the previously active tab if the selection has not changed. A closed tab can reopen its last HTTP(S) URL, losing any unsaved page state. This differs from reconnecting to a surviving tab. New browser panes remember their engine individually and share the same SSH forwarding logic.
 
 An opaque window over Chrome caused page content to stop updating while the tab title still changed. A near-opaque host allows Chrome to keep rendering. In a two-tab test the background tab retained its ID, unsaved note and connection count. The next click advanced that count from two to three. Release returned to the sibling New Tab. Closing the source tab reopened its saved URL under the same YAM pane ID.
+
+### Who closes each window
+
+Only the Mac launcher can create an ownership record. It checks the process, launch date, bundle ID and window number before closing. Chrome records the IDs returned by its tab creation commands. A new tab created manually stays open when YAM closes, even if it shares the same window. YAM reuses surviving IDs when possible. A cold reopen recreates saved HTTP(S) pages in tab order and restores the selected page. The preview route translates each tunneled address to the new local listener. This restores URLs and selection. It cannot reconstruct unsaved form state after a tab is destroyed.
+
+```mermaid
+flowchart TD
+    Close["Close pane or quit YAM"] --> Stop["Stop capture and restore native geometry"]
+    Stop --> Check{"Known owner still alive?"}
+    Check -->|No| Leave["Leave the window alone"]
+    Check -->|Yes| Type{"Source type"}
+    Type -->|Chrome| Tabs["Close only IDs explicitly created by YAM"]
+    Type -->|Borrowed window| Leave
+    Type -->|Created window| Count{"YAM launched the app and owns its only window?"}
+    Count -->|Yes| Quit["Request normal app quit"]
+    Count -->|No| Button["Request close on that exact window"]
+```
+
+Unsaved changes can cause the application to prompt or refuse closure. YAM never force quits it. Forced termination of YAM itself cannot run this cleanup. A later launch checks the recorded identities again. The workspace remembers its frame, sidebar, collapse state, zoom and measured minimum dimensions independently of process state. It waits for a first video frame before fading in captured content and respects Reduce Motion.
 
 ### Verification gates
 

@@ -23,11 +23,8 @@ enum ApplicationSource {
         throw AttachError(reason: "Could not find \(name). Install it in Applications or use its bundle ID.")
     }
 
-    static func resolve(_ name: String, previous: WindowSource?, launch: Node.Launch?, parent: NSWindow?) async throws -> WindowSource {
-        if let address = previous?.page ?? launch?.url,
-           previous?.tabID != nil || ["google chrome", "com.google.chrome"].contains(name.lowercased()) {
-            return try await Chrome.open(address, parent: parent)
-        }
+    static func resolve(_ name: String, previous: WindowSource?, launch: Node.Launch?, parent: NSWindow?,
+                        createdWindow: (SourceLease) -> Void) async throws -> WindowSource {
         if previous == nil && launch?.file == nil && launch?.url == nil {
             let matches = try await WindowSource.windows().filter { $0.application.caseInsensitiveCompare(name) == .orderedSame }
             if matches.count == 1 { return matches[0] }
@@ -60,6 +57,7 @@ enum ApplicationSource {
             throw AttachError(reason: "Choose the right \(name) document from the window picker.")
         }
         let config = NSWorkspace.OpenConfiguration()
+        let alreadyRunning = NSRunningApplication.runningApplications(withBundleIdentifier: bundle)
         config.activates = false
         config.addsToRecentItems = false
         let app: NSRunningApplication
@@ -75,6 +73,11 @@ enum ApplicationSource {
             let list = try await WindowSource.windows().filter { $0.pid == app.processIdentifier && $0.bundle == bundle }
             let created = list.filter { item in !windows.contains { $0.window == item.window } }
             if let target = match(list) ?? (created.count == 1 ? created.first : nil) {
+                if created.contains(where: { $0.window == target.window }), var lease = SourceLease(target) {
+                    lease.launchedApp = !alreadyRunning.contains(app)
+                    lease.createdWindow = true
+                    createdWindow(lease)
+                }
                 if NSApp.isActive { parent?.orderFrontRegardless() }
                 return target
             }

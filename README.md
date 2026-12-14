@@ -25,7 +25,9 @@ Attach a window from the left rail. For an existing Chrome tab, select **Chrome 
 
 ![An existing Google Chrome tab with an unsaved note alongside a Ghostty terminal](docs/chrome-tab.png)
 
-For new panes and agent previews, choose **Settings → Browser**. The default is WebKit. Google Chrome uses the installed app in a dedicated window. Changing the default leaves existing panes alone.
+For new panes and agent previews, choose **Settings → Browser**. The default is WebKit. Google Chrome uses the installed app in a dedicated window. Changing the default leaves existing panes alone. You can switch tabs inside an attached Chrome window. The pane remembers selected pages, their order and the active tab. YAM closes the specific tabs it created on pane close or quit. Manually opened Chrome tabs stay open.
+
+![WebSocket live reload in the installed Google Chrome browser with a Linux terminal](docs/chrome-ssh.png)
 
 ## Run on macOS
 
@@ -45,7 +47,7 @@ Startup checks Screen Recording and Accessibility before opening a workspace. Wh
 
 </details>
 
-YAM starts with a Ghostty terminal in the launch folder. Use ⌘N for a space, ⌘T for a tab, ⌘D for a right split or ⇧⌘D for a downward split. Add Option to pick a preset. Switch spaces with ⌘1–9, tabs with ⌥1–9 and panes with ⌘[ or ⌘]. Drag a divider to resize. Quit preserves running tmux sessions and the last WebKit address. Closing a terminal ends its session.
+YAM starts with a Ghostty terminal in the launch folder. Use ⌘N for a space, ⌘T for a tab, ⌘D for a right split or ⇧⌘D for a downward split. Add Option to pick a preset. Switch spaces with ⌘1–9, tabs with ⌥1–9 and panes with ⌘[ or ⌘]. Drag a divider to resize. Quit preserves running tmux sessions, the last WebKit address, the workspace layout and each pane’s launch details. Closing a terminal ends its session.
 
 If the work machine restarted, YAM restores recent terminal output and per-pane zsh or bash history. Interactive `nvim` can also restore tabs, splits, cursor position and unsaved edits. See [recovery limits and storage](docs/architecture/06-terminal-recovery.md).
 
@@ -62,7 +64,7 @@ The sidebar lists tabs under Spaces. Click the disclosure arrow to collapse the 
 
 Use the window button on the left rail to select an existing window or Chrome tab. Screen Recording allows the live view. Accessibility allows resizing and interaction. Chrome tab selection also requires Automation permission for Google Chrome. The gear button opens Settings. Focused app panes receive shortcuts by default. The gear in an app pane overrides that choice. Click a different pane to return to YAM shortcuts.
 
-The app window feature is experimental. YAM owns the split size when auto-fit is enabled. Use the divider grip to resize or double-click it to reset. Some applications require native focus and may change the macOS menu bar. Use Show Original Window for a separate dialog. See [window behavior and limitations](docs/architecture/02-embedding.md) and the [scenario checklist](docs/window-tests.md).
+The app window feature is experimental. YAM owns the split size when auto-fit is enabled. Use the divider grip to resize or double-click it to reset. Some applications require native focus and may change the macOS menu bar. Use Show Original Window for a separate dialog. YAM releases borrowed windows and requests a normal close for windows it created. Apps may ask you to save. See [window behavior and limitations](docs/architecture/02-embedding.md) and the [scenario checklist](docs/window-tests.md).
 
 From a YAM terminal try these commands, substituting your SSH alias.
 
@@ -93,6 +95,7 @@ bash scripts/ghostty.sh
 cargo build --locked
 cargo test --locked
 cargo clippy --all-targets --locked -- -D warnings
+xcrun swiftc -swift-version 6 mac/ChromeGroup.swift tests/ChromeGroupTests.swift -o .build/chrome-tests && .build/chrome-tests
 python3 tests/mcp.py
 python3 tests/sessions.py
 python3 tests/recovery.py
