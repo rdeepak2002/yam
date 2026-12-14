@@ -41,6 +41,7 @@ struct ProjectReply: Decodable, Sendable {
     var agents: [String]?
     var items: [FileItem]?
     var partial: Bool?
+    var retryAfterMs: Int?
     var outsideRepository: Bool?
 }
 

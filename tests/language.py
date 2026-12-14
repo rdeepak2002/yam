@@ -4,10 +4,64 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 
 from sessions import cli, executable, server
+
+
+def replay_indexing(root):
+    """A cold server returns no problems twice, then cancels, then succeeds."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from runtime.language import Server
+
+    path = root / "src/lib.rs"
+    uri = path.as_uri()
+    sent = []
+    replies = []
+
+    class Replay(Server):
+        def __init__(self):
+            self.documents = {}
+            self.diagnostics = {}
+            self.pulls = {}
+            self.sequence = 0
+            self.capabilities = {"diagnosticProvider": {}}
+            self.started = time.monotonic()
+            self.busy = {"index"}
+
+        def send(self, **message):
+            if message["method"] == "textDocument/diagnostic":
+                sent.append(message["id"])
+
+        def receive(self, deadline):
+            return replies.pop(0) if replies else None
+
+    worker = Replay()
+    args = dict(path="src/lib.rs", background="1", op="diagnostics")
+    old = worker.query(dict(args, text="before"), "rust", path)
+    new = worker.query(dict(args, text="after"), "rust", path)
+    assert old["revision"] != new["revision"] and len(sent) == 2
+    problem = dict(range=dict(start=dict(line=2, character=0), end=dict(line=2, character=1)),
+                   message="missing name", severity=1)
+    worker.handle(dict(id=sent[0], result=dict(items=[problem])))
+    assert not worker.diagnostics and worker.pulls[uri] == sent[1]
+    for poll in range(1, 10):
+        if poll in (1, 5):
+            replies.append(dict(id=sent[-1], result=dict(items=[])))
+        if poll == 7:
+            replies.append(dict(id=sent[-1], error=dict(code=-32802)))
+        if poll == 9:
+            replies.append(dict(method="textDocument/publishDiagnostics",
+                                params=dict(uri=uri, version=int(new["revision"]), diagnostics=[])))
+            replies.append(dict(id=sent[-1], result=dict(items=[problem])))
+        result = worker.query(dict(args, revision=new["revision"], poll=str(poll)), "rust", path)
+        if poll < 9:
+            assert result.get("partial"), result
+    assert len(sent) == 5 and result["items"][0]["line"] == 3, (sent, result)
+    worker.query(dict(args, op="close"), "rust", path)
+    assert not worker.pulls and not worker.diagnostics
 
 
 def exercise(root):
@@ -60,12 +114,14 @@ def exercise(root):
             pending = request("diagnostics", broken, background="1")
             assert request("definition", broken)["items"] == declaration
             assert request("diagnostics", revision=clean["revision"], background="1") == {}
-            for poll in range(24):
+            for poll in range(1, 11):
                 if not pending.get("partial"):
                     break
-                time.sleep(0.12)
+                delay = pending["retryAfterMs"]
+                assert 100 <= delay <= 4000, pending
+                time.sleep(delay / 1000)
                 pending = request("diagnostics", revision=pending["revision"], background="1",
-                                  recheck="1" if poll == 13 else "0")
+                                  poll=str(poll))
             assert any(row["severity"] == 1 for row in pending.get("items", [])), pending
             issues = request("diagnostics", original + "fn incomplete(\n")["items"]
             assert any(row["severity"] == 1 and row["line"] >= 3 for row in issues), issues
@@ -110,6 +166,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory(prefix="yam language ") as folder:
         os.environ.update(YAM_HOME=home, YAM_CWD=folder)
         os.environ.pop("YAM_PANE", None)
+        replay_indexing(Path(folder))
         with server():
             exercise(Path(folder))
             if shutil.which("clangd"):

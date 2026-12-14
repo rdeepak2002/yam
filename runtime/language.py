@@ -11,6 +11,11 @@ import time
 from urllib.parse import unquote, urlparse
 
 
+# Follow-up reads pass only the path, revision and poll number. Leave a
+# final read after the last pull so late replies can be collected.
+DIAGNOSTIC_DELAYS_MS = (120, 240, 480, 800, 1500, 2000, 3000, 4000, 2000)
+
+
 # Only launch known programs with fixed arguments. Do not install packages,
 # search project-local binaries or accept a command from the document.
 SERVERS = {
@@ -212,20 +217,30 @@ class Server:
                 return {}
         else:
             self.sync(uri, language, request["text"], wait=False)
-        # During project discovery a server may clear the previous errors
-        # and answer the first pull before checking the new buffer. A later
-        # poll can ask again, with at most one pending pull per document.
-        check = "revision" not in request or request.get("recheck") == "1"
-        if check and not self.diagnostics.get(uri) and self.can_pull() and uri not in self.pulls:
+        # Project discovery can race several empty or cancelled replies.
+        # Drain queued responses before deciding whether to repeat a pull.
+        poll = int(request.get("poll", 0))
+        if poll:
+            self.pump(0.01, lambda: bool(self.diagnostics.get(uri)))
+        if (poll in (0, 4, 6, 8) and not self.diagnostics.get(uri)
+                and self.can_pull() and uri not in self.pulls):
             self.sequence += 1
             self.pulls[uri] = self.sequence
             self.send(id=self.sequence, method="textDocument/diagnostic",
                       params=dict(textDocument=dict(uri=uri)))
-        self.pump(0.01, lambda: False)
+        if not poll:
+            self.pump(0.01, lambda: bool(self.diagnostics.get(uri)))
         issues = self.diagnostics.get(uri)
         if issues:
             return diagnostic_items(request["path"], issues)
-        return dict(partial=True, revision=str(self.documents[uri][0]))
+        if not 0 <= poll < len(DIAGNOSTIC_DELAYS_MS):
+            return {}
+        # A warm, idle server with a clean report needs no more retries.
+        if (poll >= 5 and time.monotonic() - self.started > 15 and not self.busy
+                and uri in self.diagnostics and uri not in self.pulls):
+            return dict(items=[])
+        return dict(partial=True, revision=str(self.documents[uri][0]),
+                    retryAfterMs=DIAGNOSTIC_DELAYS_MS[poll])
 
     def query(self, request, language, file):
         op = request["op"]

@@ -39,7 +39,9 @@ After 550 ms without typing, the editor sends unsaved text up to 512 KiB to the 
 
 ## Evidence
 
-During initial indexing, rust-analyzer published an empty diagnostic list for a new version with a syntax error. A pull for that same version returned two problems. The explicit check now consults the pull provider after an empty publication. The automatic check can request one additional report before its final read. Both paths still ignore replaced versions.
+During initial indexing, rust-analyzer published an empty diagnostic list for a new version with a syntax error. A pull for that same version returned two problems. The explicit check now consults the pull provider after an empty publication. The automatic check processes messages for up to 10 ms per visit. While indexing, it can request a report at the start and again after roughly 1.6, 5 and 12 seconds, with at most one pull outstanding for that revision. It stops after nine follow-up reads or sooner when an issue arrives. A warm, idle server can finish a clean check after about three seconds. Both the Mac and the integration test take their delays from the worker.
+
+The indexing regression test replays an obsolete response, two empty reports and a cancellation before the final pull returns a problem. Five consecutive real Rust and C++ runs passed with separate temporary caches and a single Cargo build job. A separate SSH test ran the worker and clangd against a temporary project on Linux. Implementation, type and active parameter checks passed. The test removed the temporary compiler and project.
 
 Run `cargo build --locked` and `RUSTUP_TOOLCHAIN=1.100.1 python3 tests/language.py`. The CLI checks a temporary Rust crate for definitions, implementations, types, parameter help, docs, references, completion after an emoji, unsaved syntax errors and stale diagnostic replies. When clangd is available the test also checks a C++ implementation, type and active parameter.
 

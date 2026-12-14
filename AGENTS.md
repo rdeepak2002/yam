@@ -10,6 +10,8 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ### Current release checks
 
+- [x] Reproduced early empty Rust reports and fixed the follow-up schedule after the [integration job](https://github.com/rdeepak2002/yam/actions/runs/49265974941) failed during indexing. Replayed a cancelled pull and tested five cold Rust and C++ projects locally. Verified C++ navigation and parameter info with a temporary clangd on Linux over SSH.
+- [x] Verified development build 9 on the physical Duo over USB. Both wireless device flags were on. The mobile and Mac installer jobs passed in [run 49265974941](https://github.com/rdeepak2002/yam/actions/runs/49265974941). Unplugged deployment is still a separate check.
 - [x] Retested mobile search in landscape with two previews. Filtering to Test 34 kept input directed to Claude. Clearing the search revealed the selected panel at row 100 again. Tapping the alert opened a separate sheet. Verified two image transfers for 200 steady refreshes on that loopback connection.
 - [x] Build 9 keeps a selected panel in view, caps alert banners at two lines and opens the full received message on tap. Verified both appearances against 101 panels in the iPad Simulator. The two panels each refreshed ten times with two images sent in total. Tested selection across identically named spaces and measured the [lookup cost](docs/performance.md).
 - [x] Reproduced a CI failure where rust-analyzer cleared errors before returning two real problems for the same version. Fixed the explicit check, added a bounded background recheck and ran the Rust and C++ integration tests five times locally.

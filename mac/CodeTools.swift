@@ -136,19 +136,17 @@ extension EditorModel {
                 guard let self, let workspace, editor?.window != nil, snapshot == text else { return }
                 let worker = workspace.languageWorker(for: pane)
                 var request = ["path": pane.source, "text": snapshot, "background": "1"]
-                let delays = [0, 120, 240, 480, 800, 1500]
-                for (index, delay) in delays.enumerated() {
-                    if delay > 0 { try await Task.sleep(for: .milliseconds(delay)) }
+                for poll in 1...10 {
                     guard !Task.isCancelled, editor?.window != nil, snapshot == text else { return }
-                    // Ask once more after indexing. Keep the last poll for the reply.
-                    if index == delays.count - 2 { request["recheck"] = "1" }
                     let result = try await worker.request("diagnostics", request)
                     guard !Task.isCancelled, snapshot == text else { return }
-                    guard result.partial == true, let version = result.revision else {
+                    guard result.partial == true, let version = result.revision,
+                          let delay = result.retryAfterMs, (100...4000).contains(delay) else {
                         displayDiagnostics(result.items ?? [])
                         return
                     }
-                    request = ["path": pane.source, "revision": version, "background": "1"]
+                    request = ["path": pane.source, "revision": version, "background": "1", "poll": String(poll)]
+                    try await Task.sleep(for: .milliseconds(delay))
                 }
             } catch {
                 // The explicit Check for Problems action surfaces connection
