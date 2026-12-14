@@ -7,9 +7,23 @@
 
 YAM lets agents build a persistent workspace around you. Ask an agent over SSH to run your app and show you a preview. The server runs remotely, the browser opens on your Mac, and you can keep a native app like Blender alongside both. Each space holds tabs with resizable panels.
 
-![YAM rendering a Linux web service beside its SSH terminal](docs/ssh-preview.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/gallery/blender-dark.png">
+  <img src="docs/gallery/blender-light.png" alt="The Pulse drum machine open in Blender next to a live Rust test run in Ghostty">
+</picture>
 
-The screenshot shows the Mac rendering an app served from a Linux machine. The remote terminal requested a new browser pane with `yam preview`. The button in that browser sent a second request over SSH.
+The Soundstage space keeps a Rust mixer and its Blender model together. Press ⌘2 to switch to Interview Prep and ⌥2 to jump from a lesson to its tests.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/gallery/lesson-dark.png">
+  <img src="docs/gallery/lesson-light.png" alt="An interactive causal attention lesson alongside its Python implementation in the same space">
+</picture>
+
+## Let an agent set up the space
+
+Ask an agent to show you its work. Here a real Codex session on Linux opened a trail guide in the Mac’s local browser. The button on the rendered page sent a request back through the SSH tunnel.
+
+![Remote Codex opening the trail guide on the Mac](docs/gallery/remote-agent.png)
 
 <details>
 <summary>Remote agent inspection and live reload</summary>
@@ -27,11 +41,6 @@ The Linux server sent a WebSocket message that reloaded this page on the Mac.
 ## Use an existing app
 
 The split controls the window size. YAM fits managed Chrome windows by window ID and keeps fixed-size apps like Calculator at their natural size when there’s room.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/gallery/blender-dark.png">
-  <img src="docs/gallery/blender-light.png" alt="The Pulse drum machine open in Blender next to a live Rust test run in Ghostty">
-</picture>
 
 Drag a control in the Blender viewport, then click the terminal to continue working. The original app keeps its own appearance while YAM changes themes. This example uses an original drum machine scene. After a restart YAM reopened its saved .blend file and the shell in the same split.
 
@@ -75,7 +84,10 @@ After onboarding, **choose what YAM can access**. Screen Recording and Accessibi
 
 **[Whisker Quest](https://github.com/rdeepak2002/yam-whisker-quest)** turns your agents into an animated party of cats. Requests for input wake their cats. Choose Camp to rest or Travel to explore the next landscape. The app checks for signed updates on launch while the theme is active. The drawing language runs in a separate sandbox. [Create your own theme](docs/themes.md).
 
-![Whisker Quest at camp](https://raw.githubusercontent.com/rdeepak2002/yam-whisker-quest/46cfdeb37482260dc69e3cd3c2c11d3a9f20025f/camp.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/gallery/whisker-quest-dark.gif">
+  <img src="docs/gallery/whisker-quest-light.gif" alt="Whisker Quest running above the Soundstage workspace">
+</picture>
 
 New panels open a selector. Press Return for Terminal (Ghostty), use ↑/↓ or J/K and Return, or press a displayed number. The list includes Changes (Diff) and the supported agent executables found on the selected machine. Choose **Settings → Panels** to reorder choices or skip the list with another default. The globe in a terminal header opens your chosen browser in place and keeps the terminal running in the next tab.
 
@@ -144,9 +156,19 @@ In **Settings → General**, choose **Built-in editor** and enable **Use Vim key
 
 Choose **Settings → General → Editor → Terminal command** for an external editor. Set the executable to `nvim` and arguments to `.` for a directory. Selecting a file substitutes its relative path for `.` or appends it to the argument list. The editor runs in Ghostty on the same host as the project.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/gallery/editor-dark.png">
+  <img src="docs/gallery/editor-light.png" alt="Project tree and Rust source in the built-in editor">
+</picture>
+
 **Changes** (⌘⇧G) goes directly to the review for the current Git worktree. Press it again to refresh. Reopening Changes in the same space returns to the review for that project and machine. Review the index, working tree and untracked files separately. Filter by path, switch between **Unified** and **Split**, or expand context with the blue gutter control. Use the gear to hide whitespace changes or read the original patch. **Viewed** belongs to a specific patch. Refresh rechecks those patches. [How projects work](docs/architecture/07-projects.md)
 
 Click a line number or the blue **+** to comment on either side. Submit with ⌘Return. The speech bubbles open the review history, including resolved and outdated comments. YAM stores comments with the space. Its agents can read open comments with `yam inspect`, including over SSH. Nothing is posted to GitHub.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/gallery/review-dark.png">
+  <img src="docs/gallery/review-light.png" alt="An open code review asking for a negative peak test on the new limiter">
+</picture>
 
 **Needs attention** appears below Spaces when an agent finishes a turn or asks for input. Select the request to jump to its pane and clear the alert. An unanswered question takes priority over a completion message. The bell opens **Settings → Notifications** with pending alerts. Machines and Keyboard Shortcuts also open directly in Settings. Spaces stays in place. Click an alert to jump to the pane. YAM uses [Herdr’s original request and completion sounds](https://github.com/motionharvest/herdr/tree/9ec969d61593c09a0e9f823495c3725a0dc7e039/assets/sounds). Requests play even in the focused pane. A completion chimes when you are away from that pane. Settings has separate controls for notifications and sound. Turning notifications off silences the sound and keeps pending messages available in the list.
 
@@ -154,8 +176,10 @@ Click a line number or the blue **+** to comment on either side. Submit with ⌘
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/gallery/mobile-dark.png">
-  <img width="280" alt="YAM Mobile showing a test completion alert and the shared terminal" src="docs/gallery/mobile-light.png">
+  <img alt="YAM Mobile showing the mixer tests and a Codex alert in a wide simulator layout" src="docs/gallery/mobile-light.png">
 </picture>
+
+The wide preview shows the same Soundstage session in an 890 × 626 point simulator layout. Physical Duo testing is still open.
 
 Open [the iOS project](ios/YAMMobile.xcodeproj) in Xcode and choose an iPhone or simulator. Device builds need your own signing team. In **Settings → Mobile** on the Mac, choose a network and the terminals you want to share. Start sharing, then scan the pairing code or paste it in YAM Mobile. The simulator can connect using **This Mac**.
 
@@ -200,10 +224,10 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 ### Project root
 
 - [ ] [`.gitignore`](.gitignore) · AI-generated <!-- 984779415fcfcc31b04475794cf6778852408c47 -->
-- [ ] [`AGENTS.md`](AGENTS.md) · AI-generated <!-- 555eff8f4419f41640d4a3bbd228ecfec0362673 -->
+- [ ] [`AGENTS.md`](AGENTS.md) · AI-generated <!-- 1c377c4bb756f1e32cac873f1b886bcdfe6e23df -->
 - [ ] [`Cargo.lock`](Cargo.lock) · Generated by Cargo <!-- 2a05f03178ee26837812b43f00891b2df3436cdf -->
 - [ ] [`Cargo.toml`](Cargo.toml) · AI-generated <!-- e04c6ccd9fd0ff7286cf505374fc948d3ffeccfe -->
-- [ ] [`README.md`](README.md) · AI-generated <!-- 4add226b62e2eb5ef7f5bcbf94f509727ac81a579c352bcdb92717fb98067ede -->
+- [ ] [`README.md`](README.md) · AI-generated <!-- 6a1e7beff515b6d9ff8e489528dc95c3b23b06e270fd9442bf64d19214c14355 -->
 - [ ] [`rust-toolchain.toml`](rust-toolchain.toml) · AI-generated <!-- 773014d59100149157dabbdd4d90a492701edebe -->
 
 ### docs/
@@ -236,20 +260,31 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`docs/architecture/03-sessions.md`](docs/architecture/03-sessions.md) · AI-generated <!-- 5a884a205df6b84db66aeab3af4473494fda3a68 -->
 - [ ] [`docs/architecture/04-agent-control.md`](docs/architecture/04-agent-control.md) · AI-generated <!-- 823274ee1f8cc0a69cf6775587b66d8a97092099 -->
 - [ ] [`docs/architecture/05-permissions.md`](docs/architecture/05-permissions.md) · AI-generated <!-- adbd446e1aa7e66280c96f6068d3543d586dafee -->
-- [ ] [`docs/architecture/06-terminal-recovery.md`](docs/architecture/06-terminal-recovery.md) · AI-generated <!-- 20b263a3c6330e38170d69904f86c95e49eae8aa -->
+- [ ] [`docs/architecture/06-terminal-recovery.md`](docs/architecture/06-terminal-recovery.md) · AI-generated <!-- 83b165245331deac03d5f1cdac0ab67ca9583c3d -->
 - [ ] [`docs/architecture/07-projects.md`](docs/architecture/07-projects.md) · AI-generated <!-- 35039fc76b80f89d417d05749acb65795f6bdce1 -->
 - [ ] [`docs/architecture/08-appearance.md`](docs/architecture/08-appearance.md) · AI-generated <!-- 9ad830f6fcde11ffaf7f1f59eaf537dfa4e7cef7 -->
 - [ ] [`docs/architecture/09-language-tools.md`](docs/architecture/09-language-tools.md) · AI-generated <!-- 84a10c5bc86f0c0f37708ea9d4c0432f7f1996b2 -->
-- [ ] [`docs/architecture/10-mobile.md`](docs/architecture/10-mobile.md) · AI-generated <!-- 29acd5b48796549c0805372a0d6b2fa15172f0b0 -->
+- [ ] [`docs/architecture/10-mobile.md`](docs/architecture/10-mobile.md) · AI-generated <!-- 286f7918033f85b93c2254bb25aed3d9d60ec030 -->
 - [ ] [`docs/architecture/11-delivery.md`](docs/architecture/11-delivery.md) · AI-generated <!-- 745b932924105f75716b870c0336f179edb92775 -->
 - [ ] [`docs/architecture/README.md`](docs/architecture/README.md) · AI-generated <!-- 5079fb2e2deb263f0abe60c00175200d9cc2ef37 -->
 
 ### docs/gallery/
 
-- [ ] [`docs/gallery/blender-dark.png`](docs/gallery/blender-dark.png) · Demo capture <!-- 2884da2421f94e8511746343ae8ac31346cf8dca -->
-- [ ] [`docs/gallery/blender-light.png`](docs/gallery/blender-light.png) · Demo capture <!-- b1cb3f4ac49a9b3230fba29505edf0148d8aa811 -->
-- [ ] [`docs/gallery/mobile-dark.png`](docs/gallery/mobile-dark.png) · Demo capture <!-- d54a3ef8c2121ec2c77e61eaabaaa6e4277e1d8c -->
-- [ ] [`docs/gallery/mobile-light.png`](docs/gallery/mobile-light.png) · Demo capture <!-- 2d685493864bc44462753b90480bc6e3f002e399 -->
+- [ ] [`docs/gallery/blender-dark.png`](docs/gallery/blender-dark.png) · Demo capture <!-- b315f6e2949ac3ba3806a7dce5358bce90ef3a4c -->
+- [ ] [`docs/gallery/blender-light.png`](docs/gallery/blender-light.png) · Demo capture <!-- 320a15e78846a394710a14c52d6dfc687944a849 -->
+- [ ] [`docs/gallery/editor-dark.png`](docs/gallery/editor-dark.png) · Demo capture <!-- 623c669e600717cafed12c03b2324b1a004465a3 -->
+- [ ] [`docs/gallery/editor-light.png`](docs/gallery/editor-light.png) · Demo capture <!-- 675a617a0c059ac21f4ff5306df709064c4fed9d -->
+- [ ] [`docs/gallery/field-dark.png`](docs/gallery/field-dark.png) · Demo capture <!-- a463aa5c300eceef8be807cfb7891b78b216d979 -->
+- [ ] [`docs/gallery/field-light.png`](docs/gallery/field-light.png) · Demo capture <!-- 93272551f70cc1c1788117bd98be2034db131094 -->
+- [ ] [`docs/gallery/lesson-dark.png`](docs/gallery/lesson-dark.png) · Demo capture <!-- a133aa30cea25b414ae1a051ed4e9a85cecb36af -->
+- [ ] [`docs/gallery/lesson-light.png`](docs/gallery/lesson-light.png) · Demo capture <!-- c5c9d616645e5fbcef4c25d625d28636db2a4fe5 -->
+- [ ] [`docs/gallery/mobile-dark.png`](docs/gallery/mobile-dark.png) · Demo capture <!-- d1e97ab6417e302a206835caba1c61fc9e9287ff -->
+- [ ] [`docs/gallery/mobile-light.png`](docs/gallery/mobile-light.png) · Demo capture <!-- 06757bf1d38ec212e9d7b666ffdd21ed330d161b -->
+- [ ] [`docs/gallery/remote-agent.png`](docs/gallery/remote-agent.png) · Demo capture <!-- 46f0ec330f40dff3d0644d949cc9b35668d8ef6e -->
+- [ ] [`docs/gallery/review-dark.png`](docs/gallery/review-dark.png) · Demo capture <!-- 841e44338d4c543a6cda6236933076f029342a30 -->
+- [ ] [`docs/gallery/review-light.png`](docs/gallery/review-light.png) · Demo capture <!-- e1c9a2209c0adb9269a06958adeb2c35dc0aa474 -->
+- [ ] [`docs/gallery/whisker-quest-dark.gif`](docs/gallery/whisker-quest-dark.gif) · Demo capture <!-- 4e2e0a0444a933d10ecc33688d5d74fa2dc65af9 -->
+- [ ] [`docs/gallery/whisker-quest-light.gif`](docs/gallery/whisker-quest-light.gif) · Demo capture <!-- 8bf112c29274266614755a7fa92c7f3fa030691b -->
 
 ### ios/
 
@@ -360,7 +395,7 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`src/main.rs`](src/main.rs) · AI-generated <!-- 2842a513f9bcd8d8bc5de84bfd66164008db3a64 -->
 - [ ] [`src/review.rs`](src/review.rs) · AI-generated <!-- 8a1819ffeb6e882d13e7dabbb79346fee39b6384 -->
 - [ ] [`src/server.rs`](src/server.rs) · AI-generated <!-- efd49071135edbe03cfc250a80c5d7f201bd93f6 -->
-- [ ] [`src/session.rs`](src/session.rs) · AI-generated <!-- 907a4e36fdb245470cadba8adc50981fd2b22dc2 -->
+- [ ] [`src/session.rs`](src/session.rs) · AI-generated <!-- 3238bf2e91366a157483246cf00953ce2d5dd033 -->
 - [ ] [`src/workspace.rs`](src/workspace.rs) · AI-generated <!-- 1bbc2ad4ee71f23658b406fe7976f09b379cdfed -->
 
 ### tests/
@@ -380,7 +415,7 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`tests/mcp.py`](tests/mcp.py) · AI-generated <!-- 1db081ab4138204912931eb1b2b0926841a7e922 -->
 - [ ] [`tests/preview.py`](tests/preview.py) · AI-generated <!-- 39ed924a8413e3a274c958248e16f06d8e055ce2 -->
 - [ ] [`tests/project.py`](tests/project.py) · AI-generated <!-- 4c0549e247a74e4422dbffb91d6f85f39ca9132a -->
-- [ ] [`tests/recovery.py`](tests/recovery.py) · AI-generated <!-- 5f6da6023cd7c8070ea70785eb7652178d27ca04 -->
+- [ ] [`tests/recovery.py`](tests/recovery.py) · AI-generated <!-- 4021706e8751698080587068479b5402f8625be2 -->
 - [ ] [`tests/sessions.py`](tests/sessions.py) · AI-generated <!-- 17da0c279680bcf29f5d0d271fe93edea2d33107 -->
 - [ ] [`tests/themes.py`](tests/themes.py) · AI-generated <!-- 657281a8c279a4bba654d7b1867b59caeb72ed92 -->
 - [ ] [`tests/updates.py`](tests/updates.py) · AI-generated <!-- 1a25e808dadd943e2f8de41ed52e54123075b8c9 -->

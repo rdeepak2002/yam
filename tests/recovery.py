@@ -71,7 +71,14 @@ def exercise(temp, host, user_init):
                 assert prior["tabs"][0]["children"][1]["active"]
                 print("Saved Neovim tabs and unsaved edits", flush=True)
             else:
+                # A shell may still flush history after tmux acknowledges kill-server.
+                send("trap 'sleep 0.15; mkdir -p \"$YAM_DIR\"; echo saved >> \"$YAM_DIR/history\"; exit' HUP")
+                send("echo ready > \"$YAM_DIR/closing\"")
+                wait_for(lambda: read("closing").strip() == "ready", "exit hook")
                 cli("close", pane)
+                wait_for(lambda: machine("test", "!", "-e", root).returncode == 0, "pane cleanup")
+                time.sleep(0.3)
+                assert machine("test", "!", "-e", root).returncode == 0, "late history write"
                 return
         with server(), attached(pane, None):
             send(":call writefile([string(getpid())], $YAM_DIR .. '/live')")

@@ -32,4 +32,6 @@ The private tmux server listens for wheel events so scrollback remains available
 
 Run `python3 tests/recovery.py` and `python3 tests/recovery.py --user-init` with Neovim installed. They exercise the PTY, terminate only the test editor and tmux, verify two tabs, split, cursor, edits, an unnamed buffer and external conflict, then check cleanup. The `--ssh` variant covers remote output and shell history. In the Mac QA run the editor and tmux were stopped while YAM was closed. Reopening YAM restored two unsaved buffers with the cursor on the second line.
 
+Closing a terminal stops its dedicated tmux server. The cleanup process waits up to two seconds for the pane process to flush history before removing the directory. The SSH test installs a delayed shell exit hook and checks that the directory stays gone. Quitting the UI leaves the terminal and history in place.
+
 ![Recovered Neovim in the native Mac app](../nvim-recovered.png)

@@ -341,8 +341,18 @@ pub fn attach(root: &Path, pane: &Pane) -> Result<()> {
 pub fn cleanup(pane: &Pane) -> Result<()> {
     let status = shell(
         pane,
-        r#"tmux -L "yam-$YAM_PANE" kill-server 2>/dev/null || true
-rm -rf -- "$YAM_DIR""#,
+        r##"socket="yam-$YAM_PANE"
+pid=$(tmux -L "$socket" display-message -pt main '#{pane_pid}' 2>/dev/null) || pid=
+tmux -L "$socket" kill-server 2>/dev/null || true
+# tmux returns before the shell has finished writing history on SIGHUP.
+# Bound the wait in case the foreground program ignores the hangup.
+if [[ $pid =~ ^[1-9][0-9]*$ ]]; then
+    for ((i=0; i<40; i++)); do
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 0.05
+    done
+fi
+rm -rf -- "$YAM_DIR""##,
         false,
     )
     .stdin(Stdio::null())
