@@ -34,10 +34,45 @@ final class Probe: NSView {
     override func mouseDown(with event: NSEvent) { presses += 1; input(event) }
     override func mouseDragged(with event: NSEvent) { input(event) }
     override func mouseUp(with event: NSEvent) { input(event) }
-    override func rightMouseDown(with event: NSEvent) { status = "Context menu"; needsDisplay = true }
+    override func rightMouseDown(with event: NSEvent) {
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Toggle Circle Color", action: #selector(toggle), keyEquivalent: "").target = self
+        NSMenu.popUpContextMenu(menu, with: event, for: self)
+    }
+    @objc private func toggle() {
+        key.toggle()
+        status = key ? "Green" : "Blue"
+        needsDisplay = true
+        print("COLOR", status)
+        fflush(nil)
+    }
     override func scrollWheel(with event: NSEvent) { status = "Scroll \(event.scrollingDeltaY)"; needsDisplay = true }
-    override func keyDown(with event: NSEvent) { if event.keyCode == 0 { key.toggle(); needsDisplay = true } }
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 0 { toggle() }
+        if event.charactersIgnoringModifiers == "m" {
+            window?.setFrame(CGRect(x: 144, y: 160, width: 510, height: 380), display: true)
+        }
+        guard event.charactersIgnoringModifiers == "s", let window, window.attachedSheet == nil else { return }
+        let alert = NSAlert()
+        alert.messageText = "Change circle color?"
+        alert.informativeText = "This affects only the test window."
+        alert.addButton(withTitle: "Change Color")
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { [weak self] response in
+            print("DISMISSED", response.rawValue)
+            fflush(nil)
+            if response == .alertFirstButtonReturn { self?.toggle() }
+        }
+        print("SHEET", alert.window.windowNumber)
+        fflush(nil)
+    }
 }
+func reportFrame(_ window: NSWindow) {
+    let rect = window.frame
+    print("FRAME", window.windowNumber, rect.minX, rect.minY, rect.width, rect.height)
+    fflush(nil)
+}
+
 let app = NSApplication.shared
 app.setActivationPolicy(.regular)
 // The single-window test deliberately omits the minimize button. The twins
@@ -54,8 +89,15 @@ let windows = (0..<(twins ? 2 : 1)).map { index in
                        styleMask: style, backing: .buffered, defer: false)
     win.title = "YAM input test"
     win.contentView = view
+    for event in [NSWindow.didMoveNotification, NSWindow.didResizeNotification] {
+        NotificationCenter.default.addObserver(forName: event, object: win, queue: .main) { note in
+            guard let window = note.object as? NSWindow else { return }
+            reportFrame(window)
+        }
+    }
     win.makeFirstResponder(view)
     win.makeKeyAndOrderFront(nil)
+    reportFrame(win)
     print("WINDOW", win.windowNumber, getpid())
     fflush(nil)
     return win

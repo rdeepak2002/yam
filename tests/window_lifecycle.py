@@ -52,11 +52,36 @@ def exercise(app, root, bundle):
     def lease():
         return json.loads(settings.read_text()).get("leases", {}).get(pane)
 
+    def check_borrowed_window():
+        log = root / "geometry.log"
+
+        def frame():
+            return next(line.split()[1:] for line in reversed(log.read_text().splitlines())
+                        if line.startswith("FRAME "))
+
+        with log.open("w") as output:
+            borrowed = subprocess.Popen([binary], stdout=output, env=env)
+        try:
+            wait_for(lambda: "WINDOW " in log.read_text(), "borrowed window")
+            original = frame()
+            attached = yam("app", identifier)
+            # Observe the source process. A two-step fit can move before it resizes.
+            wait_for(lambda: frame()[-2:] != original[-2:], "native resize")
+            yam("close", attached)
+            wait_for(lambda: frame() == original, "original position and size")
+            assert borrowed.poll() is None
+            print("borrowed window resize and release passed")
+        finally:
+            if borrowed.poll() is None:
+                borrowed.terminate()
+            borrowed.wait(timeout=4)
+
     host = None
     subprocess.run([REGISTER, "-f", bundle], check=True)
     try:
         host = subprocess.Popen([app / "Contents/MacOS/YAM"], env=env)
         wait_for((root / "yam.sock").exists, "YAM startup with existing permissions", 12)
+        check_borrowed_window()
         for scenario in ("close during launch", "close after attach", "quit during launch"):
             pane = yam("app", identifier)
             started = wait_for(probes, "a new probe process")

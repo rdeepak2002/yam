@@ -51,6 +51,11 @@ final class EmbeddedWindow: NSView {
     private var placement: WindowPlacement?
     private let input = WindowInput()
     private var gesture = WindowGesture()
+    private var sheet: WindowTarget?
+    private var sheetBlocked = false
+    private var checkingMenu = false
+    private var pressedItem: AXUIElement?
+    private var nextSheetCheck = ContinuousClock.now
     private var routing = false
     private var orderCheck: Task<Void, Never>?
     private var queued = [CGEvent]()
@@ -136,9 +141,10 @@ final class EmbeddedWindow: NSView {
     }
 
     func fit() {
-        guard window != nil, !stopped, let placement, let workspace else { return }
+        guard window != nil, !stopped, let placement, let workspace, workspace.originalView !== self,
+              !gesture.dragging || NSEvent.pressedMouseButtons == 0 else { return }
         if workspace.settings.fitApps {
-            placement.fit(to: self)
+            placement.fit(to: self, retry: scheduleFit)
             if stream != nil, let applied = placement.applied { alignCapture(to: applied) }
         } else {
             placement.restore()
@@ -477,6 +483,7 @@ final class EmbeddedWindow: NSView {
                     recover("The original window closed.")
                     return
                 }
+                _ = updateSheet(for: source)
                 updateDocument()
                 do { try checkTab() } catch {
                     recover(error.localizedDescription)
@@ -486,7 +493,7 @@ final class EmbeddedWindow: NSView {
                     placement?.invalidateIfMoved(current)
                     fit()
                 }
-                if placement?.applied == nil { alignCapture(to: current) }
+                if placement?.applied == nil || workspace?.originalView === self { alignCapture(to: current) }
                 workspace?.updateOrder()
             }
         }
@@ -522,6 +529,10 @@ final class EmbeddedWindow: NSView {
     private func suspend() {
         orderCheck?.cancel()
         gesture = WindowGesture()
+        sheet = nil
+        sheetBlocked = false
+        checkingMenu = false
+        pressedItem = nil
         input.cancel(source)
         queued.removeAll()
         routing = false
@@ -561,14 +572,49 @@ final class EmbeddedWindow: NSView {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+    private func updateSheet(for source: WindowSource) -> Bool {
+        nextSheetCheck = .now + .milliseconds(150)
+        do {
+            let previous = sheet?.id
+            sheet = try placement?.sheet(for: source.pid)
+            if previous != sheet?.id { workspace?.keepSourceBehind(source, sheet: sheet?.id) }
+            if sheetBlocked {
+                sheetBlocked = false
+                show("", canRetry: false)
+            }
+            return true
+        } catch {
+            sheetBlocked = true
+            show(error.localizedDescription, canRetry: true)
+            return false
+        }
+    }
+
     private func pointer(_ event: NSEvent) {
         guard let source, stream != nil, !display.isHidden, event.cgEvent != nil,
               sourceRect.width > 0, sourceRect.height > 0 else { return }
         let local = convert(event.locationInWindow, from: nil)
         let button = event.type == .scrollWheel || event.type == .mouseMoved ? 0 : event.buttonNumber
-        guard let point = projection.point(local),
-              gesture.accepts(event.type, button: button, at: point, in: sourceRect) else { return }
         let down = [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type)
+        if down && !updateSheet(for: source) { return }
+        guard let point = projection.point(local) else { return }
+        let target = sheet ?? WindowTarget(id: source.window, frame: sourceRect)
+        if event.type == .leftMouseUp, let pressedItem {
+            self.pressedItem = nil
+            if let item = placement?.contextItem(at: point, pid: source.pid), CFEqual(item, pressedItem) {
+                AXUIElementPerformAction(item, kAXPressAction as CFString)
+            } else {
+                checkingMenu = true
+            }
+            return
+        }
+        if down {
+            let check = checkingMenu && sheet == nil && event.type == .leftMouseDown
+            checkingMenu = event.type == .rightMouseDown || event.modifierFlags.contains(.control)
+            pressedItem = check ? placement?.contextItem(at: point, pid: source.pid) : nil
+            if pressedItem != nil { return }
+        }
+        guard let destination = gesture.destination(event.type, button: button, at: point, in: target) else { return }
         if down {
             window?.makeFirstResponder(self)
             guard WindowInput.supported else {
@@ -580,16 +626,17 @@ final class EmbeddedWindow: NSView {
                 show("Allow Accessibility access for YAM to control this window.", canRetry: true)
                 return
             }
-            beginInput(source)
+            if destination.id == source.window { beginInput(source) }
         }
-        input.pointer(event, at: point, in: sourceRect, source: source) { forward($0, to: source) }
+        input.pointer(event, at: point, in: destination.frame, window: destination.id) { forward($0, to: source) }
         if down || [.leftMouseUp, .rightMouseUp, .otherMouseUp].contains(event.type) {
             // A background source can order itself forward on mouse-up.
             // Restore only the relative order, never activate either app.
             orderCheck?.cancel()
             orderCheck = Task { [weak self] in
                 do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
-                self?.workspace?.keepSourceBehind(source)
+                guard let self else { return }
+                workspace?.keepSourceBehind(source, sheet: sheet?.id)
             }
         }
     }
@@ -634,9 +681,16 @@ final class EmbeddedWindow: NSView {
 
     func showOriginal() {
         guard let source else { return }
-        workspace?.revealOriginal()
+        workspace?.revealOriginal(self)
         if let placement { placement.focus(source) }
         else { source.owner?.activate() }
+    }
+
+    func resumeFit() {
+        placement?.endOriginalInteraction()
+        // Repositioning during mouse-down would make mouse-up land at
+        // a different local point. Let layout run after this event.
+        scheduleFit()
     }
 
     func intercept(_ event: NSEvent) -> Bool {
@@ -647,7 +701,10 @@ final class EmbeddedWindow: NSView {
 
     private func keyboard(_ event: NSEvent) {
         guard let source, stream != nil, !display.isHidden else { return }
-        if let key = input.key(event, to: source) { forward(key, to: source) }
+        if event.type == .keyDown && !event.isARepeat,
+           .now >= nextSheetCheck || event.keyCode == 36 || event.keyCode == 53,
+           !updateSheet(for: source) { return }
+        if let key = input.key(event, to: sheet?.id ?? source.window) { forward(key, to: source) }
     }
     override func mouseDown(with event: NSEvent) { pointer(event) }
     override func mouseUp(with event: NSEvent) { pointer(event) }

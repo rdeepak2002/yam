@@ -10,9 +10,10 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ### Current release checks
 
-- [x] Native launch and cleanup. `python3 tests/window_lifecycle.py dist/YAM.app` exercises immediate panel close, normal close and quit while launching. Use an already authorized build. Separately verified that a newly opened sibling stayed at its original frame when the YAM panel closed. Confirm the temporary app and test profile are gone after each run.
+- [x] Native launch and cleanup. `python3 tests/window_lifecycle.py dist/YAM.app` compares the borrowed window’s own position and size before attachment and after release, then exercises immediate panel close, normal close and quit while launching. Use an already authorized build. Separately verified that a newly opened sibling stayed at its original frame when the YAM panel closed. Confirm the temporary app and test profile are gone after each run.
 
 - [x] Verified overlap refusal, reconnect, moved-document recovery text, fixed-size margins, drag release outside the image, shortcut precedence and nested split restoration. Local and SSH shells each opened a real test app through the agent bridge twice and received one local pane. See [window checks](docs/window-tests.md) and [reattachment measurements](docs/performance.md).
+- [x] Confirmed sheet activation and dismissal, context menu clicks and cancellation at reduced scale, focus changes between Ghostty and an app, and recovery after **Show Original Window**. Recheck independent resize, release and quit with the [input probe](docs/window-tests.md). A window can report its destination through Accessibility before it reaches that frame.
 - [x] Closed readers no longer panic `yam inspect` or `yam list`. Exercise this with `tests/sessions.py`. Include `WindowProjectionTests.swift` when changing the AppKit capture or pointer path.
 
 - [x] In the built-in editor, verified a block cursor and half-page moves 1 → 19 → 1, then saved through :wq and verified contents on disk. Use `python3 tests/embedded_vim.py` for partial commands and text objects. Plugin configuration still belongs in a terminal.

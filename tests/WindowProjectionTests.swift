@@ -22,18 +22,24 @@ enum WindowProjectionTests {
                      == CGSize(width: 2560, height: 1440))
 
         var gesture = WindowGesture()
+        let parent = WindowTarget(id: 1, frame: source)
+        let sheet = WindowTarget(id: 2, frame: source.insetBy(dx: 170, dy: 120))
+        let center = small.point(CGPoint(x: 150, y: 150))!
         let margin = small.point(CGPoint(x: 150, y: 20))!
-        precondition(!gesture.accepts(.leftMouseDown, button: 0, at: margin, in: source))
-        precondition(!gesture.accepts(.leftMouseDragged, button: 0, at: control, in: source))
-        precondition(!gesture.accepts(.leftMouseUp, button: 0, at: control, in: source))
-        precondition(!gesture.accepts(.scrollWheel, button: 0, at: margin, in: source))
-        precondition(gesture.accepts(.scrollWheel, button: 0, at: control, in: source))
-        precondition(gesture.accepts(.leftMouseDown, button: 0, at: control, in: source))
-        precondition(gesture.accepts(.otherMouseDown, button: 2, at: control, in: source))
-        precondition(gesture.accepts(.leftMouseDragged, button: 0, at: margin, in: source))
-        precondition(gesture.accepts(.leftMouseUp, button: 0, at: margin, in: source))
-        precondition(!gesture.accepts(.rightMouseUp, button: 1, at: control, in: source))
-        precondition(gesture.accepts(.otherMouseUp, button: 2, at: margin, in: source))
+        precondition(gesture.destination(.leftMouseDown, button: 0, at: margin, in: parent) == nil)
+        precondition(gesture.destination(.leftMouseDragged, button: 0, at: control, in: parent) == nil)
+        precondition(gesture.destination(.leftMouseUp, button: 0, at: control, in: parent) == nil)
+        precondition(gesture.destination(.scrollWheel, button: 0, at: margin, in: parent) == nil)
+        precondition(gesture.destination(.scrollWheel, button: 0, at: control, in: parent) == parent)
+        // A sheet appears after the initial press. A second button can
+        // interact with it, but the original gesture belongs to its parent.
+        precondition(gesture.destination(.leftMouseDown, button: 0, at: control, in: parent) == parent)
+        precondition(gesture.destination(.rightMouseDown, button: 1, at: control, in: sheet) == nil)
+        precondition(gesture.destination(.otherMouseDown, button: 2, at: center, in: sheet) == sheet)
+        precondition(gesture.destination(.leftMouseDragged, button: 0, at: margin, in: sheet) == parent)
+        precondition(gesture.destination(.leftMouseUp, button: 0, at: margin, in: sheet) == parent)
+        precondition(gesture.destination(.rightMouseUp, button: 1, at: center, in: sheet) == nil)
+        precondition(gesture.destination(.otherMouseUp, button: 2, at: margin, in: parent) == sheet)
         print("Native window scaling, negative origins, margins and independent button releases passed")
     }
 }

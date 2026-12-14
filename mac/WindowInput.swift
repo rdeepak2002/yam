@@ -18,12 +18,12 @@ final class WindowInput {
     private var initialMotion: Task<Void, Never>?
     private var latest: CGEvent?
 
-    func key(_ event: NSEvent, to source: WindowSource) -> CGEvent? {
+    func key(_ event: NSEvent, to window: CGWindowID) -> CGEvent? {
         // Preserve the hardware key and modifiers, but address the app's
         // actual window rather than sending it a reference to the YAM host.
         let flagsOnly = event.type == .flagsChanged
         let key = NSEvent.keyEvent(with: event.type, location: .zero, modifierFlags: event.modifierFlags,
-                                   timestamp: event.timestamp, windowNumber: Int(source.window), context: nil,
+                                   timestamp: event.timestamp, windowNumber: Int(window), context: nil,
                                    characters: flagsOnly ? "" : event.characters ?? "",
                                    charactersIgnoringModifiers: flagsOnly ? "" : event.charactersIgnoringModifiers ?? "",
                                    isARepeat: !flagsOnly && event.isARepeat, keyCode: event.keyCode)
@@ -33,7 +33,7 @@ final class WindowInput {
         return copy
     }
 
-    func pointer(_ event: NSEvent, at point: CGPoint, in sourceRect: CGRect, source: WindowSource,
+    func pointer(_ event: NSEvent, at point: CGPoint, in sourceRect: CGRect, window: CGWindowID,
                  forward: (CGEvent) -> Void) {
         guard let original = event.cgEvent, Self.supported else { return }
         let down = [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type)
@@ -51,20 +51,20 @@ final class WindowInput {
             }
             copy.flags = flags
             Self.setLocalPoint?(copy, CGPoint(x: point.x - sourceRect.minX, y: point.y - sourceRect.minY))
-            copy.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(source.window))
-            copy.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(source.window))
+            copy.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(window))
+            copy.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(window))
             forward(copy)
         }
         let relative = CGPoint(x: point.x - sourceRect.minX, y: sourceRect.maxY - point.y)
         if down || event.type == .scrollWheel,
            let move = NSEvent.mouseEvent(with: .mouseMoved, location: relative, modifierFlags: event.modifierFlags,
-                                         timestamp: event.timestamp, windowNumber: Int(source.window), context: nil,
+                                         timestamp: event.timestamp, windowNumber: Int(window), context: nil,
                                          eventNumber: 0, clickCount: 0, pressure: 0)?.cgEvent?.copy() {
             post(move)
         }
         let wheel = event.type == .scrollWheel
         guard let copy = NSEvent.mouseEvent(with: wheel ? .mouseMoved : event.type, location: relative, modifierFlags: event.modifierFlags,
-                               timestamp: event.timestamp, windowNumber: Int(source.window), context: nil,
+                               timestamp: event.timestamp, windowNumber: Int(window), context: nil,
                                eventNumber: wheel ? 0 : event.eventNumber, clickCount: wheel ? 0 : event.clickCount,
                                pressure: wheel ? 0 : event.pressure)?.cgEvent?.copy()
         else { return }

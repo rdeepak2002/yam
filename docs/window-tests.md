@@ -20,7 +20,12 @@ Use expendable documents in an isolated YAM_HOME. Record macOS and app versions 
 - [ ] Repeat at reduced scale with a physical trackpad, including modifier drag and precise scrolling.
 - [ ] Test text, repeated keys, modifiers, editing shortcuts, app shortcuts that conflict with YAM, and focus changes with a modifier held. Check per-pane and global preference precedence after restart.
 - [ ] Click repeatedly between terminal and app. Only the target accepts input. Test single-pane, split and zoom modes. No duplicated headings or inactive terminal cursor in the wrong pane.
-- [ ] Check menus, modal dialogs and app-owned auxiliary windows. Show Original Window must remain usable if native interaction is required.
+- [x] Confirm and cancel a sheet, ignore the covered parent, reattach with an open sheet and choose or cancel a context-menu item in a scaled native pane.
+- [ ] Check custom dialogs, independent tool palettes and submenus. Verify that **Show Original Window** remains available for interactions that depend on the source application.
+
+Use `tests/InputProbe.swift` for disposable tests. In a split, alternate commands in the terminal with **A** in the app. Three commands printed once each and the circle changed green → blue → green. Maximize the app pane, press **S**, then Escape. The probe recorded Cancel (1001) and the split restored. With a 600 × 432 point fixed window in a narrower pane, a click at (220, 220) arrived at (219, 219). A drag from (49, 255) to (505, 93) stayed with the same window through release.
+
+Press **S** again and click outside the sheet. The parent should receive no click. Restart YAM with the sheet open. Click **Change Color** in the capture and verify one confirmation (1000) and one color change. Right-click the app, choose **Toggle Circle Color**, then repeat but drag away before release. Only the first gesture should change the color. These checks passed on macOS 26.5.2.
 
 To check browser focus, run `python3 tests/preview.py` and use its loopback origin with path `/menu`. Click Profile and then Settings. An activation change between clicks can dismiss the menu. Check for **open selected** in the event log and the URL ending in `/preferences?view=account#settings`. On the Chrome default this passed, including a quit and reopen at that URL. Command-L, paste, Return and typing `abcX` in the form also passed in this mode. This test does not access an actual account.
 
@@ -45,7 +50,8 @@ Track both axes with a nested split. Drag the vertical handle beside a Chrome wi
 - [ ] Enter and exit native full screen. Check the first click, keyboard, zoom, divider and return to the original desktop.
 - [ ] Minimize and restore YAM. Hide and unhide. Switch apps and macOS Spaces. Never steal focus during a restore, timer or launch. No orphaned native window covering other work.
 - [ ] Switch YAM tabs and spaces, zoom and restore, move between two embedded apps. Unmounted streams stop. Restore only windows previously parked by YAM.
-- [ ] Move the original document independently. Detach and verify bounds restoration without clobbering an explicit user move. Closing a pane must preserve unsaved documents.
+- [x] Use **Show Original Window** and press **M** in the probe. Check that the original stays put until returning to YAM. Verify restoration on both detach and quit.
+- [ ] Verify third-party save prompts and unsaved documents during detach and quit.
 - [ ] Quit YAM with an attached app and tabs, a newly opened app and a YAM-created Chrome tab with an unrelated sibling. Only the created sources should close. Reopen the same URL and project. Test an app with an unsaved document and never dismiss a save prompt automatically.
 - [ ] Close or quit the source, relaunch it, quit YAM, simulate abrupt YAM exit, restore with a missing source. Do not attach a different window with a reused numeric ID.
 - [ ] Reopen from disk after update and simulated laptop restart. Use an available document or an explicit reattachment path.
@@ -53,6 +59,7 @@ Track both axes with a nested split. Drag the vertical handle beside a Chrome wi
 
 ### December 13 results on macOS 26.5.2
 
+- The probe’s **M** action moved and resized it to 510 × 380 at (144, 577) in Window Server coordinates. Returning to the terminal refitted it to 558 × 598 at (695, 372). Dragging the divider widened it to 655 at x = 598. In separate checks, closing the pane and quitting YAM each returned the original to (144, 577) at 510 × 380. The lifecycle test also compares the initial and released frame reported by an independently launched probe.
 - Before the launch fix, closing 140 ms after requesting the probe left a process behind. The lifecycle test now waits for the exact process, interrupts the launch before the ownership record arrives and checks that the process disappears. It passed three consecutive runs. In the separate sibling check a second 440 × 362 pt window opened at (200, 655) after the first was embedded. Closing the panel removed only the original window. The sibling kept its position and size.
 
 - With `--overlap --fixed`, two 600 × 432 pt windows occupied the same position. YAM refused an ambiguous attachment. Removing the duplicate and choosing Reconnect attached the correct window. A saved source with a missing document and an old window ID produced the moved-file explanation.

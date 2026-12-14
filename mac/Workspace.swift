@@ -160,19 +160,21 @@ final class Workspace: ObservableObject {
     }
 
     private var interactingWith: pid_t?
-    private var showingOriginal = false
+    private(set) weak var originalView: EmbeddedWindow?
 
     // Cover a native source only while the workspace, or the app explicitly
     // focused through the pane, is active. One owner avoids overlapping timers
     // restoring different window levels when the user switches panes quickly.
     func cover(_ pid: pid_t? = nil) {
-        showingOriginal = false
+        let previous = originalView
+        originalView = nil
+        previous?.resumeFit()
         interactingWith = pid
         updateOrder()
     }
 
-    func revealOriginal() {
-        showingOriginal = true
+    func revealOriginal(_ view: EmbeddedWindow) {
+        originalView = view
         interactingWith = nil
         updateOrder()
     }
@@ -185,7 +187,7 @@ final class Workspace: ObservableObject {
         let focused = front == getpid() || native || (interactingWith != nil && front == interactingWith)
         let visible = !NSApp.isHidden && !window.isMiniaturized && !window.styleMask.contains(.fullScreen)
         let embedded = views.values.contains { $0 is EmbeddedWindow && $0.window === window }
-        let protect = !showingOriginal && embedded && focused && visible
+        let protect = originalView == nil && embedded && focused && visible
         let target = protect ? NSWindow.Level(rawValue: NSWindow.Level.normal.rawValue + 1) : .normal
         if window.level != target { window.level = target }
     }
@@ -193,14 +195,15 @@ final class Workspace: ObservableObject {
     // A background launch can finish after the user has switched apps.
     // Keep the workspace above the new source without raising either to
     // the front or activating a window on a different desktop.
-    func keepSourceBehind(_ source: WindowSource) {
-        guard let window, !showingOriginal, !NSApp.isHidden, !window.isMiniaturized, window.isVisible,
+    func keepSourceBehind(_ source: WindowSource, sheet: CGWindowID? = nil) {
+        let top = sheet ?? source.window
+        guard let window, originalView == nil, !NSApp.isHidden, !window.isMiniaturized, window.isVisible,
               window.isOnActiveSpace, window.level == .normal, !window.styleMask.contains(.fullScreen),
               let list = CGWindowListCopyWindowInfo([.optionOnScreenAboveWindow, .excludeDesktopElements],
                                                     CGWindowID(window.windowNumber)) as? [[String: Any]],
-              list.contains(where: { $0[kCGWindowNumber as String] as? CGWindowID == source.window
+              list.contains(where: { $0[kCGWindowNumber as String] as? CGWindowID == top
                   && $0[kCGWindowOwnerPID as String] as? pid_t == source.pid }) else { return }
-        window.order(.above, relativeTo: Int(source.window))
+        window.order(.above, relativeTo: Int(top))
     }
 
     func constrain(to required: CGSize) {
@@ -678,6 +681,7 @@ final class Workspace: ObservableObject {
     }
 
     func stop() {
+        guard !stopping else { return }
         stopping = true
         guard state != nil || process.isRunning else { return }
         mobile.stop()

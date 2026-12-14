@@ -35,26 +35,33 @@ struct WindowProjection {
     }
 }
 
-/// Only pass a drag or release through if its press reached this pane. A drag
-/// that started inside the app can end outside it, including over a divider.
-struct WindowGesture {
-    private var buttons = Set<Int>()
+struct WindowTarget: Equatable {
+    let id: CGWindowID
+    let frame: CGRect
+}
 
-    mutating func accepts(_ type: NSEvent.EventType, button: Int, at point: CGPoint, in frame: CGRect) -> Bool {
+/// A press owns its drag and release, even across a divider or if the
+/// mouse-down opened a new sheet over the parent window.
+struct WindowGesture {
+    private var buttons = [Int: WindowTarget]()
+    // A context menu can consume the right-button release itself.
+    var dragging: Bool { buttons[0] != nil || buttons[2] != nil }
+
+    mutating func destination(_ type: NSEvent.EventType, button: Int, at point: CGPoint,
+                              in target: WindowTarget) -> WindowTarget? {
         switch type {
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
             // Leave native window resize edges to YAM's dividers.
-            guard frame.insetBy(dx: 4, dy: 4).contains(point) else { return false }
-            buttons.insert(button)
-            return true
+            buttons[button] = target.frame.insetBy(dx: 4, dy: 4).contains(point) ? target : nil
+            return buttons[button]
         case .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
-            return buttons.contains(button)
+            return buttons[button]
         case .leftMouseUp, .rightMouseUp, .otherMouseUp:
-            return buttons.remove(button) != nil
+            return buttons.removeValue(forKey: button)
         case .scrollWheel, .mouseMoved:
-            return frame.contains(point)
+            return target.frame.contains(point) ? target : nil
         default:
-            return false
+            return nil
         }
     }
 }

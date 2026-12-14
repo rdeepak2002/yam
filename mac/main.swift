@@ -117,13 +117,19 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
     func windowWillClose(_ notification: Notification) { NSApp.terminate(nil) }
 
+    private func readyToQuit() -> Bool {
+        guard workspace.pendingNativeLaunches == 0 else { return false }
+        workspace.stop()
+        return !WindowPlacement.restoring
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard workspace.pendingNativeLaunches > 0 else { return .terminateNow }
+        guard !readyToQuit() else { return .terminateNow }
         // Let Launch Services finish reporting a newly created window before
         // stop() closes it. A slow or unresponsive app must not block quit.
         let deadline = ContinuousClock.now + .seconds(2)
         let timer = Timer(timeInterval: 0.05, repeats: true) { timer in
-            let ready = MainActor.assumeIsolated { self.workspace.pendingNativeLaunches == 0 }
+            let ready = MainActor.assumeIsolated { self.readyToQuit() }
             guard ready || ContinuousClock.now >= deadline else { return }
             timer.invalidate()
             MainActor.assumeIsolated { sender.reply(toApplicationShouldTerminate: true) }
@@ -198,6 +204,11 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func handle(_ event: NSEvent) -> Bool {
         let applies = event.window === window || (event.type == .flagsChanged && window.isKeyWindow)
         guard applies, window.attachedSheet == nil, let state = workspace.state else { return false }
+        // Nonactivating clicks can reach a sibling without a corresponding
+        // applicationDidBecomeActive notification.
+        if workspace.originalView != nil && [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown].contains(event.type) {
+            workspace.cover()
+        }
         if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) {
             cancelPendingFocus()
             for (id, view) in workspace.views where view.window === window {

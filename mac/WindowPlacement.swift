@@ -4,7 +4,7 @@ import AppKit
 /// that detaching never leaves an existing app trapped in the workspace.
 @MainActor
 final class WindowPlacement {
-    private let original: CGRect
+    private var original: CGRect
     private let element: AXUIElement
     private let id: CGWindowID
     private let chromeWindow: Int?
@@ -36,6 +36,9 @@ final class WindowPlacement {
     }
     private(set) var applied: CGRect?
     private var request: CGRect?
+    private var relocation: (target: CGRect, deadline: ContinuousClock.Instant)?
+    private static var releases = [CGWindowID: Timer]()
+    static var restoring: Bool { !releases.isEmpty }
     private var parking: (target: AXUIElement, attribute: CFString)?
     let minimum: CGSize
     private var webArea: AXUIElement?
@@ -45,6 +48,64 @@ final class WindowPlacement {
         return item as? String ?? (item as? URL)?.absoluteString
     }
     var title: String? { attribute(kAXTitleAttribute) }
+
+    // A capture can include a sheet that has a separate Window Server ID.
+    // An app's focused sheet may belong to another document. Confirm the
+    // parent chain before using the sheet's bounds to address pointer events.
+    func sheet(for pid: pid_t) throws -> WindowTarget? {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.1)
+        func related(_ node: AXUIElement, _ attribute: String) -> AXUIElement? {
+            var value: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(node, attribute as CFString, &value) == .success,
+                  let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+            return (value as! AXUIElement)
+        }
+        guard let sheet = related(app, kAXFocusedWindowAttribute), !CFEqual(sheet, element),
+              attribute(kAXRoleAttribute, of: sheet) == kAXSheetRole else { return nil }
+        var parent = related(sheet, kAXParentAttribute)
+        for _ in 0..<4 {
+            guard let node = parent, attribute(kAXRoleAttribute, of: node) == kAXSheetRole else { break }
+            parent = related(node, kAXParentAttribute)
+        }
+        guard let parent, CFEqual(parent, element) else { return nil }
+        guard let target = childWindow(sheet, pid: pid) else {
+            throw AttachError(reason: "Use Show Original Window in Pane Settings to respond to this dialog.")
+        }
+        return target
+    }
+
+    // A native menu tracks the actual cursor. On a scaled pane that cursor
+    // is over YAM, so AppKit can dismiss the menu instead of choosing a row.
+    // Require the same enabled item under the mapped press and release.
+    func contextItem(at point: CGPoint, pid: pid_t) -> AXUIElement? {
+        guard let menu = children(element).first(where: { attribute(kAXRoleAttribute, of: $0) == kAXMenuRole }),
+              let target = childWindow(menu, pid: pid), target.frame.contains(point) else { return nil }
+        // AppKit can report a disabled alternate at the same position.
+        let matches = children(menu).filter { item in
+            var enabled: CFTypeRef?
+            return Self.frame(of: item)?.contains(point) == true &&
+                attribute(kAXRoleAttribute, of: item) == kAXMenuItemRole &&
+                AXUIElementCopyAttributeValue(item, kAXEnabledAttribute as CFString, &enabled) == .success &&
+                enabled as? Bool == true
+        }
+        return matches.count == 1 ? matches.first : nil
+    }
+
+    private func childWindow(_ child: AXUIElement, pid: pid_t) -> WindowTarget? {
+        guard let rect = Self.frame(of: child),
+              let windows = CGWindowListCopyWindowInfo([.optionOnScreenAboveWindow, .excludeDesktopElements],
+                                                       id) as? [[String: Any]] else { return nil }
+        let matches = windows.compactMap { window -> CGWindowID? in
+            guard window[kCGWindowOwnerPID as String] as? pid_t == pid,
+                  let bounds = window[kCGWindowBounds as String] as? [String: CGFloat],
+                  let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary),
+                  frame.near(rect) else { return nil }
+            return window[kCGWindowNumber as String] as? CGWindowID
+        }
+        guard matches.count == 1, let id = matches.first else { return nil }
+        return WindowTarget(id: id, frame: rect)
+    }
 
     // Search only this window's browser chrome, never the web page. A
     // process-wide Command-L could reach an unrelated Chrome window.
@@ -156,6 +217,7 @@ final class WindowPlacement {
         element = target
         original = frame
         id = source.window
+        Self.releases.removeValue(forKey: id)?.invalidate()
         // A temporary AX size mismatch is not a minimum. In particular, Chrome
         // often reports its previous size while a native resize is in flight.
         if source.bundle == Permission.chromeID {
@@ -183,26 +245,39 @@ final class WindowPlacement {
         return rect
     }
 
-    private func setFrame(_ frame: CGRect) {
-        // Use one atomic bounds update for a managed Chrome window. Some
-        // versions accept AXPosition but ignore the subsequent AXSize.
-        if let chromeWindow, (try? Chrome.fit(chromeWindow, to: frame)) != nil { return }
-        var target = frame
-        if let origin = AXValueCreate(.cgPoint, &target.origin) {
-            AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, origin)
+    private func move(to origin: CGPoint) {
+        var point = origin
+        if let position = AXValueCreate(.cgPoint, &point) {
+            AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, position)
         }
-        if let size = AXValueCreate(.cgSize, &target.size) {
-            AXUIElementSetAttributeValue(element, kAXSizeAttribute as CFString, size)
+    }
+
+    private func setFrame(_ target: CGRect, from current: CGRect) -> CGRect? {
+        // Managed Chrome windows can apply the whole frame in one step.
+        if current.size != target.size, let chromeWindow,
+           (try? Chrome.fit(chromeWindow, to: target)) != nil { return Self.frame(of: element) }
+        if current.origin != target.origin { move(to: target.origin) }
+        if current.size != target.size {
+            var size = target.size
+            if let value = AXValueCreate(.cgSize, &size) {
+                AXUIElementSetAttributeValue(element, kAXSizeAttribute as CFString, value)
+            }
         }
-        if let origin = AXValueCreate(.cgPoint, &target.origin) {
-            AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, origin)
-        }
+        return Self.frame(of: element)
     }
 
     // Enforce the last frame the app accepted. Comparing against the accepted
     // size also allows for nonresizable windows and native minimum dimensions.
     func invalidateIfMoved(_ current: CGRect) {
         if parking == nil, let applied, !applied.near(current) { request = nil }
+    }
+
+    // Preserve deliberate moves made via Show Original Window for detach.
+    // Ordinary resizes behind a panel must never change this baseline.
+    func endOriginalInteraction() {
+        guard let applied, let current = Self.frame(of: element), !current.near(applied) else { return }
+        original = current
+        request = nil
     }
 
     // A hidden tab still belongs to this workspace. Keep it covered when
@@ -250,43 +325,69 @@ final class WindowPlacement {
         request = nil
     }
 
-    func fit(to view: NSView) {
+    func fit(to view: NSView, retry: () -> Void) {
         guard let window = view.window, let primary = NSScreen.screens.first,
               view.bounds.width > 100, view.bounds.height > 60 else { return }
         let screen = window.convertToScreen(view.convert(view.bounds, to: nil))
         let target = WindowProjection.screenFrame(screen, primary: primary.frame)
-        guard request != target, parking == nil else { return }
-        request = target
-        if let actual = Self.frame(of: element), actual.size == target.size {
-            var point = target.origin
-            if let position = AXValueCreate(.cgPoint, &point) {
-                AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, position)
+        guard parking == nil, request != target, let before = Self.frame(of: element) else { return }
+        Self.releases.removeValue(forKey: id)?.invalidate()
+        // AppKit can cancel a move if AXSize arrives before the animation
+        // finishes. Confirm the Window Server position before changing size.
+        if let relocation, relocation.target == target {
+            if let applied, let actual = windowFrame(id), !actual.near(applied),
+               ContinuousClock.now < relocation.deadline {
+                retry()
+                return
             }
-        } else {
-            setFrame(target)
+        } else if chromeWindow == nil, minimum == .zero,
+                  before.origin != target.origin, before.size != target.size {
+            move(to: target.origin)
+            applied = Self.frame(of: element)
+            request = nil
+            relocation = (target, .now + .milliseconds(500))
+            retry()
+            return
         }
-        applied = Self.frame(of: element)
+        relocation = nil
+        request = target
+        applied = setFrame(target, from: before)
         if let rect = applied {
             // The pane may be at a screen edge or part of a nested split
             // whose aggregate minimum is larger than the workspace.
             let outer = WindowProjection.screenFrame(window.frame, primary: primary.frame).insetBy(dx: 6, dy: 6)
-            var centered = CGPoint(
+            let centered = CGPoint(
                 x: max(outer.minX, min(outer.maxX - rect.width, (target.midX - rect.width / 2).rounded())),
                 y: max(outer.minY, min(outer.maxY - rect.height, (target.midY - rect.height / 2).rounded())))
             guard rect.origin != centered else { return }
-            if let position = AXValueCreate(.cgPoint, &centered) {
-                AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, position)
-                applied = Self.frame(of: element)
-            }
+            move(to: centered)
+            applied = Self.frame(of: element)
         }
     }
 
     func restore() {
         unpark()
+        relocation = nil
         guard let applied, let current = Self.frame(of: element), current.near(applied) else { return }
-        setFrame(original)
         request = nil
         self.applied = nil
+        guard let result = setFrame(original, from: current), !result.near(original),
+              chromeWindow == nil, current.size != original.size, current.origin != original.origin else { return }
+
+        // The resize can supersede the move. Correct that one remaining
+        // offset once the animation finishes, unless someone moved or
+        // reattached this window in the meantime.
+        let timer = Timer(timeInterval: 0.45, repeats: false) { [self] _ in
+            MainActor.assumeIsolated {
+                Self.releases[id] = nil
+                guard let live = windowFrame(id), live.near(result),
+                      Self.frame(of: element)?.near(live) == true else { return }
+                _ = setFrame(original, from: live)
+            }
+        }
+        Self.releases[id] = timer
+        RunLoop.main.add(timer, forMode: .common)
+        RunLoop.main.add(timer, forMode: .modalPanel)
     }
 
     func requestClose() {
