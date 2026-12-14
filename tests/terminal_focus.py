@@ -29,8 +29,17 @@ def desktop(app, root):
         return subprocess.check_output([app / "Contents/Helpers/yam", *args],
                                        env=env, text=True, timeout=5).strip()
 
+    def frontmost():
+        front = subprocess.check_output(["lsappinfo", "front"], text=True, timeout=3).strip()
+        if not front:
+            return False
+        info = subprocess.run(["lsappinfo", "info", "-only", "pid", front],
+                              capture_output=True, text=True, timeout=3)
+        return info.stdout.strip().partition("=")[2] == str(process.pid)
+
     try:
         wait_for((root / "yam.sock").exists, "workspace startup", timeout=30)
+        wait_for(frontmost, f"{root.name} YAM instance to become active", timeout=20)
         yield yam
     finally:
         failed = sys.exc_info()[0] is not None
@@ -59,7 +68,7 @@ def check(app, root):
 
         last = None
 
-        def focused(expected):
+        def focused(expected, smaller_than=None):
             nonlocal last
             # Missing clients are never evidence of a focus-out event.
             result = subprocess.run([tmux, "-L", "yam-" + pane, "list-clients", "-F",
@@ -71,18 +80,24 @@ def check(app, root):
                 last = rows
             if result.returncode or len(rows) != 1:
                 return False
-            flags = rows[0].partition(" ")[0].split(",")
-            return "attached" in flags and ("focused" in flags) == expected
+            raw, _, size = rows[0].partition(" ")
+            flags = raw.split(",")
+            if "attached" not in flags or ("focused" in flags) != expected:
+                return False
+            width = int(size.partition("x")[0])
+            return width if smaller_than is None or width < smaller_than else False
 
         try:
             wait_for(ready, "terminal title in the Mac workspace", timeout=60)
-            wait_for(lambda: focused(True), "foreground terminal", timeout=15)
+            width = wait_for(lambda: focused(True), "foreground terminal", timeout=15)
             yam("split", "selector")
-            wait_for(lambda: focused(False), "terminal losing focus to a split", timeout=15)
+            # Detaching the old full-width view also emits focus-out.
+            # Only accept focus-out in the new, narrower terminal.
+            wait_for(lambda: focused(False, width), "unfocused split terminal", timeout=15)
             yam("focus", pane)
-            wait_for(lambda: focused(True), "refocused terminal", timeout=15)
+            wait_for(lambda: focused(True, width), "refocused split terminal", timeout=15)
             with desktop(app, root / "second"):
-                wait_for(lambda: focused(False), "terminal losing focus to another window", timeout=15)
+                wait_for(lambda: focused(False, width), "terminal losing focus to another window", timeout=15)
             print("Terminal focus followed the selected split and the active Mac window")
         finally:
             yam("close", pane)

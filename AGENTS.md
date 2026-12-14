@@ -10,6 +10,8 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ### Current release checks
 
+- [x] In [run 49287973691](https://github.com/rdeepak2002/yam/actions/runs/49287973691), tmux reported loss of focus before the split had mounted. The terminal still measured 94 columns and later narrowed to 45. The test now verifies that each test app became frontmost and requires the terminal to have narrowed before accepting the focus transition. Three local release runs passed with 129 columns changing to 62.
+
 - [x] The terminal focus test on [038db70](https://github.com/rdeepak2002/yam/actions/runs/49285091527) timed out waiting for focus to leave a split. A newly attached tmux client can already report focused before the app receives output. The test now requires a title round trip before splitting, reports changes in the client size and flags, and preserves the original failure during cleanup. Replayed three times with the two local release builds. The mobile job never acquired a runner on that attempt.
 
 - [x] Replayed the package, session and update checks with a local ad hoc build. The 101-panel iPad test passed on Xcode 26.6. [Run 49282163470](https://github.com/rdeepak2002/yam/actions/runs/49282163470) spent over 12 minutes getting from simulator setup to the UI test invocation, then reached the mobile job deadline. Added phase messages and increased the outer mobile job allowance to 25 minutes. The Xcode test timeout and assertions are unchanged.
