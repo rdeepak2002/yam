@@ -61,3 +61,14 @@ Run `python3 tests/window_lifecycle.py PATH/TO/YAM.app --measure` with a disposa
 | Open files, attached → hidden → released | 15 → 9 → 9 | 17 → 11 → 11 |
 
 The median return improved by 43 ms in this run. Idle CPU, memory and file counts were higher. Six descriptors closed on hide in both runs, and the count stayed flat after release. Draw timing excludes input processing and panel scanout. Repeat across machines before generalizing these numbers.
+
+## Mobile preview traffic
+
+I measured one active Claude Code terminal and one local WebKit page in the same test workspace, connected to a Simulator over loopback. I requested each image, kept the SHA-256 digest, and requested that pane five more times without changing its contents. Each row counts the encoded JSON reply, including the two-panel list and activity metadata.
+
+| Panel | First reply | Each of five unchanged replies |
+| --- | ---: | ---: |
+| Terminal | 93,039 bytes | 706 bytes |
+| Web page | 64,678 bytes | 769 bytes |
+
+Across those five unchanged pairs, payload size fell from 788,585 bytes to 7,375 bytes. The measurement excludes requests, framing and TLS overhead. Moving content can still require a complete JPEG. The Mac still renders and encodes a frame to check for changes. The client discards cached frames and digests when access, selection or connection state changes. Run `bash scripts/check.sh` to exercise the deterministic frame case and the encrypted client’s eviction and reconnect paths.

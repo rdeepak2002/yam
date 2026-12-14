@@ -1,6 +1,6 @@
 # YAM Mobile review guide
 
-YAM Mobile is a native iOS and iPadOS terminal companion. The user owns the Mac and explicitly chooses which terminals to share. The app has no service login, subscriptions, code downloads, ad tracking or remote desktop video. It displays terminal text. Shell execution, agent processes and SSH access stay on the paired Mac or its configured hosts.
+YAM Mobile is a native iOS and iPadOS companion for YAM on macOS. The owner starts sharing explicitly and can restrict the panels and input permissions. The default includes every current and future panel and allows input. The client mirrors terminal frames, shows read-only browser and app previews, and displays editor and diff excerpts. Shell execution, agent processes and SSH access stay on the paired Mac or its configured hosts. The client has no service login, subscriptions, code downloads or ad tracking.
 
 ## Try the client without a Mac
 
@@ -10,7 +10,7 @@ YAM Mobile is a native iOS and iPadOS terminal companion. The user owns the Mac 
 
 ## Test the live connection
 
-Use the [Mac setup guide](mobile.html) and a dedicated, empty test workspace. No production credentials are needed. Include a compatible Mac build and a pairing walkthrough with the submission. Pairing keys must be generated for the test session. A public or static QR would grant access to a real machine. Disable input first. Try a view-only terminal, then enable input, run a benign command, disable input and stop sharing. Check reconnection and re-pairing.
+Use the [Mac setup guide](mobile.html) and a dedicated, empty test workspace. No production credentials are needed. Include a compatible Mac build and a pairing walkthrough with the submission. Pairing keys must be generated for the test session. A public or static QR would grant access to a real machine. Disable input first. Try a view-only terminal, then enable input, run a benign command, disable input and stop sharing. Check that Retry Now starts a fresh attempt. Restart sharing and use **Use New Pairing Code** to scan the new invitation. Verify that **Unpair and Reset App** returns to the introduction.
 
 ## Before submitting
 

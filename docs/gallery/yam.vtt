@@ -8,19 +8,26 @@ Four Rust tests pass in Soundstage.
 A drag turns the drum machine
 in a live Blender panel.
 
-00:00:08.500 --> 00:00:14.000
-The built-in editor shows a limiter
-in the Rust mixer.
+00:00:08.500 --> 00:00:11.000
+The editor shows a limiter in the mixer.
 
-00:00:14.000 --> 00:00:20.000
-An inline review asks for
+00:00:11.000 --> 00:00:15.000
+An inline comment asks for
 a negative peak test.
 
-00:00:20.000 --> 00:00:26.000
+00:00:15.000 --> 00:00:18.800
+Codex reads the feedback and checks
+that both peaks clip equally.
+
+00:00:18.800 --> 00:00:22.000
+The agent runs the tests.
+All four pass.
+
+00:00:22.000 --> 00:00:27.000
 Command 2 opens Interview Prep.
 A lesson runs beside its Python code.
 
-00:00:26.000 --> 00:00:32.000
+00:00:27.000 --> 00:00:32.000
 Option 2 switches tabs.
 Neovim sits beside the test output.
 
@@ -56,7 +63,7 @@ and switches to Soundstage.
 
 00:01:08.750 --> 00:01:11.650
 The phone unfolds to reveal
-two shared terminals.
+Spaces, Agents and two shared terminals.
 
 00:01:11.650 --> 00:01:16.000
 On the wider display, a tap moves

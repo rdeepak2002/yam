@@ -21,8 +21,9 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [x] Test visible retry progress, replacing an expired pairing without unpairing first, interruption, revocation and locked credential handling over loopback. Include these tests in CI.
 - [x] Verified build 6 on the Duo over USB. Tested direct replacement of an expired code, backoff cancellation, revocation and an unavailable Keychain using a test store.
 - [x] Reproduced a wide Mac terminal and browser in an 820 × 594 point Simulator layout. Checked focus changes, compact height, tall previews and light and dark palettes. Measured the unchanged-preview wire format and exercised eviction and reload. Added Tailscale app and CLI detection to Mobile settings.
-- [ ] Deploy the adaptive-layout build. Check wireless installation, Reset, continuous folding, camera pairing and two-panel layout on physical hardware.
-- [ ] Update the film with an agent coding and testing a change, the expanded sidebar and revised Duo hardware. Check both positions against the physical phone.
+- [x] Read back build 7 after a USB install on the Duo. Both wireless device settings are enabled. Verified two live previews in Simulator, including an actual agent terminal, a WebKit page, focus, disconnect, resume, Keychain deletion and returning to the introduction. See [measured transfer sizes](docs/performance.md).
+- [x] Updated the film with a review-to-test coding replay, an expanded sidebar, side status indicators, exterior camera and a continuous fold. Ran the mixer tests and checked the render against product photography. Checked all 2,400 frames decode and 19 captions cover the 80 seconds. Updated light and dark stills from the SwiftUI views.
+- [ ] Verify an unplugged install, Reset, continuous folding, camera pairing and the new automatic two-panel layout on physical hardware.
 - [x] Reproduced the startup error with redirected standard input on the installed build. Verified the PTY fix in both CLI and packaged sessions. Reopened the signed app with the same workspace and a live shell.
 - [x] Rebuilt the Agents footer with explicit status and ordering. Verify action jumps and a multi-agent space with the latest gallery refresh.
 - [x] Tested terminal search, same-name spaces and alert filters with 100 shared terminals.
