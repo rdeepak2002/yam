@@ -86,6 +86,15 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func windowDidEndSheet(_ notification: Notification) {
         if let pane = workspace.state?.pane { workspace.focusView(pane.id) }
     }
+    // A window can keep its first responder when another app or sheet takes
+    // the keyboard. Ghostty tracks app focus and surface focus separately.
+    func windowDidBecomeKey(_ notification: Notification) {
+        (window.firstResponder as? TerminalView)?.setFocused(true)
+    }
+    func windowDidResignKey(_ notification: Notification) {
+        (window.firstResponder as? TerminalView)?.setFocused(false)
+        if !workspace.modifier.isEmpty { workspace.modifier = [] }
+    }
     func windowDidChangeOcclusionState(_ notification: Notification) {
         workspace.themeRunner.suspended = !window.occlusionState.contains(.visible)
     }
@@ -231,6 +240,8 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return true
         }
         if let embedded = window.firstResponder as? EmbeddedWindow, embedded.intercept(event) {
+            // A modifier pressed in YAM may be released inside an app.
+            if event.type == .flagsChanged && !workspace.modifier.isEmpty { workspace.modifier = [] }
             return true
         }
         if event.type == .keyUp { return false }

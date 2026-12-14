@@ -14,6 +14,10 @@ Use expendable documents in an isolated YAM_HOME. Record macOS and app versions 
 
 ## Presentation and input
 
+- [x] Run `python3 tests/terminal_focus.py dist/YAM.app` on a Mac with a GUI session. Two temporary instances with optional permissions disabled check tmux's focus flag across a split, a return to the terminal and a change of key window. An absent client must fail the check. This also runs in the Mac installer job.
+- [x] Restore an attached text view beside a terminal with the text view selected. The old build showed a filled 16 × 34 cursor in the inactive terminal. The signed build drew only the outline at launch, filled it on a terminal click and restored the outline on focus loss. Alternating text and digits reached only their intended panels. Command-Return zoomed and restored the split with the per-panel YAM shortcut override, including after relaunch.
+- [ ] Retest editing shortcuts on never-activated native documents. A background AppKit text fixture received Command-A and Command-Z without applying them until the test app had been activated once. After activation, Select All, replacement and Undo worked both in the split and when zoomed.
+
 - [x] Run the agent launch command from both a local session and a remote session. YAM stays visible. No competing original window. Repeated requests reuse the intended pane.
 - [x] Attach an existing unsaved Blender scene. Check the workspace tool, cube selection, transform, undo, orbit, zoom, context menus and timeline scrubbing against Blender state.
 - [x] Attach a background Chrome tab with unsaved form data. Check typing, paste, scroll, navigation, tab identity and preservation of sibling tabs on release.

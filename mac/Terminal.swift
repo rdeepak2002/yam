@@ -139,7 +139,11 @@ final class TerminalView: NSView {
             return ghostty_surface_new(TerminalEngine.shared.app, &config)
         }
         if surface == nil { workspace?.error = "Could not initialize the terminal" }
-        if let surface { ghostty_surface_set_occlusion(surface, window != nil) }
+        if let surface {
+            // Ghostty starts focused even when restoring a background split.
+            setFocused(window?.isKeyWindow == true && window?.firstResponder === self)
+            ghostty_surface_set_occlusion(surface, window != nil)
+        }
         updateSize()
     }
 
@@ -199,18 +203,22 @@ final class TerminalView: NSView {
 
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    func setFocused(_ focused: Bool) {
+        if let surface { ghostty_surface_set_focus(surface, focused) }
+    }
     override func becomeFirstResponder() -> Bool {
-        if let surface { ghostty_surface_set_focus(surface, true) }
+        setFocused(window?.isKeyWindow == true)
         if workspace?.state?.pane.id != id { workspace?.send(["focus", id]) }
         return true
     }
     override func resignFirstResponder() -> Bool {
-        if let surface { ghostty_surface_set_focus(surface, false) }
+        setFocused(false)
         return true
     }
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard let surface else { return }
+        setFocused(window?.isKeyWindow == true && window?.firstResponder === self)
         ghostty_surface_set_occlusion(surface, window != nil)
         updateSize()
         if window != nil {

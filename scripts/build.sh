@@ -21,6 +21,7 @@ case ${YAM_DEVELOPMENT:-0} in
     denied) name=YAM-Denied; identifier=dev.yam.workspace.denied; flags+=(-D YAM_TEST_DENIAL) ;;
     *) name=YAM ;;
 esac
+bash scripts/terminal-deps.sh
 output=${YAM_BUILD_DIR:-dist}
 mkdir -p "$output"
 stage=$(mktemp -d .build/staging.XXXXXX)
@@ -66,7 +67,7 @@ xcrun swiftc -swift-version 6 -target arm64-apple-macos15.0 "${flags[@]}" \
     -I "$kit/Headers" shared/*.swift mac/*.swift "$kit/libghostty-internal.a" \
     -framework Carbon -framework AppKit -framework Metal -framework CoreText \
     -framework IOSurface -framework QuartzCore -lc++ -o "$app/MacOS/YAM"
-if [[ $mode == release ]]; then bash scripts/bundle.sh "$app"; fi
+bash scripts/bundle.sh "$app" "$mode"
 # A local Apple Development identity keeps the app's designated requirement
 # stable without invoking release notarization or using the update key.
 sign=(codesign --force --sign "${YAM_IDENTITY:-${YAM_LOCAL_IDENTITY:--}}")
