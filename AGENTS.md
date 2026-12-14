@@ -10,6 +10,7 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ### Current release checks
 
+- [x] Reproduced a blank native panel when the system accepted a stream without delivering frames. Individual frames through the same window filter worked. Added a slow refresh while waiting for the first live frame. Verified changing pixels inside the signed app across a tab switch and release with `tests/window_lifecycle.py --verify-frames`. See [window checks](docs/window-tests.md). The optional `--measure` observer also stalled on this machine, so no new live latency number is available.
 - [x] Reproduced early empty Rust reports and fixed the follow-up schedule after the [integration job](https://github.com/rdeepak2002/yam/actions/runs/49265974941) failed during indexing. Replayed a cancelled pull and tested five cold Rust and C++ projects locally. Verified C++ navigation and parameter info with a temporary clangd on Linux over SSH.
 - [x] Verified development build 9 on the physical Duo over USB. Both wireless device flags were on. The mobile and Mac installer jobs passed in [run 49265974941](https://github.com/rdeepak2002/yam/actions/runs/49265974941). Unplugged deployment is still a separate check.
 - [x] Retested mobile search in landscape with two previews. Filtering to Test 34 kept input directed to Claude. Clearing the search revealed the selected panel at row 100 again. Tapping the alert opened a separate sheet. Verified two image transfers for 200 steady refreshes on that loopback connection.

@@ -10,7 +10,7 @@ private final class Meter: NSObject, SCStreamOutput {
 
     // The test app draws a narrow colored bar across the center of its pane.
     // Sample a column safely inside the right pane throughout divider drags.
-    private func marker(_ image: CVPixelBuffer) -> Int {
+    func marker(_ image: CVPixelBuffer) -> Int {
         guard CVPixelBufferLockBaseAddress(image, .readOnly) == kCVReturnSuccess else { return -1 }
         defer { CVPixelBufferUnlockBaseAddress(image, .readOnly) }
         guard let base = CVPixelBufferGetBaseAddress(image) else { return -1 }
@@ -47,7 +47,8 @@ private final class Meter: NSObject, SCStreamOutput {
 struct WindowFrames {
     static func main() async throws {
         NSApplication.shared.setActivationPolicy(.prohibited)
-        guard CommandLine.arguments.count == 3, let pid = pid_t(CommandLine.arguments[1]),
+        let verify = CommandLine.arguments.last == "--verify-frames"
+        guard CommandLine.arguments.count == (verify ? 4 : 3), let pid = pid_t(CommandLine.arguments[1]),
               let number = CGWindowID(CommandLine.arguments[2]), CGPreflightScreenCaptureAccess()
         else { throw CocoaError(.fileReadNoPermission) }
         let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
@@ -62,9 +63,34 @@ struct WindowFrames {
         config.ignoreShadowsSingleWindow = true
         config.pixelFormat = kCVPixelFormatType_32BGRA
         config.minimumFrameInterval = CMTime(value: 1, timescale: 60)
-        let stream = SCStream(filter: SCContentFilter(desktopIndependentWindow: target),
-                              configuration: config, delegate: nil)
+        let filter = SCContentFilter(desktopIndependentWindow: target)
         let meter = Meter()
+        if verify {
+            // Verify the rendered content independently of the streaming API.
+            // These observations cannot measure presentation latency.
+            let reader = Task<Void, Never> {
+                var count = 0
+                while !Task.isCancelled {
+                    do {
+                        let sample = try await SCScreenshotManager.captureSampleBuffer(
+                            contentFilter: filter, configuration: config)
+                        guard let image = sample.imageBuffer else { throw CocoaError(.fileReadUnknown) }
+                        count += 1
+                        print(meter.marker(image), CACurrentMediaTime(), count)
+                        fflush(nil)
+                        try await Task.sleep(for: .milliseconds(100))
+                    } catch {
+                        guard !Task.isCancelled else { return }
+                        FileHandle.standardError.write(Data("Window observer failed. \(error.localizedDescription)\n".utf8))
+                        exit(1)
+                    }
+                }
+            }
+            for try await _ in FileHandle.standardInput.bytes { break }
+            reader.cancel()
+            return
+        }
+        let stream = SCStream(filter: filter, configuration: config, delegate: nil)
         try stream.addStreamOutput(meter, type: .screen, sampleHandlerQueue: DispatchQueue(label: "meter"))
         try await stream.startCapture()
         for try await _ in FileHandle.standardInput.bytes { break }

@@ -24,7 +24,7 @@ def wait_for(check, description, timeout=6):
     raise AssertionError(f"Timed out waiting for {description}")
 
 
-def exercise(app, root, bundle, measure=False):
+def exercise(app, root, bundle, measure=False, verify_frames=False):
     binary = bundle / "Contents/MacOS/InputProbe"
     identifier = "dev.yam.test." + uuid.uuid4().hex
     binary.parent.mkdir(parents=True)
@@ -203,10 +203,10 @@ def exercise(app, root, bundle, measure=False):
     subprocess.run([REGISTER, "-f", bundle], check=True)
     try:
         start()
-        if measure:
+        if measure or verify_frames:
             from window_performance import profile
             with independent_window("--meter") as (probe, frame):
-                profile(host, probe, identifier, root, yam, frame, wait_for)
+                profile(host, probe, identifier, root, yam, frame, wait_for, verify_frames=verify_frames)
             return
         check_fixed_window()
         check_borrowed_window()
@@ -251,4 +251,4 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="yam-launch-", dir="/tmp") as temp, \
             tempfile.TemporaryDirectory(prefix="probe-", dir=".build") as build:
         exercise(Path(sys.argv[1]).resolve(), Path(temp).resolve(), Path(build).resolve() / "InputProbe.app",
-                 measure="--measure" in sys.argv[2:])
+                 measure="--measure" in sys.argv[2:], verify_frames="--verify-frames" in sys.argv[2:])

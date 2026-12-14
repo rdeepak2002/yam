@@ -35,6 +35,12 @@ AppKit may track the physical cursor on a context menu even when the captured im
 
 YAM checks the relative order of the two windows on attach and after interaction. Only a foreground workspace uses a raised level. A background launch can place YAM directly above its managed source without activating either app. A source that vanishes between window enumeration and the first capture frame enters bounded recovery.
 
+### When the first frame never arrives
+
+On one Mac, ScreenCaptureKit accepted a stream and delivered neither an error nor a sample. The same window still returned individual frames. After 1.2 seconds without a usable stream frame, YAM requests a [single sample buffer](https://developer.apple.com/documentation/screencapturekit/scscreenshotmanager/capturesamplebuffer(contentfilter:configuration:completionhandler:)) at a time through the same window filter. It waits 100 ms between samples and 650 ms when the host is occluded or a request fails. This path is slower than streaming. No image is written to disk.
+
+The first displayed live frame cancels polling. Both paths use the same delivery queue, which rejects snapshots after video takes over. A tab switch or disconnect retires the renderer and invalidates outstanding requests. The eight-second no-picture message remains available if neither path can show the source. Switching to a different window still requires a new selection.
+
 ### Window identity
 
 Before using Accessibility to move or close a window, match its process and bounds. A title can distinguish two matches only if it picks a single window. With indistinguishable candidates YAM asks the user to separate them. On relaunch, prefer the most recently observed document URL over the initial launch file. A missing file requires a new selection. Full bracketed paths in Blender titles also identify projects when Accessibility omits the file URL.

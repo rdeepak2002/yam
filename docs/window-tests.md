@@ -62,6 +62,7 @@ Track both axes with a nested split. Drag the vertical handle beside a Chrome wi
 - [ ] Verify actual Window Server number reuse with a different document. Recheck hidden and minimized windows after a crash and a physical display disconnect. The geometry tests cover simulated display removal.
 - [ ] Reopen from disk after update and simulated laptop restart. Use an available document or an explicit reattachment path.
 - [x] Measure idle costs, frame latency, divider redraws and file counts through repeated panel switches with `--measure`. See [results and limitations](performance.md#switching-back-to-a-live-window).
+- [x] Verify the rendered window independently with `--verify-frames`. The color bar changed six times in the attached panel, disappeared on another tab, returned when selected and changed again. Closing the panel removed the bar and restored the borrowed window. This requires local screen access for the observer.
 
 ### December 13 results on macOS 26.5.2
 

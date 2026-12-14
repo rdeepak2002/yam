@@ -117,7 +117,7 @@ The sidebar lists tabs under Spaces. Click the disclosure arrow to collapse the 
 
 Open a visible app window before attaching it. For a page such as Google Drive use **Chrome Tabs**. If a window goes away, **Choose Window or Tab** can replace the source in the same split. Screen Recording allows the live view. Accessibility allows resizing and interaction. Chrome tab selection also requires Automation permission for Google Chrome. The gear button opens Settings. Focused app panes receive shortcuts by default. The gear in an app pane overrides that choice. Click a different pane to return to YAM shortcuts.
 
-The app window feature is experimental. Switching tabs pauses capture. When you hide or minimize YAM, it tries to hide the attached app if it has a single window, or minimize just the attached window if there are others. With auto-fit enabled, YAM sets the split size and shows a connecting message while it fits the app. Use the divider grip to resize or double-click it to reset. Some applications require native focus and may change the macOS menu bar. You can respond to supported macOS sheets inside the pane. For a separate dialog, choose **Pane Settings → Show Original Window**. Click back into YAM to resume auto-fit. YAM releases borrowed windows and requests a normal close for windows it created. Apps may ask you to save. See [window behavior and limitations](docs/architecture/02-embedding.md) and the [scenario checklist](docs/window-tests.md).
+The app window feature is experimental. If the live stream starts without a picture, YAM tries a slower view of the same window until video arrives. Switching tabs pauses capture. When you hide or minimize YAM, it tries to hide the attached app if it has a single window, or minimize just the attached window if there are others. With auto-fit enabled, YAM sets the split size and shows a connecting message while it fits the app. Use the divider grip to resize or double-click it to reset. Some applications require native focus and may change the macOS menu bar. You can respond to supported macOS sheets inside the pane. For a separate dialog, choose **Pane Settings → Show Original Window**. Click back into YAM to resume auto-fit. YAM releases borrowed windows and requests a normal close for windows it created. Apps may ask you to save. See [window behavior and limitations](docs/architecture/02-embedding.md) and the [scenario checklist](docs/window-tests.md).
 
 If YAM exits unexpectedly, reopen it to recover the layout. Closing a restored panel returns a borrowed window to its original desktop position when YAM can still identify it. If you moved the window while YAM was closed, that new position takes precedence.
 
@@ -223,7 +223,7 @@ Use an Apple Silicon Mac on macOS 15+ with Xcode, rustup, tmux and Python 3.9+. 
 
 Install Neovim for the Vim integration test and cold recovery under both Bash and Zsh, and run `bash scripts/check.sh`. The [GitHub Actions workflow](https://github.com/rdeepak2002/yam/actions/workflows/ci.yml) runs these checks on pull requests and pushes to main. Separate jobs build YAM Mobile for the simulator and iOS devices, verify the Mac installer and exercise a signed Sparkle update on loopback. The main branch keeps each tested, ad hoc Mac disk image for seven days. [Build and signing details](docs/architecture/11-delivery.md).
 
-To check native app cleanup on a Mac with Screen Recording and Accessibility enabled for the build, run `python3 tests/window_lifecycle.py dist/YAM.app`. This opens an isolated workspace and a temporary test app. It checks normal release, closing during launch, a cancelled quit, recovery after abruptly stopping the test host, and the difference between relaunching a source and borrowing a replacement.
+To check native app cleanup on a Mac with Screen Recording and Accessibility enabled for the build, run `python3 tests/window_lifecycle.py dist/YAM.app`. This opens an isolated workspace and a temporary test app. It checks normal release, closing during launch, a cancelled quit, recovery after abruptly stopping the test host, and the difference between relaunching a source and borrowing a replacement. Add `--verify-frames` to check visible changes in a separate run. The observer needs Screen Recording permission and only checks the temporary YAM window.
 
 For remote verification, run `python3 tests/sessions.py --ssh your-ssh-alias` on a trusted disposable account with tmux and Python 3.9+. The test uses a unique session and checks cleanup. It restarts the workspace owner and kills the test tmux server to exercise the resume command. Use `python3 tests/arguments.py --ssh your-ssh-alias` to check interactive startup and resume arguments with stand-ins.
 
@@ -243,10 +243,10 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 ### Project root
 
 - [ ] [`.gitignore`](.gitignore) · AI-generated <!-- 984779415fcfcc31b04475794cf6778852408c47 -->
-- [ ] [`AGENTS.md`](AGENTS.md) · AI-generated <!-- ff8bc2c6163ad177d5c025726bdf933eec26277c -->
+- [ ] [`AGENTS.md`](AGENTS.md) · AI-generated <!-- 97c329ee5cb6dbb4f93cd2f8a2cb44f3536347d9 -->
 - [ ] [`Cargo.lock`](Cargo.lock) · Generated by Cargo <!-- 35a8f6d7987207f9870d44a3bfdb58fe6048fc71 -->
 - [ ] [`Cargo.toml`](Cargo.toml) · AI-generated <!-- de6a6401e115bcd6c622fcae8d2976722c2fc86f -->
-- [ ] [`README.md`](README.md) · AI-generated <!-- 3c970dd2757e65b5e3778de0ce00355f556e7d2e6a145c5717e985b89fbdfc52 -->
+- [ ] [`README.md`](README.md) · AI-generated <!-- 157129b01415b629adb9d5b4d366c19667faf0d2763443eb2fa91461107f584c -->
 - [ ] [`rust-toolchain.toml`](rust-toolchain.toml) · AI-generated <!-- 773014d59100149157dabbdd4d90a492701edebe -->
 
 ### .github/workflows/
@@ -275,13 +275,13 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`docs/ssh-preview.png`](docs/ssh-preview.png) · Demo capture <!-- e16d3ffb5a2a79625a6b75883b8a1dcc3f4dfb04 -->
 - [ ] [`docs/startup.png`](docs/startup.png) · Demo capture <!-- 34067a9cc477155732b25e0a58fd0b398471cb52 -->
 - [ ] [`docs/themes.md`](docs/themes.md) · AI-generated <!-- 1cbd0ac98f4634da7154b69b8141fc9306d2886a -->
-- [ ] [`docs/window-tests.md`](docs/window-tests.md) · AI-generated <!-- 2dca7cc08d2e2ac544b64f03d2e1b1316dd553b0 -->
+- [ ] [`docs/window-tests.md`](docs/window-tests.md) · AI-generated <!-- 29e30d58525886d9ba53b3bd9637fb124574e875 -->
 - [ ] [`docs/yam.svg`](docs/yam.svg) · AI-generated <!-- 5f3cda250e8aef18c4d31fabf74ddeab56e73cd4 -->
 
 ### docs/architecture/
 
 - [ ] [`docs/architecture/01-workspace.md`](docs/architecture/01-workspace.md) · AI-generated <!-- 753b04fc1488c23276917f0ec31d224ffacda2af -->
-- [ ] [`docs/architecture/02-embedding.md`](docs/architecture/02-embedding.md) · AI-generated <!-- b36181fdc084d84d28fe2f19ecb7061d136216aa -->
+- [ ] [`docs/architecture/02-embedding.md`](docs/architecture/02-embedding.md) · AI-generated <!-- b04b2abf3786c123cd7464941f28a77e7ef8244c -->
 - [ ] [`docs/architecture/03-sessions.md`](docs/architecture/03-sessions.md) · AI-generated <!-- 43499f44fac732361c76afefe64a0c2a51eb88f8 -->
 - [ ] [`docs/architecture/04-agent-control.md`](docs/architecture/04-agent-control.md) · AI-generated <!-- d8fb575f9dde5c04ab5e16524b319cbd65f752f0 -->
 - [ ] [`docs/architecture/05-permissions.md`](docs/architecture/05-permissions.md) · AI-generated <!-- db047ef7c31bec892ab5f404f6efdfd530f8fb82 -->
@@ -361,7 +361,7 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`mac/Design.swift`](mac/Design.swift) · AI-generated <!-- 3417b7d868f658b02a060b1f451c7138b310b252 -->
 - [ ] [`mac/Divider.swift`](mac/Divider.swift) · AI-generated <!-- 5e73bae5f079aa8289213d210aca3c94b4840eca -->
 - [ ] [`mac/Editor.swift`](mac/Editor.swift) · AI-generated <!-- 1844f8f591dc8082ff92bc48c14dc40e0777391b -->
-- [ ] [`mac/EmbeddedWindow.swift`](mac/EmbeddedWindow.swift) · AI-generated <!-- 6b628c80144a846796b9449bbd2cdee5fd677ef4 -->
+- [ ] [`mac/EmbeddedWindow.swift`](mac/EmbeddedWindow.swift) · AI-generated <!-- cf54ecbd62c6974e136e71e2055ef5bf1bb6c240 -->
 - [ ] [`mac/Info.plist`](mac/Info.plist) · AI-generated <!-- 15deb45498c23d4a1d08221fb15d66dd1097fece -->
 - [ ] [`mac/Machines.swift`](mac/Machines.swift) · AI-generated <!-- 585b2d4ec6b44394cac31544b17e05e8a9984d68 -->
 - [ ] [`mac/Mobile.swift`](mac/Mobile.swift) · AI-generated <!-- f064ab54c15d8d3226438a3e2ad41763df528f7a -->
@@ -393,6 +393,7 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`mac/Updates.swift`](mac/Updates.swift) · AI-generated <!-- 931c97c300ae0a708bf0da12c1c80cf664f8c266 -->
 - [ ] [`mac/Vim.swift`](mac/Vim.swift) · AI-generated <!-- d887993bece09954970ad9599f5971e6ba1f3d63 -->
 - [ ] [`mac/VimPreferences.swift`](mac/VimPreferences.swift) · AI-generated <!-- 553335e2bb773531f7bacfe43ef86237e94b65a4 -->
+- [ ] [`mac/WindowFrameSink.swift`](mac/WindowFrameSink.swift) · AI-generated <!-- 6d3b691391de33847af7e325fa56274fe01fb847 -->
 - [ ] [`mac/WindowInput.swift`](mac/WindowInput.swift) · AI-generated <!-- 41c15cb076a838a0d8d6c6f3097e061ac16bcb3e -->
 - [ ] [`mac/WindowJournal.swift`](mac/WindowJournal.swift) · AI-generated <!-- c759fa8c663c6a960fb9fb0a7fc4767e30708265 -->
 - [ ] [`mac/WindowPlacement.swift`](mac/WindowPlacement.swift) · AI-generated <!-- 1c64301b28a33e3c862047238aa06ed22660bdec -->
@@ -460,7 +461,7 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`tests/ThemeValidation.swift`](tests/ThemeValidation.swift) · AI-generated <!-- 20c63346d3a0b7157411b3e2b78f0a15cd9d82eb -->
 - [ ] [`tests/UpdateProbe.swift`](tests/UpdateProbe.swift) · AI-generated <!-- 871d97c43565d3f4704e4c2779f52397658eb774 -->
 - [ ] [`tests/VimTests.swift`](tests/VimTests.swift) · AI-generated <!-- e3c99182181d27e18c7e742822fd2abc2d138acf -->
-- [ ] [`tests/WindowFrames.swift`](tests/WindowFrames.swift) · AI-generated <!-- 97b05bb52173e4aef3abb6a35e0fa11de196386a -->
+- [ ] [`tests/WindowFrames.swift`](tests/WindowFrames.swift) · AI-generated <!-- e55f5655ef74fe3ba7fcac1aefac9c71422a0f2a -->
 - [ ] [`tests/WindowOrder.swift`](tests/WindowOrder.swift) · AI-generated <!-- e4bf3a89e510adbf73cd8368f1f84ebc93797b1e -->
 - [ ] [`tests/WindowProjectionTests.swift`](tests/WindowProjectionTests.swift) · AI-generated <!-- 5d7ddd9ab42b6450abc3f981970e19ebc538a12a -->
 - [ ] [`tests/agent_recovery.py`](tests/agent_recovery.py) · AI-generated <!-- 387730c30a8a05986dcdd6eaed9ec371203035fc -->
@@ -475,8 +476,8 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`tests/sessions.py`](tests/sessions.py) · AI-generated <!-- 716f38d3c38bea06a42f1dd46e622bd39e2f1630 -->
 - [ ] [`tests/themes.py`](tests/themes.py) · AI-generated <!-- aa470795072aae79e7fba717766ac88cb6e1f1de -->
 - [ ] [`tests/updates.py`](tests/updates.py) · AI-generated <!-- 1a25e808dadd943e2f8de41ed52e54123075b8c9 -->
-- [ ] [`tests/window_lifecycle.py`](tests/window_lifecycle.py) · AI-generated <!-- 4404d09693a31284a0926d73948658890c78979a -->
-- [ ] [`tests/window_performance.py`](tests/window_performance.py) · AI-generated <!-- ed5952d2455622e05c26de3924111d3aa79c806e -->
+- [ ] [`tests/window_lifecycle.py`](tests/window_lifecycle.py) · AI-generated <!-- f01cfcabb204cb266b41fa2ccc48aa2ae441c7f6 -->
+- [ ] [`tests/window_performance.py`](tests/window_performance.py) · AI-generated <!-- 03be5e13e5ec4f7f2a17b792acbf4fd198b2c743 -->
 
 ### tests/agents/
 

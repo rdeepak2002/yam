@@ -2,40 +2,6 @@ import AppKit
 @preconcurrency import AVFoundation
 @preconcurrency import ScreenCaptureKit
 
-private final class FrameSink: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
-    private var renderer: AVSampleBufferVideoRenderer?
-    private var firstFrame: (@Sendable () -> Void)?
-    private let onStop: @Sendable (String) -> Void
-    init(renderer: AVSampleBufferVideoRenderer, firstFrame: @escaping @Sendable () -> Void,
-         onStop: @escaping @Sendable (String) -> Void) {
-        self.renderer = renderer
-        self.firstFrame = firstFrame
-        self.onStop = onStop
-    }
-
-    func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard let renderer, type == .screen, sampleBuffer.isValid, sampleBuffer.imageBuffer != nil else { return }
-        if renderer.status == .failed { renderer.flush() }
-        if renderer.isReadyForMoreMediaData {
-            renderer.enqueue(sampleBuffer)
-            // SCStream invokes this callback on our serial video queue.
-            firstFrame?()
-            firstFrame = nil
-        }
-    }
-    // Run on the same serial queue as delivery. A stream can already have
-    // frames in flight when stopCapture returns.
-    func retire() {
-        firstFrame = nil
-        renderer?.flush(removingDisplayedImage: true, completionHandler: nil)
-        renderer = nil
-    }
-
-    func stream(_ stream: SCStream, didStopWithError error: any Error) {
-        onStop(error.localizedDescription)
-    }
-}
-
 @MainActor
 final class EmbeddedWindow: NSView {
     private var source: WindowSource?
@@ -56,11 +22,12 @@ final class EmbeddedWindow: NSView {
     private let videoQueue = DispatchQueue(label: "dev.yam.capture")
     private var lastTarget: SCWindow?
     private var capturePixels = CGSize.zero
-    private var sink: FrameSink?
+    private var sink: WindowFrameSink?
     private var operation: Task<Void, Never>?
     private var nativeLaunch: Task<Void, Error>?
     private var check: Task<Void, Never>?
     private var firstFrameTimeout: Task<Void, Never>?
+    private var fallback: Task<Void, Never>?
     private var generation = UUID()
     private let chrome: ChromePane
     private var sourceRect: CGRect = .zero {
@@ -393,9 +360,14 @@ final class EmbeddedWindow: NSView {
                 let filter = SCContentFilter(desktopIndependentWindow: target)
                 let density = window?.backingScaleFactor ?? CGFloat(filter.pointPixelScale)
                 let config = configuration(WindowProjection.pixels(for: sourceRect.size, density: density))
-                let sink = FrameSink(renderer: display.sampleBufferRenderer, firstFrame: { [weak self] in
+                let sink = WindowFrameSink(renderer: display.sampleBufferRenderer, queue: videoQueue, ready: { [weak self] live in
                     DispatchQueue.main.async {
                         guard let self, self.generation == token else { return }
+                        if live {
+                            self.fallback?.cancel()
+                            self.fallback = nil
+                        }
+                        guard self.firstFrameTimeout != nil else { return }
                         self.firstFrameTimeout?.cancel()
                         self.firstFrameTimeout = nil
                         self.show("", canRetry: false)
@@ -418,7 +390,7 @@ final class EmbeddedWindow: NSView {
                     }
                 }
                 let active = SCStream(filter: filter, configuration: config, delegate: sink)
-                try active.addStreamOutput(sink, type: .screen, sampleHandlerQueue: videoQueue)
+                try sink.attach(to: active)
                 self.sink = sink
                 self.stream = active
                 // A protected or paused source may never emit a first frame
@@ -435,6 +407,7 @@ final class EmbeddedWindow: NSView {
                     try? await active.stopCapture()
                     return
                 }
+                if firstFrameTimeout != nil { watchStartup(source, filter: filter, token: token) }
                 monitor(source)
             } catch {
                 guard generation == token else { return }
@@ -517,6 +490,40 @@ final class EmbeddedWindow: NSView {
         }
     }
 
+    // SCStream can report success but deliver no samples. Only in that
+    // case, refresh the same window at reduced speed until streaming starts.
+    private func watchStartup(_ source: WindowSource, filter: SCContentFilter, token: UUID) {
+        fallback = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(1200)) } catch { return }
+            var failures = 0
+            while !Task.isCancelled {
+                guard let self, generation == token, let sink, let window,
+                      !window.isMiniaturized, !NSApp.isHidden,
+                      source.owner != nil, source.frame != nil else { return }
+                let size = capturePixels
+                let config = configuration(size)
+                do {
+                    let frame = try await SCScreenshotManager.captureSampleBuffer(
+                        contentFilter: filter, configuration: config)
+                    guard !Task.isCancelled, generation == token else { return }
+                    if size == capturePixels, source.owner != nil, source.frame != nil {
+                        sink.enqueueSnapshot(frame)
+                    }
+                    failures = 0
+                } catch {
+                    guard !Task.isCancelled, generation == token else { return }
+                    failures += 1
+                    if failures >= 3 {
+                        recover("Window preview interrupted.")
+                        return
+                    }
+                }
+                let delay = failures == 0 && window.occlusionState.contains(.visible) ? 100 : 650
+                do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
+            }
+        }
+    }
+
     private func monitor(_ source: WindowSource) {
         check = Task { [weak self] in
             while !Task.isCancelled {
@@ -591,10 +598,12 @@ final class EmbeddedWindow: NSView {
         fitTask?.cancel()
         operation?.cancel()
         check?.cancel()
+        fallback?.cancel()
+        fallback = nil
         firstFrameTimeout?.cancel()
         firstFrameTimeout = nil
         if let active = stream { active.stopCapture(completionHandler: { _ in }) }
-        if let sink { videoQueue.async { sink.retire() } }
+        sink?.retire()
         stream = nil
         sink = nil
     }

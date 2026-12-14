@@ -1,4 +1,4 @@
-"""Opt-in rendering measurements for window_lifecycle.py --measure."""
+"""Opt-in rendering checks for window_lifecycle.py --measure or --verify-frames."""
 import json
 import math
 from pathlib import Path
@@ -23,14 +23,15 @@ def report(label, samples):
     print(f"{label} ({len(samples)}) median {statistics.median(samples):.1f} ms, p95 {p95:.1f} ms")
 
 
-def profile(host, probe, identifier, root, yam, frame, wait_for):
+def profile(host, probe, identifier, root, yam, frame, wait_for, *, verify_frames=False):
     observer = root / "WindowFrames"
     subprocess.run(["xcrun", "swiftc", "-swift-version", "6", "-O", "-parse-as-library",
                     Path(__file__).with_name("WindowFrames.swift"), "-o", observer], check=True)
     window = (root / "host.log").read_text().split("YAM_WINDOW=")[1].split()[0]
     log = root / "meter.log"
     with log.open("w") as output:
-        meter = subprocess.Popen([observer, str(host.pid), window], stdout=output, stdin=subprocess.PIPE)
+        mode = ["--verify-frames"] if verify_frames else []
+        meter = subprocess.Popen([observer, str(host.pid), window, *mode], stdout=output, stdin=subprocess.PIPE)
 
     def seen(color, since):
         def read():
@@ -58,6 +59,22 @@ def profile(host, probe, identifier, root, yam, frame, wait_for):
         start = time.monotonic()
         panel = yam("app", identifier)
         first, _ = seen(0, start)
+        if verify_frames:
+            for i in range(6):
+                pulse((i + 1) % 2)
+            start = time.monotonic()
+            yam("tab", "selector")
+            seen(-1, start)
+            start = time.monotonic()
+            yam("focus", panel)
+            seen(0, start)
+            pulse(1)
+            start = time.monotonic()
+            yam("close", panel)
+            seen(-1, start)
+            wait_for(lambda: frame() == original, "original source bounds after frame check")
+            print("Verified visible changes, tab switch, reattachment and release in the rendered YAM window")
+            return
         print(f"First attach to visible marker {(first - start) * 1000:.1f} ms")
         time.sleep(1)
         cpu, rss, files = usage(host.pid)
