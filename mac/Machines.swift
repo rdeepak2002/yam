@@ -138,6 +138,9 @@ struct MachinePreferences: View {
             var installed: Set<String>?
             do {
                 try process.run()
+                let deadline = DispatchWorkItem { if process.isRunning { process.terminate() } }
+                DispatchQueue.global().asyncAfter(deadline: .now() + 20, execute: deadline)
+                defer { deadline.cancel() }
                 let data = pipe.fileHandleForReading.readDataToEndOfFile()
                 process.waitUntilExit()
                 switch process.terminationStatus {

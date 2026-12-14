@@ -158,6 +158,10 @@ struct WindowChooser: View {
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
             HStack {
                 Button("Refresh") { Task { await load() } }
+                if !tabs && !operation.contains(":") {
+                    Text("You can also drag a window by its title bar onto YAM’s drop target.")
+                        .font(.caption).foregroundStyle(Ink.muted)
+                }
                 Spacer()
                 Button("Cancel") { workspace.chooser = nil }.keyboardShortcut(.cancelAction)
             }

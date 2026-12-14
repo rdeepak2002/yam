@@ -39,6 +39,16 @@ pub fn project(pane: &Pane, language: bool) -> Result<()> {
     Err(shell(pane, &script, false).exec().into())
 }
 
+/// Same host, login environment and private directory as attach. Binary data
+/// travels over a separate non-PTY channel, never as terminal keystrokes.
+pub fn paste_images(pane: &Pane) -> Result<()> {
+    let script = format!(
+        "exec \"${{YAM_PYTHON:-python3}}\" -I -B -c {}",
+        quote(include_str!("../runtime/paste_images.py"))
+    );
+    Err(shell(pane, &script, false).exec().into())
+}
+
 pub fn forward(pane: &Pane) -> Result<()> {
     let host = pane.via.as_deref().context("Expected an SSH preview")?;
     let url = url::Url::parse(&pane.value)?;
@@ -77,11 +87,15 @@ fn shell(pane: &Pane, script: &str, tty: bool) -> Command {
     session_shell(&pane.id, &pane.host, script, tty)
 }
 
-fn session_shell(id: &str, host: &str, script: &str, tty: bool) -> Command {
-    let setup = format!(
+fn session_setup(id: &str, script: &str) -> String {
+    format!(
         "export YAM_PANE={} YAM_DIR=\"$HOME/.yam-session-{id}\"; unset TMUX TMUX_PANE; {script}",
         quote(id)
-    );
+    )
+}
+
+fn session_shell(id: &str, host: &str, script: &str, tty: bool) -> Command {
+    let setup = session_setup(id, script);
     if host == "local" {
         let mut command = Command::new("/bin/bash");
         if let Ok(executable) = std::env::current_exe() {
@@ -143,6 +157,7 @@ fn bootstrap(root: &Path, pane: &Pane, generation: uuid::Uuid) -> Result<String>
     });
     let script = format!(
         r#"set -eu
+previous_mask=$(umask)
 umask 077
 mkdir -p "$YAM_DIR/bin"
 printf %s {} > "$YAM_DIR/bin/workspace_tools.py.tmp"
@@ -169,6 +184,7 @@ if command -v nvim >/dev/null; then ln -sfn yam "$YAM_DIR/bin/nvim"; fi
 printf %s {} > "$YAM_DIR/preset.tmp"
 mv "$YAM_DIR/preset.tmp" "$YAM_DIR/preset.json"
 printf %s '{generation}' > "$YAM_DIR/generation"
+umask "$previous_mask"
 export TERM=xterm-256color
 exec "$YAM_DIR/bin/yam" _attach"#,
         quote(TOOLS),
@@ -180,8 +196,14 @@ exec "$YAM_DIR/bin/yam" _attach"#,
         quote(DRIVER),
         quote(&config.to_string())
     );
+    let setup = session_setup(&pane.id, &script);
+    let size = if pane.host == "local" {
+        setup.len()
+    } else {
+        "bash -lc ".len() + quote(&setup).len()
+    };
     ensure!(
-        script.len() < 100_000,
+        size < 120_000,
         "YAM instructions and preset exceed the SSH command limit"
     );
     Ok(script)

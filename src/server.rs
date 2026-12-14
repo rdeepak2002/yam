@@ -318,7 +318,13 @@ pub fn serve(root: PathBuf) -> Result<()> {
                 if confirmed {
                     state.closing.remove(&id);
                     closures.attempts.remove(&id);
-                    save(&root, &state)?;
+                    // Cleanup succeeded. A failed save leaves the idempotent cleanup
+                    // in the on-disk queue until the next successful save or restart.
+                    if let Err(error) = save(&root, &state) {
+                        publish(
+                            &json!({"error":format!("Could not save session cleanup: {error}")}),
+                        )?;
+                    }
                     publish(&json!({"closed":id}))?;
                 }
                 closures.start(&state, &sender);

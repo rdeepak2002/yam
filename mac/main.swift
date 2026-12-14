@@ -5,6 +5,7 @@ import SwiftUI
 @MainActor
 final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let workspace = Workspace()
+    let windowDrop = WindowDrop()
     var window: NSWindow!
     var monitor: Any?
     private var appearanceObserver: NSKeyValueObservation?
@@ -61,6 +62,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         signalSource.resume()
         termination = signalSource
         window.makeKeyAndOrderFront(nil)
+        windowDrop.start(workspace)
         positionControls()
         if ProcessInfo.processInfo.environment["YAM_PRINT_WINDOW"] == nil {
             NSApp.activate(ignoringOtherApps: true)
@@ -149,7 +151,10 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return .terminateLater
     }
 
-    func applicationWillTerminate(_ notification: Notification) { workspace.stop() }
+    func applicationWillTerminate(_ notification: Notification) {
+        windowDrop.stop()
+        workspace.stop()
+    }
     func applicationDidBecomeActive(_ notification: Notification) {
         workspace.cover()
         if workspace.state != nil {

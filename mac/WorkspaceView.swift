@@ -161,7 +161,7 @@ struct WorkspaceView: View {
             ToolButton("gearshape", "Settings  ⌘,", size: 30) { workspace.showSettings(.general) }
         }
         .padding(.leading, 83).padding(.trailing, 11).frame(height: 44)
-        .background(DragRegion())
+        .background(DragRegion(workspace: workspace))
     }
 
     private func paneMenu(_ state: WorkspaceSnapshot) -> some View {

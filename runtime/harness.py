@@ -33,7 +33,7 @@ def command(driver, kind, instructions, identifier, session):
                 "-c", "notify=" + json.dumps(hook), "-c", "check_for_update_on_startup=false",
                 "-c", "mcp_servers.yam.command=" + json.dumps(str(driver)),
                 "-c", 'mcp_servers.yam.args=["_mcp"]',
-                "-c", 'mcp_servers.yam.env_vars=["YAM_HOME","YAM_EXECUTABLE"]']
+                "-c", 'mcp_servers.yam.env_vars=["YAM_HOME","YAM_EXECUTABLE","YAM_PYTHON"]']
         if session:
             args.extend(["resume", session])
         return args

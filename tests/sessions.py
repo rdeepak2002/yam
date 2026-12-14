@@ -1,5 +1,6 @@
 """Exercise the actual CLI, a pseudoterminal, a server restart and session loss."""
 import argparse
+import hashlib
 import contextlib
 import json
 import os
@@ -167,6 +168,36 @@ assert not list(root.glob("reply-*"))
     print("Six simultaneous SSH inspections passed", flush=True)
 
 
+def check_images(machine, pane, host):
+    data = bytes.fromhex("89504e470d0a1a0a") + bytes(range(256)) * 1024
+    digest = hashlib.sha256(data).hexdigest()
+    header = dict(size=len(data), ext="png", sha256=digest)
+
+    def paste(items, payload, target=host or "local"):
+        return subprocess.run([executable, "paste-images", pane, target],
+                              input=json.dumps(items).encode() + b"\n" + payload,
+                              capture_output=True, timeout=20)
+
+    assert paste([header], data, "wrong-machine").returncode
+    assert paste([header, header], data + data[:12]).returncode
+    assert paste([dict(header, sha256="0" * 64)], data).returncode
+    result = paste([header, header], data * 2)
+    assert not result.returncode, result.stderr
+    first, second = json.loads(result.stdout)
+    inspect = """
+import hashlib, pathlib, sys
+first, second = map(pathlib.Path, sys.argv[1:3])
+assert first != second and first.parent == second.parent
+assert list(first.parent.parent.glob('paste-*')) == [first.parent]
+assert first.parent.stat().st_mode & 0o777 == 0o700
+for path in (first, second):
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == sys.argv[3]
+"""
+    observed = machine("python3", "-c", inspect, first, second, digest)
+    assert not observed.returncode, observed.stderr
+
+
 def exercise(host):
     def machine(*args):
         if host:
@@ -201,6 +232,7 @@ def exercise(host):
             # The local login wrapper may hand off a redirected stdin.
             # The real PTY must still accept input and survive reattachment.
             with server() as connections, attached(pane, redirected_input=not host) as attachment:
+                check_images(machine, pane, host)
                 if not host and executable.with_name("tmux").is_file():
                     external = subprocess.check_output(
                         [executable, "capture", pane], text=True, timeout=5,

@@ -134,7 +134,7 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, NSTextField
     @objc private func back() { web.goBack() }
     @objc private func forward() { web.goForward() }
     @objc private func reload() {
-        if web.url == nil || !status.stringValue.isEmpty { go() }
+        if web.url == nil { go() }
         else { web.reload() }
     }
 
@@ -151,7 +151,11 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, NSTextField
         }
     }
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        status.stringValue = ""
         documentID = UUID()
+    }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        if (error as NSError).code != NSURLErrorCancelled { status.stringValue = error.localizedDescription }
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         status.stringValue = ""

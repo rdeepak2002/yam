@@ -77,8 +77,13 @@ final class PreviewRoute {
         guard !text.isEmpty, var url = URLComponents(string: text.contains("://") ? text : "https://" + text),
               ["http", "https"].contains(url.scheme?.lowercased()), url.host != nil,
               url.user == nil, url.password == nil else { return nil }
-        if pane.via != nil && ["localhost", "127.0.0.1", "0.0.0.0", "[::1]", "::1"].contains(url.host ?? "") {
-            guard let port else { return nil }
+        if pane.via != nil && ["localhost", "127.0.0.1", "0.0.0.0", "[::1]", "::1"].contains(url.host?.lowercased() ?? "") {
+            // Each SSH process forwards one origin. A different remote service
+            // needs its own preview instead of silently reusing this tunnel.
+            guard let port, let origin = URLComponents(string: pane.source),
+                  origin.scheme?.lowercased() == url.scheme?.lowercased(),
+                  (origin.port ?? (origin.scheme == "https" ? 443 : 80)) ==
+                    (url.port ?? (url.scheme == "https" ? 443 : 80)) else { return nil }
             url.host = "127.0.0.1"
             url.port = port
         }

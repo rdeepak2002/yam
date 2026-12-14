@@ -44,12 +44,25 @@ struct SplitControls: View {
     var body: some View {
         HStack(spacing: 4) {
             if node.isTerminal { TerminalTools(workspace: workspace, node: node) }
+            DetachButton(node: node, workspace: workspace)
             if workspace.settings.embedded(node) && workspace.settings.allowed(node) { InputMenu(id: node.id, workspace: workspace) }
             ToolButton("rectangle.split.2x1", "Split Right  ⌘D", size: 22) {
                 workspace.create("split", from: node.id)
             }
             ToolButton("rectangle.split.1x2", "Split Down  ⌘⇧D", size: 22) {
                 workspace.create("down", from: node.id)
+            }
+        }
+    }
+}
+
+private struct DetachButton: View {
+    let node: Node
+    let workspace: Workspace
+    var body: some View {
+        if node.type == "window" && workspace.settings.allowed(node) {
+            ToolButton("rectangle.portrait.and.arrow.right", "Detach Window · Keep the app open", size: 22) {
+                workspace.detach(node)
             }
         }
     }
@@ -99,6 +112,7 @@ struct Pane: View {
                 Spacer(minLength: 0)
                 MachineLabel(node: node)
                 if compact {
+                    DetachButton(node: node, workspace: workspace)
                     if node.isTerminal { HStack(spacing: 2) { TerminalTools(workspace: workspace, node: node) } }
                     if workspace.settings.embedded(node) && workspace.settings.allowed(node) { InputMenu(id: node.id, workspace: workspace) }
                     Menu {

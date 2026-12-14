@@ -49,15 +49,36 @@ extension ProjectMark {
 }
 
 struct DragRegion: NSViewRepresentable {
+    let workspace: Workspace
     final class DragView: NSView {
+        weak var workspace: Workspace?
+        private func app(_ sender: NSDraggingInfo) -> URL? {
+            guard workspace?.settings.access.windows == true,
+                  let items = sender.draggingPasteboard.pasteboardItems, items.count == 1,
+                  let path = items[0].string(forType: .fileURL), let url = URL(string: path),
+                  url.isFileURL, url.pathExtension.lowercased() == "app" else { return nil }
+            return url
+        }
+        override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+            app(sender) == nil ? [] : .copy
+        }
+        override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+            guard let url = app(sender), let workspace else { return false }
+            workspace.dropApplication(url)
+            return true
+        }
         override var mouseDownCanMoveWindow: Bool { true }
         override func mouseDown(with event: NSEvent) {
             if event.clickCount == 2 { window?.zoom(nil) }
             else { window?.performDrag(with: event) }
         }
     }
-    func makeNSView(context: Context) -> DragView { DragView() }
-    func updateNSView(_ nsView: DragView, context: Context) {}
+    func makeNSView(context: Context) -> DragView {
+        let view = DragView()
+        view.registerForDraggedTypes([.fileURL])
+        return view
+    }
+    func updateNSView(_ nsView: DragView, context: Context) { nsView.workspace = workspace }
 }
 
 struct PaneSymbol: View {

@@ -27,6 +27,17 @@ fn main() -> Result<()> {
     let mut args = env::args().skip(1).collect::<Vec<_>>();
     match args.first().map(String::as_str) {
         Some("serve") => server::serve(root),
+        Some("paste-images") => {
+            let state = server::load(&root)?;
+            let pane = state
+                .pane(args.get(1).context("Specify the receiving terminal")?)
+                .context("Terminal closed")?;
+            anyhow::ensure!(
+                pane.kind.is_terminal() && args.get(2) == Some(&pane.host),
+                "The receiving terminal changed"
+            );
+            session::paste_images(pane)
+        }
         Some("project" | "language") => {
             let state = server::load(&root)?;
             let mut pane = state

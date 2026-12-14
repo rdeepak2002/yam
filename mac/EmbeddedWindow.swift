@@ -610,14 +610,23 @@ final class EmbeddedWindow: NSView {
         sink = nil
     }
 
-    func stop(preserving: Bool) {
+    var canDetach: Bool { !stopped && nativeLaunch == nil && source?.owner != nil }
+
+    func stop(preserving: Bool, detach: Bool = false) {
         guard !stopped else { return }
         if preserving { checkpoint() }
         stopped = true
         route?.stop()
         suspend()
         let lease = workspace?.settings.leases?[pane.id]
-        placement?.restore(geometry: lease?.createdWindow != true)
+        placement?.restore(geometry: detach || lease?.createdWindow != true)
+        if detach {
+            if let source {
+                if let placement { placement.focus(source) }
+                else { source.owner?.activate() }
+            }
+            return
+        }
         if let source { chrome.release(source) }
         lease?.close(placement: placement)
     }

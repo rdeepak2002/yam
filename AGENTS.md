@@ -6,6 +6,10 @@ The user has renamed the repository to `yam`. Keep the AI-generated disclosure f
 
 ## Acceptance checklist
 
+- [x] Verified image drag and Copy Image → ⌘V in local and SSH terminals with an identical digest, private file mode and session cleanup. Exercise interrupted batches in tests/sessions.py and clipboard conversion in tests/TerminalImagesTests.swift.
+- [x] Verified Detach Window on an external app in a split. Its process survived and the original desktop frame returned. Keep native window moves on the normal attachment path.
+- [ ] Verify the full native title-bar gesture on a physical pointer. The automated AppKit driver delivered events without moving the source window, so a simulated drop alone cannot confirm WindowServer behavior.
+
 Preserve the entire brief across sessions. Keep unchecked items open until verified through their normal entry points. Capture behavior and evidence in the relevant architecture record or test. A model test alone only covers the model.
 
 ### Current release checks

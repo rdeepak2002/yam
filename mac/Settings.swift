@@ -81,19 +81,34 @@ struct Settings: Codable {
     private static let url = Paths.root.appendingPathComponent("settings.json")
 
     func forwardsKeys(_ id: String) -> Bool { overrides[id] ?? appShortcuts }
-    static func load() -> Self {
+    @MainActor static func load() -> Self {
         guard FileManager.default.fileExists(atPath: url.path) else { return Settings() }
-        guard let data = try? Data(contentsOf: url), let result = try? JSONDecoder().decode(Self.self, from: data)
-        else { return Settings(agentPanelAccess: .off) }
-        return result
+        if let data = try? Data(contentsOf: url) {
+            if let result = try? JSONDecoder().decode(Self.self, from: data) { return result }
+            // Older files predate per-application keyboard and fitting preferences.
+            if var fields = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                fields.merge(["appShortcuts": true, "fitApps": true, "overrides": [String: Bool]()]) { current, _ in current }
+                if let migrated = try? JSONSerialization.data(withJSONObject: fields),
+                   let result = try? JSONDecoder().decode(Self.self, from: migrated) { return result }
+            }
+        }
+        // Retain the original even when a future version added an unknown enum case.
+        unreadable = true
+        return Settings(agentPanelAccess: .off)
     }
+    @MainActor private static var unreadable = false
     static func startPage(_ home: String) -> String? {
         let value = home.trimmingCharacters(in: .whitespacesAndNewlines)
         if value.isEmpty { return "" }
         guard !value.contains(where: \.isWhitespace) else { return nil }
         return ChromeGroup.safeAddress(value.contains("://") ? value : "https://" + value)
     }
-    func save() throws {
+    @MainActor func save() throws {
+        if Self.unreadable {
+            let backup = Paths.root.appendingPathComponent("settings-recovery-\(UUID().uuidString).json")
+            try FileManager.default.copyItem(at: Self.url, to: backup)
+            Self.unreadable = false
+        }
         if !FileManager.default.fileExists(atPath: Paths.root.path) {
             try FileManager.default.createDirectory(at: Paths.root, withIntermediateDirectories: true,
                                                     attributes: [.posixPermissions: 0o700])

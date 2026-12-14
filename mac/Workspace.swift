@@ -322,6 +322,7 @@ final class Workspace: ObservableObject {
     }
     @Published var connections = [String: Connection]()
     @Published var minimums = [String: CGSize]()
+    var detaching = Set<String>()
     @Published var state: WorkspaceSnapshot?
     @Published var error: String?
     @Published var sidebar: String? = "Spaces" { didSet { scheduleLayoutSave() } }
@@ -404,20 +405,30 @@ final class Workspace: ObservableObject {
         process.standardOutput = output
         let errors = Pipe()
         process.standardError = errors
-        process.terminationHandler = { [weak self] process in
-            let message = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-            Task { @MainActor in
-                guard let self, !self.stopping else { return }
-                self.error = message.isEmpty ? "Workspace service stopped (\(process.terminationStatus))" : message
-            }
-        }
         output.fileHandleForReading.readabilityHandler = { [weak self] file in
             let data = file.availableData
             if data.isEmpty { file.readabilityHandler = nil; return }
             DispatchQueue.main.async { self?.receive(data) }
         }
         do { try process.run() }
-        catch { self.error = error.localizedDescription }
+        catch { self.error = error.localizedDescription; return }
+        // Drain continuously. Waiting for termination before reading can deadlock
+        // when repeated I/O failures fill the service's stderr pipe.
+        DispatchQueue.global(qos: .utility).async { [weak self, process] in
+            var tail = Data()
+            while true {
+                let chunk = errors.fileHandleForReading.availableData
+                if chunk.isEmpty { break }
+                tail.append(chunk)
+                if tail.count > 8192 { tail = tail.suffix(8192) }
+            }
+            process.waitUntilExit()
+            let message = String(decoding: tail, as: UTF8.self)
+            Task { @MainActor in
+                guard let self, !self.stopping else { return }
+                self.error = message.isEmpty ? "Workspace service stopped (\(process.terminationStatus))" : message
+            }
+        }
     }
 
     private func receive(_ data: Data) {
@@ -430,7 +441,10 @@ final class Workspace: ObservableObject {
                 if let request = event.panelRequest {
                     Task { await panelTools.respond(to: request, in: self) }
                 }
-                if let error = event.error { self.error = error }
+                if let error = event.error {
+                    self.detaching.removeAll()
+                    self.error = error
+                }
                 if let closed = event.closed { state?.closing?.removeValue(forKey: closed) }
                 if let connection = event.connection {
                     connections[connection.id] = connection
@@ -534,7 +548,11 @@ final class Workspace: ObservableObject {
         if agents.keys.contains(where: { !ids.contains($0) }) {
             agents = agents.filter { ids.contains($0.key) }
         }
-        for (id, view) in views where !ids.contains(id) { release(view) }
+        for (id, view) in views where !ids.contains(id) {
+            if detaching.remove(id) != nil, let native = view as? EmbeddedWindow {
+                native.stop(preserving: false, detach: true)
+            } else { release(view) }
+        }
         WindowJournal.release(keeping: ids, settings: settings)
         if let leases = settings.leases, leases.keys.contains(where: { !ids.contains($0) }) {
             for (id, lease) in leases where views[id] == nil && !ids.contains(id) && state?.panes.contains(where: { $0.id == id }) == true {

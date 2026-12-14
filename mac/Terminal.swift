@@ -115,11 +115,13 @@ final class TerminalView: NSView {
     var programCapturesMouse = false
     private var selecting = false
     private var mobileRefresh: Task<Void, Never>?
+    private var transferring = false
 
     init(_ pane: Node, workspace: Workspace) {
         self.id = pane.id
         self.workspace = workspace
         super.init(frame: NSRect(x: 0, y: 0, width: 780, height: 490))
+        registerForDraggedTypes(TerminalImages.dragTypes)
         start()
     }
     required init?(coder: NSCoder) { nil }
@@ -263,6 +265,11 @@ final class TerminalView: NSView {
         }
     }
     override func keyDown(with event: NSEvent) {
+        // A slow upload must not submit the unfinished prompt without its image.
+        if transferring && (event.keyCode == 36 || event.keyCode == 76) {
+            NSSound.beep()
+            return
+        }
         if workspace?.state?.attention.contains(where: { $0.id == id }) == true {
             workspace?.send(["--from", id, "clear"])
         }
@@ -295,8 +302,95 @@ final class TerminalView: NSView {
     }
     @objc func copy(_ sender: Any?) { binding("copy_to_clipboard") }
     @objc func paste(_ sender: Any?) {
-        guard let surface, let text = NSPasteboard.general.string(forType: .string) else { return }
-        ghostty_surface_paste_text(surface, text, UInt(text.utf8.count))
+        let board = NSPasteboard.general
+        if board.availableType(from: [.fileURL] + TerminalImages.formats) != nil && acceptImages(board) { return }
+        if let surface, let text = board.string(forType: .string) {
+            ghostty_surface_paste_text(surface, text, UInt(text.utf8.count))
+        }
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard !ended, !transferring, sender.draggingSourceOperationMask.contains(.copy),
+              sender.draggingPasteboard.availableType(from: TerminalImages.dragTypes) != nil else { return [] }
+        return .copy
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        let board = sender.draggingPasteboard
+        guard acceptImages(board) else { return false }
+        window?.makeFirstResponder(self)
+        return true
+    }
+
+    private func acceptImages(_ board: NSPasteboard) -> Bool {
+        guard let workspace, let pane = workspace.state?.panes.first(where: { $0.id == id }),
+              !ended, surface != nil, let connection = workspace.connections[id],
+              ["ready", "controls"].contains(connection.phase) else {
+            workspace?.error = "Wait for the terminal to connect, then try the image again."
+            return true
+        }
+        guard !transferring else {
+            NSSound.beep()
+            return true
+        }
+        do {
+            let sources = try TerminalImages.sources(board)
+            if !sources.isEmpty {
+                deliver(sources, to: pane.machine, started: connection.started)
+                return true
+            }
+            // macOS's floating screenshot thumbnail offers a promised file.
+            guard let receivers = board.readObjects(forClasses: [NSFilePromiseReceiver.self]) as? [NSFilePromiseReceiver],
+                  let receiver = receivers.first else { return false }
+            guard receivers.count == 1, receiver.fileTypes.count == 1 else { throw TerminalImages.Issue.format }
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
+                                                     attributes: [.posixPermissions: 0o700])
+            transferring = true
+            let machine = pane.machine
+            receiver.receivePromisedFiles(atDestination: folder, options: [:], operationQueue: .main) { [weak self] url, error in
+                MainActor.assumeIsolated {
+                    guard let self, error == nil, url.deletingLastPathComponent().standardizedFileURL.path == folder.standardizedFileURL.path else {
+                        try? FileManager.default.removeItem(at: folder)
+                        self?.transferring = false
+                        self?.workspace?.error = "Couldn’t read the dropped image. Try copying it instead."
+                        return
+                    }
+                    self.deliver([.file(url)], to: machine, started: connection.started, temporary: folder)
+                }
+            }
+            return true
+        } catch { workspace.error = error.localizedDescription; return true }
+    }
+
+    private func deliver(_ sources: [TerminalImages.Source], to host: String, started: Date, temporary: URL? = nil) {
+        transferring = true
+        let message = NSTextField(labelWithString: host == "local" ? "  Preparing image…  " : "  Sending to \(host)…  ")
+        message.isBezeled = true
+        message.bezelStyle = .roundedBezel
+        message.sizeToFit()
+        message.setFrameOrigin(NSPoint(x: 10, y: max(0, bounds.height - message.frame.height - 10)))
+        message.autoresizingMask = [.minYMargin, .maxXMargin]
+        addSubview(message)
+        let pane = id, executable = Paths.executable
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let result = Result { try TerminalImages.deliver(sources, executable: executable, pane: pane, host: host) }
+            if let temporary { try? FileManager.default.removeItem(at: temporary) }
+            DispatchQueue.main.async { [weak self] in
+                message.removeFromSuperview()
+                guard let self else { return }
+                self.transferring = false
+                guard let workspace = self.workspace, workspace.views[pane] === self, !self.ended,
+                      workspace.connections[pane]?.started == started,
+                      let surface = self.surface, !ghostty_surface_process_exited(surface) else { return }
+                switch result {
+                case .success(let paths):
+                    ghostty_surface_paste_text(surface, paths, UInt(paths.utf8.count))
+                case .failure(let error):
+                    workspace.error = (error as? TerminalImages.Issue ?? .transfer).localizedDescription
+                }
+            }
+        }
     }
 
     func visibleText() -> String? {
