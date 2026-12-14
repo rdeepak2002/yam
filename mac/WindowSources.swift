@@ -6,7 +6,7 @@ struct WindowSource: Codable, Identifiable, Sendable {
     let window: CGWindowID
     let pid: pid_t
     let application: String
-    let title: String
+    var title: String
     let bundle: String
     var tabID: Int?
     let browserWindow: Int?

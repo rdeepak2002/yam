@@ -30,13 +30,6 @@ private final class FrameSink: NSObject, SCStreamOutput, SCStreamDelegate, @unch
 
 @MainActor
 final class EmbeddedWindow: NSView {
-    // CoreGraphics exports this setter on macOS but does not include it in
-    // the public Swift overlay. Probe availability instead of a hard link.
-    private typealias SetLocalPoint = @convention(c) (CGEvent, CGPoint) -> Void
-    private static let setLocalPoint: SetLocalPoint? = {
-        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGEventSetWindowLocation") else { return nil }
-        return unsafeBitCast(symbol, to: SetLocalPoint.self)
-    }()
     private var source: WindowSource?
     private var recoveries = [Date]()
     private let display = AVSampleBufferDisplayLayer()
@@ -53,11 +46,12 @@ final class EmbeddedWindow: NSView {
         didSet { if oldValue.size != sourceRect.size { updateDisplayFrame() } }
     }
     private var placement: WindowPlacement?
+    private let input = WindowInput()
     private var routing = false
+    private var orderCheck: Task<Void, Never>?
     private var queued = [CGEvent]()
     private var fitTask: Task<Void, Never>?
     private var tracking: NSTrackingArea?
-    private var lastPoint: CGPoint?
     private var stopped = false
     private let pane: Node
     private let route: PreviewRoute?
@@ -279,6 +273,7 @@ final class EmbeddedWindow: NSView {
                     throw AttachError(reason: "\(source.application) has no visible window to display. Open the window first or choose another source.")
                 }
                 workspace?.updateOrder()
+                workspace?.keepSourceBehind(source)
                 updateDocument()
                 if lastCaption == nil && source.tabID == nil { updateCaption(source.display) }
                 fit()
@@ -315,8 +310,15 @@ final class EmbeddedWindow: NSView {
                 monitor(source)
             } catch {
                 guard generation == token else { return }
-                suspend()
-                show(error.localizedDescription, canRetry: true)
+                // Immediately after quit a closing window can still appear in
+                // the shareable list but disappear before the first frame.
+                let vanished = source.map { windowFrame($0.window) == nil } ?? false
+                if stream != nil || (vanished && !isDriveHelper) {
+                    recover(vanished ? "The previous window closed." : "Waiting for the first live frame.")
+                } else {
+                    suspend()
+                    show(error.localizedDescription, canRetry: true)
+                }
             }
         }
     }
@@ -359,6 +361,7 @@ final class EmbeddedWindow: NSView {
         }
         guard let doc = placement.document, doc != source.document else { return }
         source.document = doc
+        if let title = placement.title, !title.isEmpty { source.title = title }
         persist(source)
     }
 
@@ -434,6 +437,8 @@ final class EmbeddedWindow: NSView {
     }
 
     private func suspend() {
+        orderCheck?.cancel()
+        input.cancel(source)
         queued.removeAll()
         routing = false
         generation = UUID()
@@ -470,7 +475,7 @@ final class EmbeddedWindow: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     private func pointer(_ event: NSEvent) {
-        guard let source, stream != nil, !display.isHidden, let original = event.cgEvent,
+        guard let source, stream != nil, !display.isHidden, event.cgEvent != nil,
               sourceRect.width > 0, sourceRect.height > 0 else { return }
         let local = convert(event.locationInWindow, from: nil)
         let scale = imageScale
@@ -483,7 +488,7 @@ final class EmbeddedWindow: NSView {
             guard point.x > sourceRect.minX + 4, point.x < sourceRect.maxX - 4,
                   point.y > sourceRect.minY + 4, point.y < sourceRect.maxY - 4 else { return }
             window?.makeFirstResponder(self)
-            guard Self.setLocalPoint != nil else {
+            guard WindowInput.supported else {
                 show("This macOS version requires native input. Use the pane gear to show the original window.", canRetry: true)
                 return
             }
@@ -495,59 +500,16 @@ final class EmbeddedWindow: NSView {
             beginInput(source)
         }
         if event.type == .mouseMoved && !sourceRect.contains(point) { return }
-        // Blender and other viewport applications use the last motion event
-        // to resolve a button press, including a click before any hover event.
-        func post(_ copy: CGEvent) {
-            copy.location = point
-            var flags = original.flags
-            // A nonactivating click sent to a background window may carry a
-            // synthetic Command bit. Don't turn that into a new-tab gesture.
-            // Physical and session-wide Command clicks keep their modifiers.
-            if flags.contains(.maskCommand), original.getIntegerValueField(.eventSourceUnixProcessID) != 0,
-               !CGEventSource.flagsState(.combinedSessionState).contains(.maskCommand) {
-                flags.remove(.maskCommand)
+        input.pointer(event, at: point, in: sourceRect, source: source) { forward($0, to: source) }
+        if down || [.leftMouseUp, .rightMouseUp, .otherMouseUp].contains(event.type) {
+            // A background source can order itself forward on mouse-up.
+            // Restore only the relative order, never activate either app.
+            orderCheck?.cancel()
+            orderCheck = Task { [weak self] in
+                do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+                self?.workspace?.keepSourceBehind(source)
             }
-            copy.flags = flags
-            Self.setLocalPoint?(copy, CGPoint(x: point.x - sourceRect.minX, y: point.y - sourceRect.minY))
-            copy.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(source.window))
-            copy.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(source.window))
-            forward(copy, to: source)
         }
-        let relative = CGPoint(x: point.x - sourceRect.minX, y: sourceRect.maxY - point.y)
-        if down || event.type == .scrollWheel,
-           let move = NSEvent.mouseEvent(with: .mouseMoved, location: relative, modifierFlags: event.modifierFlags,
-                                         timestamp: event.timestamp, windowNumber: Int(source.window), context: nil,
-                                         eventNumber: 0, clickCount: 0, pressure: 0)?.cgEvent?.copy() {
-            post(move)
-        }
-        guard Self.setLocalPoint != nil else { return }
-        let wheel = event.type == .scrollWheel
-        guard let copy = NSEvent.mouseEvent(with: wheel ? .mouseMoved : event.type, location: relative, modifierFlags: event.modifierFlags,
-                               timestamp: event.timestamp, windowNumber: Int(source.window), context: nil,
-                               eventNumber: wheel ? 0 : event.eventNumber, clickCount: wheel ? 0 : event.clickCount,
-                               pressure: wheel ? 0 : event.pressure)?.cgEvent?.copy()
-        else { return }
-        if wheel {
-            copy.type = .scrollWheel
-            let fields: [CGEventField] = [.scrollWheelEventDeltaAxis1, .scrollWheelEventDeltaAxis2,
-                .scrollWheelEventDeltaAxis3, .scrollWheelEventPointDeltaAxis1, .scrollWheelEventPointDeltaAxis2,
-                .scrollWheelEventPointDeltaAxis3, .scrollWheelEventIsContinuous, .scrollWheelEventScrollPhase,
-                .scrollWheelEventMomentumPhase, .scrollWheelEventScrollCount]
-            for field in fields { copy.setIntegerValueField(field, value: original.getIntegerValueField(field)) }
-            for field in [CGEventField.scrollWheelEventFixedPtDeltaAxis1, .scrollWheelEventFixedPtDeltaAxis2, .scrollWheelEventFixedPtDeltaAxis3] {
-                copy.setDoubleValueField(field, value: original.getDoubleValueField(field))
-            }
-        } else {
-            copy.setIntegerValueField(.mouseEventButtonNumber, value: Int64(event.buttonNumber))
-            copy.setIntegerValueField(.mouseEventClickState, value: original.getIntegerValueField(.mouseEventClickState))
-            copy.setDoubleValueField(.mouseEventPressure, value: original.getDoubleValueField(.mouseEventPressure))
-        }
-        if let lastPoint, event.type != .scrollWheel {
-            copy.setDoubleValueField(.mouseEventDeltaX, value: point.x - lastPoint.x)
-            copy.setDoubleValueField(.mouseEventDeltaY, value: point.y - lastPoint.y)
-        }
-        lastPoint = point
-        post(copy)
     }
 
     // Some toolkits reject the first click while inactive. Give those apps
@@ -559,6 +521,7 @@ final class EmbeddedWindow: NSView {
               workspace.settings.needsFocus(source),
               let owner = NSRunningApplication(processIdentifier: source.pid),
               !owner.isActive || !placement.isMain else { return }
+        guard NSApp.isActive || owner.isActive else { return }
         routing = true
         let token = generation
         placement.focus(source)
@@ -574,7 +537,7 @@ final class EmbeddedWindow: NSView {
             routing = false
             defer { queued.removeAll() }
             guard !stopped, self.window != nil else { return }
-            for event in queued { event.postToPid(source.pid) }
+            for event in queued { input.deliver(event, to: source, frame: sourceRect) }
             if !workspace.settings.forwardsKeys(pane.id), owner.isActive {
                 NSApp.activate()
                 window?.makeKeyAndOrderFront(nil)
@@ -584,7 +547,7 @@ final class EmbeddedWindow: NSView {
 
     private func forward(_ event: CGEvent, to source: WindowSource) {
         if routing { queued.append(event) }
-        else { event.postToPid(source.pid) }
+        else { input.deliver(event, to: source, frame: sourceRect) }
     }
 
     func showOriginal() {
@@ -602,10 +565,7 @@ final class EmbeddedWindow: NSView {
 
     private func keyboard(_ event: NSEvent) {
         guard let source, stream != nil, !display.isHidden else { return }
-        guard let copy = event.cgEvent?.copy() else { return }
-        copy.flags = CGEventFlags(rawValue: UInt64(event.modifierFlags.rawValue))
-        if let lastPoint { copy.location = lastPoint }
-        forward(copy, to: source)
+        if let key = input.key(event, to: source) { forward(key, to: source) }
     }
     override func mouseDown(with event: NSEvent) { pointer(event) }
     override func mouseUp(with event: NSEvent) { pointer(event) }

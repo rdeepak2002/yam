@@ -73,11 +73,19 @@ struct Pane: View {
                 }
         }.background(Ink.base).clipped()
     }
+    // A document window draws its full title in the captured frame.
+    private var headerTitle: String {
+        if node.label.isEmpty, let source = node.appSource, source.document != nil {
+            return source.application
+        }
+        return node.display
+    }
+
     private func header(compact: Bool) -> some View {
             HStack(spacing: 7) {
                 PaneSymbol(icon: node.symbol, source: workspace.source(for: node))
                     .foregroundStyle(selected ? Ink.accent : Ink.muted)
-                Text(node.display).lineLimit(1).truncationMode(.middle)
+                Text(headerTitle).lineLimit(1).truncationMode(.middle).help(node.display)
                     .foregroundStyle(selected ? Ink.text : Ink.muted)
                 if !node.message.isEmpty { Circle().fill(Ink.amber).frame(width: 7, height: 7).help(node.message) }
                 Spacer(minLength: 0)

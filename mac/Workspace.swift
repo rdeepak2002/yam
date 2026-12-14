@@ -167,6 +167,19 @@ final class Workspace: ObservableObject {
         if window.level != target { window.level = target }
     }
 
+    // A background launch can finish after the user has switched apps.
+    // Keep the workspace above the new source without raising either to
+    // the front or activating a window on a different desktop.
+    func keepSourceBehind(_ source: WindowSource) {
+        guard let window, !showingOriginal, !NSApp.isHidden, !window.isMiniaturized, window.isVisible,
+              window.isOnActiveSpace, window.level == .normal, !window.styleMask.contains(.fullScreen),
+              let list = CGWindowListCopyWindowInfo([.optionOnScreenAboveWindow, .excludeDesktopElements],
+                                                    CGWindowID(window.windowNumber)) as? [[String: Any]],
+              list.contains(where: { $0[kCGWindowNumber as String] as? CGWindowID == source.window
+                  && $0[kCGWindowOwnerPID as String] as? pid_t == source.pid }) else { return }
+        window.order(.above, relativeTo: Int(source.window))
+    }
+
     func constrain(to required: CGSize) {
         guard let window, let screen = window.screen else { return }
         let bounds = screen.visibleFrame
