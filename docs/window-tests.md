@@ -46,7 +46,9 @@ Track both axes with a nested split. Drag the vertical handle beside a Chrome wi
 
 - [ ] Attach at a different size. Repeatedly resize an adjacent terminal, side rail and workspace. Full application stays visible. Preserve aspect ratio below the native minimum.
 - [x] Drag horizontal and vertical dividers. Double-click reset. Verify actual split ratios survive relaunch.
-- [ ] Resize an underlying native edge and check for feedback loops.
+- [x] Change a borrowed window’s position and size from its own process while attached. Verify that it returns to its fitted frame, emits no further frame changes across two monitor intervals and returns to its original frame at release. Covered by `tests/window_lifecycle.py`.
+- [x] Fit the nonresizable AppKit probe at three divider positions. Verify that the window moves, its native dimensions stay constant, and closing the pane restores the original frame.
+- [ ] Drag the underlying native edge by hand during a continuous resize and check for feedback loops.
 - [ ] Move YAM, including across displays with different scale factors and negative origins. Check placement and pointer accuracy. Disconnect a display and restore.
 - [ ] Enter and exit native full screen. Check the first click, keyboard, zoom, divider and return to the original desktop.
 - [ ] Minimize and restore YAM. Hide and unhide. Switch apps and macOS Spaces. Never steal focus during a restore, timer or launch. No orphaned native window covering other work.

@@ -78,6 +78,61 @@ struct MobileAccess {
     }
 }
 
+private extension SharedPane {
+    // Leave identity, order and permissions intact. Agent alerts and OSC
+    // titles can be much longer than the two lines shown on the phone.
+    func compactLabel() -> Self {
+        func clip(_ text: String) -> String {
+            let bytes = text.utf8.prefix(160)
+            guard bytes.endIndex != text.endIndex else { return text }
+            var end = bytes.endIndex
+            while end.samePosition(in: text.unicodeScalars) == nil {
+                end = text.utf8.index(before: end)
+            }
+            return String(text.unicodeScalars[..<end]) + "…"
+        }
+        return Self(id: id, space: clip(space), name: clip(name), machine: clip(machine), phase: phase,
+                    agent: agent, alert: alert.map(clip), input: input, spaceID: spaceID,
+                    symbol: symbol, content: content, focusAllowed: focusAllowed,
+                    activity: activity, extendedKeys: extendedKeys)
+    }
+}
+
+// Size rejection happens before the link writes any bytes. Retry only
+// encoding the reply, never the input that produced it. Keep labels stable
+// when a digest-only refresh follows a full preview on this connection.
+@MainActor
+private struct ReplyBudget {
+    private var compact = false
+    private var rowLimit: Int?
+
+    mutating func send(_ reply: MobileReply, over link: MobileLink) async throws {
+        if !compact {
+            do { return try await link.send(reply) }
+            catch LinkError.invalid { compact = true }
+        }
+        var response = reply
+        if let rowLimit, reply.panes.count <= rowLimit { self.rowLimit = nil }
+        // The protocol has no pagination. As a last resort keep a stable
+        // prefix plus the requested panel, and explain how to see the rest.
+        while true {
+            let count = rowLimit ?? reply.panes.count
+            response.panes = reply.panes.prefix(count).map { $0.compactLabel() }
+            if rowLimit != nil, let id = reply.pane, !response.panes.contains(where: { $0.id == id }),
+               let active = reply.panes.first(where: { $0.id == id }) {
+                response.panes[count - 1] = active.compactLabel()
+            }
+            do { return try await link.send(response) }
+            catch LinkError.invalid where count > 1 {
+                if rowLimit == nil, response.error == nil {
+                    response.error = "Only part of this large workspace fits. Share fewer panels in YAM → Settings → Mobile."
+                }
+                rowLimit = count / 2
+            }
+        }
+    }
+}
+
 @MainActor @Observable
 final class MobileServer {
     private var listener: NWListener?
@@ -134,12 +189,15 @@ final class MobileServer {
             guard clients[id] != nil else { return }
             paired += 1
             defer { if clients[id] != nil { paired -= 1 } }
+            var budget = ReplyBudget()
             while clients[id] != nil {
                 let timeout = link.deadline()
                 defer { timeout.cancel() }
                 let request = try await link.receive(MobileRequest.self)
                 guard clients[id] != nil else { return }
-                try await link.send(await reply(request))
+                let response = await reply(request)
+                guard clients[id] != nil else { return }
+                try await budget.send(response, over: link)
             }
         } catch { /* A sleeping phone reconnects when it becomes active. */ }
     }

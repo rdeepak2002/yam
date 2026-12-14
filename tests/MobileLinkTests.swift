@@ -109,8 +109,23 @@ struct LinkTests {
         server.start(address: "0.0.0.0") { _ in fatalError() }
         precondition(!server.running && server.error != nil)
         var requests = 0
+        let busy = many.map {
+            SharedPane(id: $0.id, space: $0.space, name: $0.name, machine: $0.machine, phase: $0.phase,
+                       agent: "Codex", alert: String(repeating: "Log 🎹\n", count: 140), input: true,
+                       spaceID: $0.spaceID, activity: "working", extendedKeys: true)
+        } + [browser]
         server.start(address: "127.0.0.1") { request in
             requests += 1
+            if request.pane == "web", request.text == "busy" || request.text == "idle" {
+                return MobileReply(panes: busy, pane: "web", preview: request.text == "busy" ? frame : nil)
+            }
+            if request.pane == "studio", request.action == .enter {
+                let huge = (0..<2_000).map { i in
+                    SharedPane(id: "p\(i)", space: "Lab", name: "Task \(i)", machine: "remote",
+                               phase: "ready", agent: "Codex", alert: "Review changes", input: true)
+                }
+                return MobileReply(panes: huge + [pane], pane: "studio")
+            }
             if request.pane == "web" {
                 return MobileReply(panes: many + [browser], pane: "web", preview: frame)
             }
@@ -148,13 +163,32 @@ struct LinkTests {
         let updated = try await live.receive(MobileReply.self)
         precondition(updated.panes == many + [browser] && updated.preview == frame)
         precondition(updated.panes.last?.canFocus == true && updated.panes.last?.input == false)
+        try await live.send(MobileRequest(action: .refresh, pane: "web", text: "busy"))
+        let loaded = try await live.receive(MobileReply.self)
+        precondition(loaded.panes.map(\.id) == busy.map(\.id) && loaded.preview == frame)
+        precondition(loaded.panes.first?.alert?.hasSuffix("…") == true)
+        precondition(loaded.panes.first?.alert?.contains("\u{fffd}") == false)
+        let originalSize = try encoder.encode(MobileReply(panes: busy, pane: "web", preview: frame)).count
+        let compactSize = try encoder.encode(loaded).count
+        precondition(originalSize > 256 * 1024 && compactSize < 256 * 1024)
+        print("Busy workspace bytes, original and compact", originalSize, compactSize)
+        try await live.send(MobileRequest(action: .refresh, pane: "web", text: "idle"))
+        let idle = try await live.receive(MobileReply.self)
+        precondition(idle.panes == loaded.panes)
+        try await live.send(MobileRequest(action: .enter, pane: "studio"))
+        let limited = try await live.receive(MobileReply.self)
+        precondition(limited.panes.count > 100 && limited.panes.last == pane)
+        precondition(limited.error != nil && limited.pane == "studio")
+        try await live.send(MobileRequest(action: .refresh, pane: "studio", text: message))
+        let resumed = try await live.receive(MobileReply.self)
+        precondition(resumed.output == message && resumed.panes == [pane] && resumed.error == nil)
         server.stop()
         do {
             try await live.send(MobileRequest(action: .enter))
             _ = try await live.receive(MobileReply.self)
             fatalError("Revoked link accepted a command")
         } catch { live.close() }
-        precondition(requests == 3 && server.paired == 0)
+        precondition(requests == 7 && server.paired == 0)
         // A quit Mac invalidates the saved invitation. Retry cancels the
         // backoff immediately, and a new code works without deleting the old
         // credential until the replacement has authenticated.

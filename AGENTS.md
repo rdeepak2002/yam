@@ -10,6 +10,9 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ### Current release checks
 
+- [x] Reproduced a mobile disconnect with a 101-panel workspace, large Unicode alerts and a full-size preview. The compact reply kept every panel and the image. Tested input exactly once and a follow-up request on the same connection after an oversized 2,001-panel reply. See [mobile transport](docs/architecture/10-mobile.md).
+- [x] Verified the signed app against a fixed-size native test window at three divider positions and a separate source resize while attached. The refit settled across two monitor ticks and restored the original frame. Manual continuous drags remain in [window tests](docs/window-tests.md).
+
 - [x] Verified the personal development build 8 on the Duo over USB. [Run 49255145966](https://github.com/rdeepak2002/yam/actions/runs/49255145966) passed all three jobs after retrying a hosted runner. The wireless settings were enabled, with unplugged deployment still to verify.
 - [x] Ran real Codex, Claude Code and Pi conversation recovery against a local model in temporary profiles. Added the same checks to CI with a separate npm lockfile. The macOS job needs no provider credentials.
 

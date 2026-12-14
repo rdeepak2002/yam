@@ -37,6 +37,10 @@ The editor sends up to 32 KiB of its buffer, including unsaved changes. Review s
 
 ## Recovering the connection
 
+Each message has a 256 KiB wire limit. Large agent alerts used to make a valid connection disappear when a preview was included. The Mac now shortens long display strings when a reply exceeds the limit. The next refresh uses the same shorter labels, even if the image can be reused. IDs, input permissions, preview bytes and the Mac’s original text stay intact. If even short labels exceed the budget, the Mac keeps a prefix of the list and the requested panel, then advises the user to narrow sharing. The full list returns once the count fits that reduced limit or a new connection fits the normal limit.
+
+Only a size rejection before the first network write permits re-encoding. The server handles the input request once. The 101-panel loopback test with long Unicode alerts and a 104 KiB frame reduced the encoded reply from 299,748 to 177,448 bytes. All IDs and the image survived. A separate 2,001-panel fixture exercises the last-resort limit and verifies the requested panel survives, subsequent requests work, and no input is repeated.
+
 A temporary interruption starts a visible countdown between attempts. **Retry Now** cancels the wait and opens a fresh connection with the saved code. A new sharing session on the Mac always requires a new code. Choose **Use New Pairing Code** on the phone to replace it directly. Changing pairings clears drafts and selection. The phone updates its Keychain item after authentication succeeds. Unpair deletes the item. An interrupted input request is never replayed.
 
 ## Responsive previews

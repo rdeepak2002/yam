@@ -89,16 +89,59 @@ def exercise(app, root, bundle, measure=False):
                 borrowed.terminate()
             borrowed.wait(timeout=4)
 
+    def settled_frame(frame):
+        # Allow AppKit's move and resize to finish. Observe two 650 ms
+        # monitor ticks without another geometry change to rule out loops.
+        log = root / "geometry.log"
+        previous = None
+        since = time.monotonic()
+
+        def settled():
+            nonlocal previous, since
+            size = log.stat().st_size
+            if size != previous:
+                previous, since = size, time.monotonic()
+            if time.monotonic() - since > 1.4:
+                return frame()
+
+        return wait_for(settled, "stable native window geometry")
+
+    def check_fixed_window():
+        with independent_window("--fixed") as (borrowed, frame):
+            original = frame()
+            attached = yam("app", identifier)
+            wait_for(lambda: frame() != original, "position a fixed-size window")
+            split = json.loads(yam("list"))["spaces"][0]["tabs"][0]["root"]["id"]
+            positions = set()
+            for ratio in ("0.24", "0.66", "0.35"):
+                yam("resize", split, ratio)
+                current = settled_frame(frame)
+                assert current[-2:] == original[-2:], (original, current)
+                positions.add(tuple(current[1:3]))
+            assert len(positions) > 1, "No visible response to divider changes"
+            yam("close", attached)
+            wait_for(lambda: frame() == original, "fixed-size window release")
+            assert borrowed.poll() is None
+            print("fixed-size app repositioned without resizing and returned to its original frame")
+
     def check_borrowed_window():
         with independent_window() as (borrowed, frame):
             original = frame()
             attached = yam("app", identifier)
             # Observe the source process. A two-step fit can move before it resizes.
             wait_for(lambda: frame()[-2:] != original[-2:], "native resize")
+            fitted = settled_frame(frame)
+            moved = [original[0], "144.0", "160.0", "510.0", "380.0"]
+            assert fitted != moved
+            borrowed.send_signal(signal.SIGUSR1)
+            log = root / "geometry.log"
+            wait_for(lambda: "FRAME " + " ".join(moved) in log.read_text(), "resize behind YAM")
+            wait_for(lambda: frame() == fitted, "refit after independent resize")
+            assert settled_frame(frame) == fitted
             yam("close", attached)
             wait_for(lambda: frame() == original, "original position and size")
             assert borrowed.poll() is None
-            print("borrowed window resize and release passed")
+            print("independent resize, stable refit and borrowed window release passed")
 
             attached = yam("app", identifier)
             wait_for(lambda: frame()[-2:] != original[-2:], "fit before switching tabs")
@@ -114,7 +157,6 @@ def exercise(app, root, bundle, measure=False):
             wait_for(lambda: frame()[-2:] != original[-2:], "fit before moving")
             crash()
             borrowed.send_signal(signal.SIGUSR1)
-            moved = [original[0], "144.0", "160.0", "510.0", "380.0"]
             wait_for(lambda: frame() == moved, "independent move while YAM is down")
             start()
             wait_for(lambda: frame()[-2:] != moved[-2:], "reconnect and fit")
@@ -166,6 +208,7 @@ def exercise(app, root, bundle, measure=False):
             with independent_window("--meter") as (probe, frame):
                 profile(host, probe, identifier, root, yam, frame, wait_for)
             return
+        check_fixed_window()
         check_borrowed_window()
         check_replacement()
         check_cancelled_quit()
