@@ -31,15 +31,20 @@ def make_device():
 
 
 def exercise(device, build):
+    print("Booting the disposable iPad", flush=True)
     simctl("boot", device)
     host = build / "host"
+    print("Compiling the Mac test host", flush=True)
     run("xcrun", "swiftc", "-swift-version", "6", "shared/Palette.swift", "shared/MobileLink.swift",
         "mac/MobileServer.swift", "tests/MobileUIHost.swift", "-o", host)
     xcode = ["xcodebuild", "-quiet", "-project", PROJECT, "-configuration", "Debug",
              "-destination", f"platform=iOS Simulator,id={device}", "-derivedDataPath", build,
              "COPY_PHASE_STRIP=NO"]
+    print("Building the simulator app", flush=True)
     run(*xcode, "-scheme", "YAMMobile", f"PRODUCT_BUNDLE_IDENTIFIER={BUNDLE}", "build")
+    print("Waiting for the iPad home screen", flush=True)
     simctl("bootstatus", device)
+    print("Installing the simulator app", flush=True)
     simctl("install", device, build / "Build/Products/Debug-iphonesimulator/YAMMobile.app")
     container = Path(simctl("get_app_container", device, BUNDLE, "data"))
     payload = container / "tmp/test-pairing"
@@ -55,6 +60,7 @@ def exercise(device, build):
         else:
             raise TimeoutError("Timed out starting the loopback Mac host.")
         result = build / "sharing.xcresult"
+        print("Testing shared panels, reconnect and reset", flush=True)
         run(*xcode, "-scheme", "YAMMobileUITests", "-parallel-testing-enabled", "NO",
             "-resultBundlePath", result, "test", timeout=420)
         report = run("xcrun", "xcresulttool", "get", "test-results", "summary", "--path", result,
@@ -71,6 +77,7 @@ def exercise(device, build):
 if __name__ == "__main__":
     (ROOT / ".build").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="mobile-ui-", dir=ROOT / ".build") as build:
+        print("Selecting a runtime and creating a disposable iPad", flush=True)
         device = make_device()
         try:
             exercise(device, Path(build))

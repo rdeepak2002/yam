@@ -90,6 +90,16 @@ final class ProbeDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+// A background text view accepts regular keys even when Edit menu commands
+// are ignored. Report the result of editing without printing typed text.
+final class EditingProbe: NSTextView {
+    override func didChangeText() {
+        super.didChangeText()
+        print("EDIT", string.count, string == "ab" ? "original" : "changed")
+        fflush(nil)
+    }
+}
+
 let delegate = ProbeDelegate()
 let app = NSApplication.shared
 app.delegate = delegate
@@ -99,11 +109,31 @@ let alternateFrame = CGRect(x: 144, y: 160, width: 510, height: 380)
 // exercise per-window behavior when hiding the entire app would hide a sibling.
 let overlap = CommandLine.arguments.contains("--overlap")
 let twins = overlap || CommandLine.arguments.contains("--twins")
+let editing = CommandLine.arguments.contains("--editing")
+if editing {
+    let menu = NSMenu()
+    let edit = NSMenu(title: "Edit")
+    let item = menu.addItem(withTitle: "Edit", action: nil, keyEquivalent: "")
+    item.submenu = edit
+    edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+    edit.addItem(withTitle: "Undo", action: NSSelectorFromString("undo:"), keyEquivalent: "z")
+    app.mainMenu = menu
+}
 let windows = (0..<(twins ? 2 : 1)).map { index in
     var style: NSWindow.StyleMask = [.titled, .closable, .resizable]
     if twins { style.insert(.miniaturizable) }
-    let view = Probe()
-    view.key = index == 1
+    let view: NSView
+    if editing {
+        let text = EditingProbe()
+        text.isRichText = false
+        text.allowsUndo = true
+        text.font = NSFont.systemFont(ofSize: 22)
+        view = text
+    } else {
+        let probe = Probe()
+        probe.key = index == 1
+        view = probe
+    }
     if CommandLine.arguments.contains("--fixed") { style.remove(.resizable) }
     let win = NSWindow(contentRect: .init(x: 120 + (overlap ? 0 : 640 * index), y: 110, width: 600, height: 400),
                        styleMask: style, backing: .buffered, defer: false)

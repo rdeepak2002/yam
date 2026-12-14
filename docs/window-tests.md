@@ -16,15 +16,15 @@ Use expendable documents in an isolated YAM_HOME. Record macOS and app versions 
 
 - [x] Run `python3 tests/terminal_focus.py dist/YAM.app` on a Mac with a GUI session. Two temporary instances with optional permissions disabled check tmux's focus flag across a split, a return to the terminal and a change of key window. An absent client must fail the check. This also runs in the Mac installer job.
 - [x] Restore an attached text view beside a terminal with the text view selected. The old build showed a filled 16 × 34 cursor in the inactive terminal. The signed build drew only the outline at launch, filled it on a terminal click and restored the outline on focus loss. Alternating text and digits reached only their intended panels. Command-Return zoomed and restored the split with the per-panel YAM shortcut override, including after relaunch.
-- [ ] Retest editing shortcuts on never-activated native documents. A background AppKit text fixture received Command-A and Command-Z without applying them until the test app had been activated once. After activation, Select All, replacement and Undo worked both in the split and when zoomed.
+- [x] Launch the [input probe](../tests/InputProbe.swift) with `--editing` and attach its window without activating it separately. Type `ab`, press Command-A, type `x`, then press Command-Z. Repeat with a different letter. The signed release logged `EDIT 1 changed` and `EDIT 2 original` for each cycle, including two more cycles after selecting **Use YAM shortcuts** and restarting the host. Command-T opened the panel selector. Previously the edit appended a third letter and Undo did nothing.
 
 - [x] Run the agent launch command from both a local session and a remote session. YAM stays visible. No competing original window. Repeated requests reuse the intended pane.
 - [x] Attach an existing unsaved Blender scene. Check the workspace tool, cube selection, transform, undo, orbit, zoom, context menus and timeline scrubbing against Blender state.
 - [x] Attach a background Chrome tab with unsaved form data. Check typing, paste, scroll, navigation, tab identity and preservation of sibling tabs on release.
 - [x] Check left, right, middle and double clicks, wheel input, a drag across the image boundary and release outside the content at natural size.
 - [ ] Repeat at reduced scale with a physical trackpad, including modifier drag and precise scrolling.
-- [ ] Test text, repeated keys, modifiers, editing shortcuts, app shortcuts that conflict with YAM, and focus changes with a modifier held. Check per-pane and global preference precedence after restart.
-- [ ] Click repeatedly between terminal and app. Only the target accepts input. Test single-pane, split and zoom modes. No duplicated headings or inactive terminal cursor in the wrong pane.
+- [x] Alternate clicks and keys between a terminal and a text app. Check shifted and repeated characters, Command-T and Command-Return with per-pane routing, and headings in single-panel, split and zoom modes. The terminal received only the digits. The text app received the letters and handled Undo.
+- [ ] Hold a physical modifier through a focus change and test sustained key repeat. Reverse the global default and verify both explicit overrides and an inherited choice after restart.
 - [x] Confirm and cancel a sheet, ignore the covered parent, reattach with an open sheet and choose or cancel a context-menu item in a scaled native pane.
 - [ ] Check custom dialogs, independent tool palettes and submenus. Verify that **Show Original Window** remains available for interactions that depend on the source application.
 

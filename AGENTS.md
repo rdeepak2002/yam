@@ -10,7 +10,11 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ### Current release checks
 
-- [x] Fixed the solid cursor in restored background splits. Verified the signed Mac app and added a terminal focus test to the installer job. Five local release runs and six development runs passed. [Window tests](docs/window-tests.md) track the remaining first-activation edit check.
+- [x] Replayed the package, session and update checks with a local ad hoc build. The 101-panel iPad test passed on Xcode 26.6. [Run 49282163470](https://github.com/rdeepak2002/yam/actions/runs/49282163470) spent over 12 minutes getting from simulator setup to the UI test invocation, then reached the mobile job deadline. Added phase messages and increased the outer mobile job allowance to 25 minutes. The Xcode test timeout and assertions are unchanged.
+
+- [x] Fixed an attached text app appending characters after Command-A and ignoring Undo when inactive. Reproduced with a fresh AppKit window and repeated four edit cycles through [the disposable probe](tests/InputProbe.swift) in the signed release, including a shortcut override and host restart. Browser focus defaults are unchanged.
+
+- [x] Fixed the solid cursor in restored background splits. Verified the signed Mac app and added a terminal focus test to the installer job. Five local release runs and six development runs passed. See the [window checks](docs/window-tests.md).
 - [x] Reproduced a development app failing to reattach with system tmux 3.4 after the release started a 3.8a session. Both now use the pinned build with matching licenses. Reattached the development build to the original live session, checked its buffered input, ran the installer session tests and verified rendered app frames.
 
 - [x] Shortened native panel startup when macOS supplies no live frames. The [independent observation test](docs/performance.md#when-the-stream-produces-no-frames) saw a median tab return of 1.51 seconds after the change, down from 2.41 seconds. The 30-cycle checks include the observer delay. Tested installation and recovery with the signed disk image. The mobile UI test now uses the same Xcode runner as the Duo build.

@@ -704,14 +704,24 @@ final class EmbeddedWindow: NSView {
 
     // Some toolkits reject the first click while inactive. Give those apps
     // keyboard focus *under* the workspace and keep YAM above their windows.
-    // Only a click can begin a handoff. Never raise on hover, launch or restore.
-    private func beginInput(_ source: WindowSource) {
-        workspace?.cover(source.pid)
+    // Only explicit input can begin a handoff. Never raise on hover or restore.
+    private func beginInput(_ source: WindowSource, editing: Bool = false) {
+        if !editing { workspace?.cover(source.pid) }
         guard let window, !window.styleMask.contains(.fullScreen), let placement, let workspace, !routing,
-              workspace.settings.needsFocus(source),
-              let owner = source.owner,
-              !owner.isActive || !placement.isMain else { return }
-        guard NSApp.isActive || owner.isActive else { return }
+              let owner = source.owner, NSApp.isActive || owner.isActive else { return }
+        if editing {
+            // An inactive AppKit document may accept text but ignore editing
+            // commands even when Accessibility reports a main window. Wait
+            // for an actual shortcut. Leave browsers and explicit choices alone.
+            guard sheet == nil,
+                  workspace.settings.compatibility?[source.bundle] == nil,
+                  BrowserEngine.matching(source.bundle) == nil,
+                  !workspace.settings.needsFocus(source) else { return }
+            workspace.cover(source.pid)
+        } else {
+            guard workspace.settings.needsFocus(source) else { return }
+        }
+        guard !owner.isActive || !placement.isMain else { return }
         routing = true
         let token = generation
         placement.focus(source)
@@ -765,6 +775,14 @@ final class EmbeddedWindow: NSView {
         if event.type == .keyDown && !event.isARepeat,
            .now >= nextSheetCheck || event.keyCode == 36 || event.keyCode == 53,
            !updateSheet(for: source) { return }
+        if event.type == .keyDown && !event.isARepeat && event.modifierFlags.contains(.command) {
+            let modifiers = event.modifierFlags.intersection([.option, .control, .shift])
+            let letter = event.charactersIgnoringModifiers?.lowercased()
+            if (modifiers.isEmpty && ["a", "c", "v", "x", "z"].contains(letter)) ||
+                (modifiers == .shift && letter == "z") {
+                beginInput(source, editing: true)
+            }
+        }
         if let key = input.key(event, to: sheet?.id ?? source.window) { forward(key, to: source) }
     }
     override func mouseDown(with event: NSEvent) { pointer(event) }
