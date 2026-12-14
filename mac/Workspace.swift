@@ -213,7 +213,6 @@ final class Workspace: ObservableObject {
     var views: [String: NSView] = [:]
     var editors: [String: EditorModel] = [:]
     @Published var jumps: [String: Int] = [:]
-    @Published var reviewSelections: [String: String] = [:]
     var pendingJump: (host: String, directory: String, path: String, line: Int)?
 
     func source(for node: Node) -> WindowSource? {
@@ -343,12 +342,12 @@ final class Workspace: ObservableObject {
             pendingJump = nil
         }
         if jumps.keys.contains(where: { !ids.contains($0) }) { jumps = jumps.filter { ids.contains($0.key) } }
-        if reviewSelections.keys.contains(where: { !ids.contains($0) }) { reviewSelections = reviewSelections.filter { ids.contains($0.key) } }
         let prior = state?.attention ?? []
         for pane in next.panes where pane.isTerminal && views[pane.id] == nil {
             views[pane.id] = TerminalView(pane, workspace: self)
         }
         state = next
+        if initialLoad { mergeRepeatedReviews(next) }
         updateBadge()
         if let banner, !next.attention.contains(where: { $0.id == banner.id }) { self.banner = nil }
         if settings.notifications != false, !initialLoad,
@@ -356,6 +355,28 @@ final class Workspace: ObservableObject {
             present(item)
         }
         if changed { focusView(next.pane.id) }
+    }
+
+    // Old versions could create multiple standalone Changes tabs. Keep the
+    // active one and merge progress. Respect named tabs and intentional splits.
+    private func mergeRepeatedReviews(_ snapshot: WorkspaceSnapshot) {
+        for space in snapshot.spaces {
+            var keep = [[String]: String]()
+            for tab in [space.selected] + space.tabs.filter({ $0.id != space.active }) {
+                let node = tab.root
+                guard node.children == nil, node.type == "review", node.label.isEmpty,
+                      node.message.isEmpty, tab.name.isEmpty else { continue }
+                let key = [node.machine, node.directory]
+                if let id = keep[key] {
+                    if let viewed = settings.reviews?[node.id] {
+                        settings.reviews?[id, default: [:]].merge(viewed) { existing, _ in existing }
+                    }
+                    send(["close", tab.id])
+                } else {
+                    keep[key] = node.id
+                }
+            }
+        }
     }
 
     private func updateBadge() {

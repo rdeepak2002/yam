@@ -21,7 +21,7 @@ struct ReviewView: View {
         _project = State(initialValue: ProjectService(ProjectKey(pane)))
     }
 
-    private var selection: String { workspace.reviewSelections[pane.id] ?? pane.source }
+    private var selection: String { workspace.state?.panes.first { $0.id == pane.id }?.source ?? pane.source }
     private var current: FileItem? { files?.first { $0.id == selection } ?? files?.first }
     private var saved: [String: String] { workspace.settings.reviews?[pane.id] ?? [:] }
 
@@ -130,7 +130,6 @@ struct ReviewView: View {
     }
 
     private func select(_ file: FileItem) {
-        workspace.reviewSelections[pane.id] = file.id
         workspace.send(["--from", pane.id, "navigate", file.id])
     }
 

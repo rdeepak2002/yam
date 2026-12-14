@@ -279,6 +279,15 @@ impl Layout {
         }
     }
 
+    fn find_pane(&self, matches: &impl Fn(&Pane) -> bool) -> Option<&Pane> {
+        match self {
+            Self::Leaf(pane) => matches(pane).then_some(pane),
+            Self::Split { children, .. } => {
+                children.iter().find_map(|child| child.find_pane(matches))
+            }
+        }
+    }
+
     fn find_mut(&mut self, key: &str) -> Option<&mut Self> {
         if self.key() == key {
             return Some(self);
@@ -504,10 +513,7 @@ impl Workspace {
             .iter()
             .flat_map(|s| &s.tabs)
             .find(|tab| tab.root.pane(source).is_some())?;
-        let mut ids = Vec::new();
-        tab.root.visit(&mut ids);
-        ids.into_iter()
-            .find(|id| tab.root.pane(id).is_some_and(&matches))
+        tab.root.find_pane(&matches).map(|pane| pane.id.clone())
     }
 
     fn focus(&mut self, key: &str) -> Result<()> {
@@ -680,24 +686,6 @@ impl Workspace {
                 self.pane_mut(&id)?.via = via;
             }
             Action::Space(preset) | Action::Tab(preset) | Action::Split(preset) => {
-                if matches!(request.command, Action::Split(_))
-                    && matches!(preset.kind, Some(Kind::Editor | Kind::Review))
-                    && let Some(source) = self.pane(&key)
-                    && let Some(id) = self.matching_sibling(&key, |p| {
-                        Some(p.kind) == preset.kind
-                            && p.host
-                                == preset.ssh.as_deref().unwrap_or(if preset.local {
-                                    "local"
-                                } else {
-                                    &source.host
-                                })
-                            && p.cwd == preset.cwd.as_deref().unwrap_or(&source.cwd)
-                            && (p.kind == Kind::Review
-                                || p.value == preset.value.as_deref().unwrap_or(""))
-                    })
-                {
-                    return self.focus(&id);
-                }
                 self.focus(&key)?;
                 let mut pane = Pane::from_preset(preset, Some(self.selected()))?;
                 let space = self
@@ -705,6 +693,26 @@ impl Workspace {
                     .iter_mut()
                     .find(|space| space.id == self.active)
                     .unwrap();
+
+                // Resolve duplicates here, while processing the request. Two rapid
+                // clicks and simultaneous agent requests may see the same UI snapshot.
+                if !matches!(request.command, Action::Space(_))
+                    && matches!(pane.kind, Kind::Editor | Kind::Review)
+                    && let Some(existing) = space.tabs.iter().find_map(|tab| {
+                        tab.root.find_pane(&|open| {
+                            open.kind == pane.kind
+                                && open.host == pane.host
+                                && Path::new(&open.cwd) == Path::new(&pane.cwd)
+                                && (pane.kind == Kind::Review || open.value == pane.value)
+                        })
+                    })
+                {
+                    let target = existing.id.clone();
+                    if pane.kind == Kind::Review && !pane.value.is_empty() {
+                        self.pane_mut(&target)?.value = pane.value;
+                    }
+                    return self.focus(&target);
+                }
                 match request.command {
                     Action::Space(_) => {
                         let automatic = pane.name.is_empty();
@@ -855,6 +863,34 @@ mod tests {
         assert_eq!(state.pane_ids(), [shell, state.selected().id.clone()]);
         assert_eq!(state.selected().value, "new");
         assert_eq!(state.selected().name, "Source");
+        Ok(())
+    }
+
+    #[test]
+    fn one_review_per_project_host_and_space_survives_reload() -> Result<()> {
+        let mut state = Workspace::new("/work");
+        let shell = state.selected().id.clone();
+        run(&mut state, &["tab", "review", "--value", "a"])?;
+        let original = state.selected().id.clone();
+        let mut state: Workspace = serde_json::from_slice(&serde_json::to_vec(&state)?)?;
+        run(
+            &mut state,
+            &[
+                "--from", &shell, "tab", "review", "--cwd", "/work/", "--value", "b",
+            ],
+        )?;
+        run(&mut state, &["--from", &shell, "split", "review"])?;
+        assert_eq!(state.selected().id, original);
+        assert_eq!(state.selected().value, "b");
+        assert_eq!(state.pane_ids().len(), 2);
+        run(
+            &mut state,
+            &["tab", "review", "--ssh", "demo", "--cwd", "/work"],
+        )?;
+        run(&mut state, &["tab", "review", "--local", "--cwd", "/other"])?;
+        run(&mut state, &["space", "review", "--cwd", "/work"])?;
+        assert_eq!(state.pane_ids().len(), 5);
+        assert_eq!(state.spaces.len(), 2);
         Ok(())
     }
 

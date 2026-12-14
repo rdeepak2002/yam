@@ -24,6 +24,8 @@ The Rust helper checks identity and starts one standard-library Python service o
 
 Save compares the original SHA-256 digest, writes a temporary file next to the original, checks for a concurrent edit and replaces the file atomically. Ordinary permission bits survive. Hard links, binary files and files above 2 MiB need a different editor. Replacing a file may lose extended attributes or ACLs. Search returns up to 200 matches and skips common dependency and build folders.
 
+The UI passes Git’s worktree root for a review. The workspace serializes open requests and reuses a review within its space, host and directory. A new file selection updates that pane. On startup YAM combines old unnamed standalone duplicates, keeping the active selection and carrying forward viewed digests for revalidation. Named tabs and splits stay intact.
+
 Review uses Git's NUL-delimited porcelain status for the entire repository. A path with both index and worktree edits has two independent entries. Staged compares HEAD to index, unstaged compares index to working tree, and new uses a no-index comparison to an empty file. A new symbolic link shows just its target. Git's external diff and text conversion are disabled. A patch larger than 4 MiB reports an error. Keep review state tied to the exact patch digest.
 
 Run `python3 tests/project.py` after `cargo build --locked`. Add `--ssh your-alias` for the remote test. The fixture makes a private temporary repository and checks both sides of a partially staged file, renames, a symbolic link to a directory, binary and new files, literal path characters, search, CRLF text, executable bits and a stale save. Both local and Hermes runs passed on December 13.
