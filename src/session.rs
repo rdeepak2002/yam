@@ -14,6 +14,7 @@ const DRIVER: &str = include_str!("../runtime/driver.py");
 const RECOVERY: &str = include_str!("../runtime/recovery.py");
 const TOOLS: &str = include_str!("../runtime/workspace_tools.py");
 const NEOVIM: &str = include_str!("../runtime/nvim.lua");
+const PI_ACTIVITY: &str = include_str!("../runtime/pi.js");
 const INSTRUCTIONS: &str = include_str!("../runtime/AGENTS.md");
 
 /// Reuse the terminal's SSH identity and login environment. Keep requests
@@ -121,6 +122,8 @@ printf %s {} > "$YAM_DIR/bin/recovery.py.tmp"
 mv "$YAM_DIR/bin/recovery.py.tmp" "$YAM_DIR/bin/recovery.py"
 printf %s {} > "$YAM_DIR/nvim.lua.tmp"
 mv "$YAM_DIR/nvim.lua.tmp" "$YAM_DIR/nvim.lua"
+printf %s {} > "$YAM_DIR/bin/pi.js.tmp"
+mv "$YAM_DIR/bin/pi.js.tmp" "$YAM_DIR/bin/pi.js"
 printf %s {} > "$YAM_DIR/bin/driver.py.tmp"
 mv "$YAM_DIR/bin/driver.py.tmp" "$YAM_DIR/bin/driver.py"
 cat > "$YAM_DIR/bin/yam.tmp" <<'YAM_LAUNCHER'
@@ -138,6 +141,7 @@ exec "$YAM_DIR/bin/yam" _attach"#,
         quote(TOOLS),
         quote(RECOVERY),
         quote(NEOVIM),
+        quote(PI_ACTIVITY),
         quote(DRIVER),
         quote(&config.to_string())
     );

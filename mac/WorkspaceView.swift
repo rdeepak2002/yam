@@ -223,24 +223,7 @@ struct WorkspaceView: View {
                     }
                 }.padding(.horizontal, 3).padding(.top, 4)
             }.reorderViewport(sidebarOrder)
-            if !workspace.agents.isEmpty {
-                Divider().padding(.horizontal, 6)
-                HStack {
-                    Text("Agents").fontWeight(.semibold)
-                    Spacer()
-                    Text(String(workspace.agents.count)).foregroundStyle(Ink.muted)
-                }.padding(.horizontal, 10).frame(height: 36)
-                ScrollView {
-                    VStack(spacing: 2) {
-                        ForEach(state.panes.filter { workspace.agents[$0.id] != nil }) { pane in
-                            ActionRow(icon: pane.message.isEmpty ? "sparkles" : "bell.fill", name: pane.label.isEmpty ? workspace.agents[pane.id] ?? pane.display : pane.label,
-                                      hint: pane.machine == "local" ? "Local" : pane.machine,
-                                      color: pane.message.isEmpty ? Ink.green : Ink.amber) { workspace.focus(pane.id) }
-                                .help(pane.message.isEmpty ? pane.directory : pane.message)
-                        }
-                    }.padding(.horizontal, 3)
-                }.frame(height: CGFloat(min(6, workspace.agents.count)) * 29 + 7)
-            }
+            ActivityList(workspace: workspace, state: state)
         }.frame(maxHeight: .infinity)
     }
 

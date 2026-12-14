@@ -25,8 +25,16 @@ Local commands inherit a pane ID. An SSH adapter writes individual requests to t
 
 A remote app request accepts only an installed app name or identifier. The local CLI additionally accepts a document or an HTTP(S) address. The native host uses Launch Services and attempts to start the app without activation. Window identity is ephemeral. Store the launch description independently of the active capture so a new source can be bound after a crash. Avoid guessing among multiple matches. Retry is bounded to prevent a crash loop. A missing or ambiguous document requires a new choice. Unsaved app state may require that application's recovery mechanism.
 
-The Mac QA run used a local Claude agent and a Codex agent on SSH. Each opened the requested web application from a natural-language prompt with an unrelated space active. Both received one-time tool approval. The pages rendered and responded to Check connection on Darwin and Linux respectively. Codex also [reported its active browser and hosts](../agent-inspection.png). A separate local Codex preview attempt stalled and was interrupted. The local Claude and remote Codex paths completed. Run `python3 tests/mcp.py` for negotiation and argument validation.
+The Mac QA run used a local Claude agent and a Codex agent on SSH. Each opened the requested web application from a natural-language prompt with an unrelated space active. Both received one-time tool approval. The pages rendered and responded to Check connection on Darwin and Linux respectively. Codex also [reported its active browser and hosts](../agent-inspection.png). A fresh local Codex session also opened the WebKit preview after one-time tool approval. Run `python3 tests/mcp.py` for negotiation and argument validation.
 
 The injected [agent guide](../../runtime/AGENTS.md) pairs each tool with its CLI fallback. Set the absolute project directory immediately after switching projects. In an SSH session a path is validated on that machine. A repeated right or down request for the same file in the same tab reuses its existing editor.
 
 Verification includes isolated local and SSH pseudo-terminal tests for the request and reply path, a two-space privacy test, stable app pane IDs and automatic naming tests. Calculator was relaunched after terminating its disposable process and rebound at a new window number under the original pane ID.
+
+## Attention and completion
+
+The sidebar and Settings share a pending message per pane. Selecting a message focuses its exact space, tab and pane, including when that pane already has focus. Dismissing the temporary banner leaves the request available. Muting notifications disables banners, sounds and Dock badges while preserving the list.
+
+Codex title updates signal approval requests. Harness callbacks and the Pi extension report completed turns. A completion cannot overwrite a specific pending question. Other harnesses can call `yam notify` or `yam clear`. Detection uses process metadata and title events, without parsing arbitrary terminal output.
+
+The local check exercised a real Codex approval, a preview tool call and completion alerts from Codex, Claude and Pi. The approval survived a GUI restart and cleared on selection. The sound played when enabled. The local and SSH session suites exercise completion with an existing alert.

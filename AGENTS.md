@@ -27,7 +27,7 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 - [ ] Space titles follow the agent's work until explicitly named. Clearing a manual name restores automatic naming. Test background updates, restarts and multiple agents. No repeated tab and pane icons or stuck blue divider.
 
-- [ ] Show only detected live agents in Agents. Do not count idle shells, ordinary commands or stopped agents. Check manual agent launches and agent presets.
+- [x] Show only detected live agents in Agents. Do not count idle shells, ordinary commands or stopped agents. Check manual agent launches and agent presets.
 
 - [ ] Match JetBrains New UI styling **and** interaction conventions, tool windows, typography, density, keyboard navigation and focus. Compare real renderings, including narrow and Retina layouts.
 - [ ] Multiple spaces with multiple tabs inside each. Create, switch, rename and close. Preserve focus and allow arbitrary nested splits in both directions, drag resizing and pane switching buttons.
@@ -38,7 +38,7 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [ ] Quit YAM and close only applications, windows and specific Chrome tabs created by YAM. Preserve borrowed windows and unrelated tabs. Reopen projects and URLs from saved state. Respect unsaved changes and native prompts.
 - [x] Every panel displays its machine label, including local panels.
 - [ ] Auto-title sessions until a manual name is set. Preserve manual names across activity and restarts.
-- [ ] Notify when an agent needs a response. Show which agents need attention across all spaces and navigate directly to them.
+- [x] Notify when an agent needs a response. Show which agents need attention across all spaces and navigate directly to them.
 
 ### Terminals, remote machines and recovery
 
@@ -59,7 +59,7 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 ### Developer tools, extensions and delivery
 
 - [x] Verify the expandable editor project tree and Open Folder, ⌘⇧F and ⌘⇧O on Mac and SSH. Check indent and unindent across lines, undo and redo, save, project tooltips and custom editor arguments. Match GitHub's Files changed view, including split and unified patch layout and whitespace control.
-- [ ] Check Option tab hints with a real keyboard and the left mouse behavior in Ghostty. Verify separate notifications and sound toggles, action and completion alerts, and navigation to the requesting session.
+- [ ] Check Option tab hints with a real keyboard and the left mouse behavior in Ghostty.
 - [ ] Once the whole app is done the user permits making the renamed repository public. Verify history, documentation, captures and artifacts are safe to publish first. Enable GitHub Pages and link from the repo and docs. Include the favicon and showcase feature differences.
 
 - [x] Require an explicit decision on untested macOS versions, with a red Continue anyway button and an optional version-specific acknowledgement. Explain the risk in plain language. Keep access requirements mandatory. See [05](docs/architecture/05-permissions.md).
@@ -92,10 +92,10 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - Main development is in ~/projects/yam. Run `bash scripts/build.sh`. Use an isolated YAM_HOME, a separate app identity and test documents for live checks. Keep existing user sessions and the development builds intact. Do not restart the Mac or reset TCC permissions. Only close fixtures whose ownership and current use you have verified.
 - [Live windows](docs/window-tests.md) include Blender 5.0.1 and input probes. The saved drum machine reopens in the correct split. Both directions of a rapid drag worked, with the same position after the return. The active window received frame keys, and the terminal received typing. See [native app limitations](docs/architecture/02-embedding.md). Document any remaining hardware-dependent checks separately.
 - [Recovery](docs/architecture/03-sessions.md) includes a verified Hermes EC2 reboot, Mac app restart during the outage, recovery of two distinct remote conversations, and isolated local process loss for three agents. SSH ports, test services, sessions and folders were removed. [Shell and Neovim recovery](docs/architecture/06-terminal-recovery.md) passed locally and via SSH. The Mac stayed on.
-- Verified live agent detection, remote Codex and local Claude MCP previews and scoped inspection. One local Codex attempt stalled. Recheck it with a fresh preset. Chrome preserved its active route through reconnect, including a multiple-tab window, plus a second pane with different tabs. Safari and Firefox restored URLs. Arc was absent. WebKit restored the metrics route after a forced QA exit. Chrome and WebKit passed loopback live reload over SSH.
+- Verified live agent detection, remote Codex and local Claude MCP previews and scoped inspection. A fresh local Codex preset signaled an approval request, jumped to the right pane and opened a live WebKit preview after approval. Verified turn completion for Codex, Claude and Pi and separate sound and notification controls. Chrome preserved its active route through reconnect, including a multiple-tab window, plus a second pane with different tabs. Safari and Firefox restored URLs. Arc was absent. WebKit restored the metrics route after a forced QA exit. Chrome and WebKit passed loopback live reload over SSH.
 - The simulated permission-denied profile stayed empty. Real authorized startup and separate revoked and relaunch state tests passed. A clean OS test still needs another machine.
 - The old development profile contained local and remote reviews with identical labels. New versions label them with project and host, and reuse a single review per root within a space. Six concurrent requests produced one ID. Verified split/unified patches, expanded context, filtered whitespace and review freshness on SSH. [Project tools](docs/architecture/07-projects.md) and [Rust code intelligence](docs/architecture/09-language-tools.md) include local and remote search, native navigation, code completion and editor shortcuts.
 - [Appearance](docs/architecture/08-appearance.md) preserves the running terminal and edits. Light and dark IntelliJ and VS Code styles work. Selection survived mouse release and copied to an editor. Neovim received mouse clicks and drag. All preset shortcuts and Option-3 worked. A standalone hardware modifier hold is unavailable through Computer Use.
 - [Python themes](docs/themes.md) passed the digest and interactive animation tests. [iOS Simulator](docs/architecture/10-mobile.md) paired via the Mac QR payload, retained the key, sent commands, respected read-only mode and received alerts. No physical device test. Sharing is off.
 - [Delivery](docs/architecture/11-delivery.md) covers clean DMG install with no Homebrew runtime, session preservation and a signed Sparkle test upgrade with corrupt-download rejection. Local ad-hoc signing only. No Developer ID or notarization. Do not publish the test installer as a trusted build. Rebuild the DMG after app changes.
-- Next steps include lifecycle and shortcut tests, harness notifications, gallery, profiling, final release audit and GitHub Pages. Keep private until the completed app, Git history and publishable media have been checked. The temporary Soundstage sibling project and Pulse.blend are for demo captures only. Preserve any documents the user starts editing.
+- Next steps include lifecycle and shortcut tests, gallery, profiling, final release audit and GitHub Pages. Keep private until the completed app, Git history and publishable media have been checked. The temporary Soundstage sibling project and Pulse.blend are for demo captures only. Preserve any documents the user starts editing.

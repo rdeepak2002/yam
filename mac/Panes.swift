@@ -10,9 +10,7 @@ struct NativePane: NSViewRepresentable {
         else if workspace.settings.embedded(pane) { view = EmbeddedWindow(pane, workspace: workspace) }
         else if pane.type == "browser" { view = BrowserView(pane, workspace: workspace) }
         else if pane.type == "review" { view = NSHostingView(rootView: ReviewView(workspace: workspace, pane: pane)) }
-        else if pane.type == "editor" {
-            let model = EditorModel(pane, workspace: workspace)
-            workspace.editors[pane.id] = model
+        else if let model = workspace.editor(for: pane) {
             view = NSHostingView(rootView: EditorView(model: model, workspace: workspace))
         }
         else { view = NSTextField(labelWithString: "Unsupported panel type: \(pane.type)") }
@@ -59,7 +57,7 @@ struct Pane: View {
     var body: some View {
         VStack(spacing: 0) {
             if workspace.state?.tab.root.children != nil && workspace.zoom == nil {
-                GeometryReader { geometry in header(compact: geometry.size.width < 345) }
+                GeometryReader { geometry in header(width: geometry.size.width) }
                     .frame(height: 30)
                 Rectangle().fill(Ink.border).frame(height: 1)
             }
@@ -81,12 +79,17 @@ struct Pane: View {
         return node.display
     }
 
-    private func header(compact: Bool) -> some View {
-            HStack(spacing: 7) {
-                PaneSymbol(icon: node.symbol, source: workspace.source(for: node))
-                    .foregroundStyle(selected ? Ink.accent : Ink.muted)
-                Text(headerTitle).lineLimit(1).truncationMode(.middle).help(node.display)
-                    .foregroundStyle(selected ? Ink.text : Ink.muted)
+    private func header(width: CGFloat) -> some View {
+        let compact = width < 345
+        return HStack(spacing: 7) {
+                if let model = workspace.editor(for: node), !node.source.isEmpty {
+                    EditorToolbar(model: model, node: node, width: width - (compact ? 118 : 168), split: true)
+                } else {
+                    PaneSymbol(icon: node.symbol, source: workspace.source(for: node))
+                        .foregroundStyle(selected ? Ink.accent : Ink.muted)
+                    Text(headerTitle).lineLimit(1).truncationMode(.middle).help(node.display)
+                        .foregroundStyle(selected ? Ink.text : Ink.muted)
+                }
                 if !node.message.isEmpty { Circle().fill(Ink.amber).frame(width: 7, height: 7).help(node.message) }
                 Spacer(minLength: 0)
                 MachineLabel(node: node)

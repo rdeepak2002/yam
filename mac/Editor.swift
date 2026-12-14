@@ -169,32 +169,17 @@ struct EditorView: View {
                     .onAppear { if model.isSelected { workspace.sidebar = "Files" } }
             } else if model.ready {
                 VStack(spacing: 0) {
-                    HStack(spacing: 7) {
-                        Image(systemName: "folder").foregroundStyle(Ink.muted)
-                        Text(model.pane.source).lineLimit(1).truncationMode(.middle)
-                        if !model.symbols.isEmpty {
-                            Image(systemName: "chevron.right").font(.caption2).foregroundStyle(Ink.muted)
-                            Menu("Symbols") {
-                                ForEach(model.symbols) { symbol in
-                                    Button("\(symbol.name)    \(symbol.line)") { model.editor?.jump(line: symbol.line) }
-                                }
-                            }.menuStyle(.borderlessButton).fixedSize()
-                        }
-                        Spacer(minLength: 0)
-                        Text(model.position).foregroundStyle(Ink.muted).monospacedDigit()
-                        if model.saving { ProgressView().controlSize(.mini) }
-                        else if model.dirty { Circle().fill(Ink.amber).frame(width: 7, height: 7).help("Unsaved edits") }
-                        CodeMenu(model: model)
-                        ToolButton("magnifyingglass", "Find  ⌘F") { model.find() }
-                        ToolButton("arrow.clockwise", "Reload from Disk") { Task { await model.load(discard: true) } }
-                            .disabled(model.saving)
-                        ToolButton("square.and.arrow.down", "Save  ⌘S") { model.save() }
-                            .disabled(!model.dirty || model.saving)
-                    }.padding(.horizontal, 10).frame(height: 35).background(Ink.chrome.opacity(0.55))
+                    if workspace.state?.tab.root.children == nil || workspace.zoom != nil {
+                        GeometryReader { geometry in
+                            EditorToolbar(model: model, node: model.pane, width: geometry.size.width, split: false)
+                                .padding(.horizontal, 10).frame(height: 30)
+                        }.frame(height: 30).background(Ink.chrome)
+                        Divider()
+                    }
                     if let issue = model.issue {
                         Text(issue).foregroundStyle(Ink.amber).textSelection(.enabled).padding(8)
                     }
-                    SourceView(model: model)
+                    SourceView(model: model).clipped()
                     if model.tools.action != nil { CodePanel(model: model) }
                 }
                 .onChange(of: workspace.jumps[model.pane.id]) {
@@ -205,5 +190,66 @@ struct EditorView: View {
                     .task(id: attempt) { await model.load() }
             }
         }.background(Ink.base).font(.system(size: 12)).foregroundStyle(Ink.text)
+    }
+}
+
+/// In a split, share the pane's title row. In a single pane, the tab has
+/// already supplied the filename, so show only the containing folder.
+struct EditorToolbar: View {
+    @ObservedObject var model: EditorModel
+    let node: Node
+    let width: CGFloat
+    let split: Bool
+
+    private var pathLabel: String {
+        if split { return node.label.isEmpty ? node.source : node.label }
+        let parent = (node.source as NSString).deletingLastPathComponent
+        return parent.isEmpty ? model.project.key.name : parent
+    }
+
+    @ViewBuilder private var symbols: some View {
+        ForEach(model.symbols) { symbol in
+            Button("\(symbol.name)    \(symbol.line)") { model.editor?.jump(line: symbol.line) }
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 5) {
+            if width > 160 {
+                Image(systemName: split ? "doc.text" : "folder").foregroundStyle(Ink.muted)
+            }
+            Text(width < 195 && split ? node.display : pathLabel)
+                .lineLimit(1).truncationMode(.middle).help(node.directory + "/" + node.source)
+            if model.saving { ProgressView().controlSize(.mini) }
+            else if model.dirty { Circle().fill(Ink.amber).frame(width: 7, height: 7).help("Unsaved edits") }
+            if width >= 375 && !model.symbols.isEmpty {
+                Image(systemName: "chevron.right").font(.caption2).foregroundStyle(Ink.muted)
+                Menu("Symbols") { symbols }.menuStyle(.borderlessButton).fixedSize()
+            }
+            Spacer(minLength: 0)
+            if width > 450 {
+                Text(model.position).foregroundStyle(Ink.muted).monospacedDigit()
+            }
+            if width >= 375 {
+                CodeMenu(model: model)
+                ToolButton("magnifyingglass", "Find  ⌘F", size: 22) { model.find() }
+                ToolButton("arrow.clockwise", "Reload from Disk", size: 22) { Task { await model.load(discard: true) } }
+                    .disabled(model.saving)
+                ToolButton("square.and.arrow.down", "Save  ⌘S", size: 22) { model.save() }
+                    .disabled(!model.dirty || model.saving)
+            } else {
+                Menu {
+                    if !model.symbols.isEmpty { Menu("Symbols") { symbols } }
+                    ForEach(CodeAction.allCases, id: \.self) { action in
+                        Button(action.title + "  " + action.shortcut) { model.run(action) }
+                    }
+                    Divider()
+                    Button("Find  ⌘F") { model.find() }
+                    Button("Reload from Disk") { Task { await model.load(discard: true) } }.disabled(model.saving)
+                    Button("Save  ⌘S") { model.save() }.disabled(!model.dirty || model.saving)
+                } label: { Image(systemName: "chevron.left.forwardslash.chevron.right") }
+                    .menuStyle(.borderlessButton).fixedSize().help("Editor tools and symbols")
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading).font(.system(size: 12))
     }
 }

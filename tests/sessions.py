@@ -97,7 +97,9 @@ def exercise(host):
             with server(), attached(pane):
                 cli("send", pane, "export YAM_PROBE=alive; yam notify probe-ready", "--enter")
                 wait_for(lambda: alert() == "probe-ready", "agent notification")
-                print("Agent control passed", flush=True)
+                cli("send", pane, "yam _activity started; yam _activity claude-finished", "--enter")
+                wait_for(lambda: alert() == "Claude finished its turn", "queued turn callback")
+                print("Agent control and queued notification passed", flush=True)
                 request = json.dumps({"id": 1, "jsonrpc": "2.0", "method": "tools/call",
                                       "params": {"name": "inspect"}})
                 verify = ('import json,sys,os; m=json.load(sys.stdin); '

@@ -173,6 +173,7 @@ struct SourceView: NSViewRepresentable {
         defer { DispatchQueue.main.async { model.focusEditor() } }
         if let scroll = model.sourceScroll { return scroll }
         let scroll = NSScrollView()
+        scroll.clipsToBounds = true
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = true
         scroll.backgroundColor = NSColor(Ink.base)
@@ -202,6 +203,7 @@ struct SourceView: NSViewRepresentable {
         view.model = model
         scroll.documentView = view
         let ruler = LineNumbers(scrollView: scroll, orientation: .verticalRuler)
+        ruler.clipsToBounds = true
         ruler.clientView = view
         ruler.ruleThickness = 54
         scroll.verticalRulerView = ruler

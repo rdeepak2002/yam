@@ -26,6 +26,12 @@ def emit(args):
     if preset["local"]:
         executable = os.environ["YAM_EXECUTABLE"]
         os.execv(executable, [executable, "--from", pane, *args])
+    enqueue(args)
+
+
+def enqueue(args):
+    # Harness callbacks must not wait for an SSH round trip, or for the Mac
+    # to reopen. The observer drains these on its next connection.
     event = root / ("event-%020d-%s" % (time.time_ns(), uuid.uuid4().hex))
     atomic(event, json.dumps(args))
 
@@ -156,7 +162,19 @@ def codex_event(event):
     if thread:
         atomic(record, str(uuid.UUID(thread)))
     if event.get("type") == "agent-turn-complete":
-        emit(["notify", "Codex finished its turn"])
+        enqueue(["notify", "--if-idle", "Codex finished its turn"])
+
+
+def claude_hooks():
+    def hook(event, matcher=""):
+        command = shlex.join([str(driver), "_activity", event])
+        return [{"matcher": matcher, "hooks": [{"type": "command", "command": command, "timeout": 3}]}]
+
+    return json.dumps({"hooks": {
+        "UserPromptSubmit": hook("started"),
+        "Stop": hook("claude-finished"),
+        "Notification": hook("claude-input", "permission_prompt|elicitation_dialog|agent_needs_input"),
+    }})
 
 
 def launch():
@@ -186,7 +204,9 @@ def launch():
         command = [kind, flag, identifier, "--append-system-prompt", instructions]
         if kind == "claude":
             config = {"mcpServers": {"yam": {"command": str(driver), "args": ["_mcp"]}}}
-            command.extend(["--mcp-config", json.dumps(config)])
+            command.extend(["--mcp-config", json.dumps(config), "--settings", claude_hooks()])
+        else:
+            command.extend(["-e", str(driver.with_name("pi.js"))])
         if shutil.which(kind):
             atomic(record, identifier)
     elif kind == "tool":
@@ -235,6 +255,14 @@ def main(args):
         remote_request(args)
     elif args and args[0] == "_codex":
         codex_event(json.loads(args[1]) if len(args) > 1 else json.load(sys.stdin))
+    elif len(args) == 2 and args[0] == "_activity":
+        actions = {
+            "started": ["clear"],
+            "claude-finished": ["notify", "--if-idle", "Claude finished its turn"],
+            "claude-input": ["notify", "Claude needs your input"],
+            "pi-finished": ["notify", "--if-idle", "Pi finished its turn"],
+        }
+        enqueue(actions[args[1]])
     elif not args:
         print(preset["instructions"])
     else:

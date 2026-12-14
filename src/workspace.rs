@@ -145,6 +145,9 @@ pub enum Action {
     },
     Notify {
         message: String,
+        /// Preserve a specific pending request when reporting turn completion.
+        #[arg(long)]
+        if_idle: bool,
     },
     Clear,
     /// Show a running web app next to the invoking terminal.
@@ -847,7 +850,12 @@ impl Workspace {
                     space.name = title.trim().chars().take(100).collect();
                 }
             }
-            Action::Notify { message } => self.pane_mut(&key)?.alert.clone_from(message),
+            Action::Notify { message, if_idle } => {
+                let alert = &mut self.pane_mut(&key)?.alert;
+                if !if_idle || alert.is_empty() {
+                    alert.clone_from(message);
+                }
+            }
             Action::Clear => self.pane_mut(&key)?.alert.clear(),
             Action::Navigate { value } => self.pane_mut(&key)?.value.clone_from(value),
             Action::Reattach { value } => {
@@ -1081,7 +1089,21 @@ mod tests {
         run(&mut state, &["tab", "pi"])?;
         let second = state.selected().id.clone();
         run(&mut state, &["--from", &first, "title", "Auto"])?;
-        run(&mut state, &["--from", &first, "notify", "Ready"])?;
+        run(
+            &mut state,
+            &["--from", &first, "notify", "Choose an output"],
+        )?;
+        run(
+            &mut state,
+            &["--from", &first, "notify", "--if-idle", "Finished"],
+        )?;
+        assert_eq!(state.pane(&first).unwrap().alert, "Choose an output");
+        run(&mut state, &["--from", &first, "clear"])?;
+        run(
+            &mut state,
+            &["--from", &first, "notify", "--if-idle", "Finished"],
+        )?;
+        assert_eq!(state.pane(&first).unwrap().alert, "Finished");
         assert_eq!(state.selected().id, second);
         assert_eq!(state.pane(&first).unwrap().name, "My Agent");
         run(&mut state, &["close", &second])?;

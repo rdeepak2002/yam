@@ -268,7 +268,14 @@ final class Workspace: ObservableObject {
     private var lastSound = Date.distantPast
     @Published var projectSearch: SearchMode?
     var views: [String: NSView] = [:]
-    var editors: [String: EditorModel] = [:]
+    private(set) var editors: [String: EditorModel] = [:]
+    func editor(for pane: Node) -> EditorModel? {
+        guard pane.type == "editor" else { return nil }
+        if let existing = editors[pane.id] { return existing }
+        let model = EditorModel(pane, workspace: self)
+        editors[pane.id] = model
+        return model
+    }
     var languageWorkers = [LanguageKey: ProjectService]()
     var trustedProjects = Set<ProjectFolder>()
     @Published var jumps: [String: SourceLocation] = [:]

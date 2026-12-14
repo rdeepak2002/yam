@@ -137,17 +137,37 @@ final class TerminalView: NSView {
 
     deinit { if let surface { ghostty_surface_free(surface) } }
 
+    private var codexNeedsInput = false
+    private var lastAgentCaption: String?
+
     func promoteCaption(_ caption: String) {
         guard let agent = workspace?.agents[id], let pane = workspace?.state?.panes.first(where: { $0.id == id }) else { return }
         let progress = CharacterSet(charactersIn: Unicode.Scalar(0x2800)!...Unicode.Scalar(0x28ff)!)
         var title = caption.trimmingCharacters(in: progress.union(.whitespacesAndNewlines))
-        if agent == "Codex" { title = title.components(separatedBy: " | ").first ?? title }
+        if agent == "Codex" {
+            // Recent Codex versions animate the first field while waiting
+            // for approval. Read the terminal title, never scrape the prompt.
+            let fields = title.components(separatedBy: " | ")
+            let status = fields.first ?? title
+            let waiting = status.hasSuffix("Action Required")
+            let request = "Codex needs your input"
+            if waiting != codexNeedsInput {
+                codexNeedsInput = waiting
+                if waiting { event("notify", request) }
+                else if pane.message == request { workspace?.send(["--from", id, "clear"]) }
+            }
+            if waiting || status.hasPrefix("[") {
+                guard fields.count >= 3 else { return }
+                title = fields[1]
+            } else { title = status }
+        }
         if agent == "Claude Code" {
             title = title.trimmingCharacters(in: CharacterSet(charactersIn: "✳✻✽✶✢✱⠂⠐⠈⠁ "))
         }
         let folder = (pane.directory as NSString).lastPathComponent
         guard !title.isEmpty, ![agent, pane.type.capitalized, folder, "Terminal", "π - " + folder].contains(title),
-              title != pane.label else { return }
+              title != pane.label && title != lastAgentCaption else { return }
+        lastAgentCaption = title
         workspace?.send(["--from", id, "title", String(title.prefix(160))])
     }
 
@@ -226,6 +246,9 @@ final class TerminalView: NSView {
         }
     }
     override func keyDown(with event: NSEvent) {
+        if workspace?.state?.attention.contains(where: { $0.id == id }) == true {
+            workspace?.send(["--from", id, "clear"])
+        }
         if event.keyCode == 36, let current = surface, ended || ghostty_surface_process_exited(current) {
             surface = nil
             ghostty_surface_free(current)
