@@ -67,7 +67,9 @@ xcrun swiftc -swift-version 6 -target arm64-apple-macos15.0 "${flags[@]}" \
     -framework Carbon -framework AppKit -framework Metal -framework CoreText \
     -framework IOSurface -framework QuartzCore -lc++ -o "$app/MacOS/YAM"
 if [[ $mode == release ]]; then bash scripts/bundle.sh "$app"; fi
-sign=(codesign --force --sign "${YAM_IDENTITY:--}")
+# A local Apple Development identity keeps the app's designated requirement
+# stable without invoking release notarization or using the update key.
+sign=(codesign --force --sign "${YAM_IDENTITY:-${YAM_LOCAL_IDENTITY:--}}")
 if [[ -n ${YAM_IDENTITY:-} ]]; then sign+=(--options runtime --timestamp); fi
 "${sign[@]}" --identifier dev.yam.cli "$app/Helpers/yam"
 "${sign[@]}" --identifier "$identifier" "$bundle"

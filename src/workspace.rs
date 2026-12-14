@@ -517,6 +517,10 @@ impl Tab {
 pub struct Space {
     pub id: String,
     pub name: String,
+    // Decouple scenery from the sidebar order. Older snapshots start at
+    // zero and receive distinct slots in their original order on load.
+    #[serde(default)]
+    pub theme_slot: usize,
     // Treat names from older snapshots as user-owned.
     #[serde(default)]
     pub automatic: bool,
@@ -536,6 +540,7 @@ impl Space {
         Self {
             id: id(),
             name,
+            theme_slot: 0,
             automatic,
             work_title: String::new(),
             active: tab.id.clone(),
@@ -609,6 +614,19 @@ impl Workspace {
             active: space.id.clone(),
             spaces: vec![space],
             closing: BTreeMap::new(),
+        }
+    }
+
+    pub fn assign_theme_slots(&mut self) {
+        let mut used = HashSet::new();
+        let mut next = 0;
+        for space in &mut self.spaces {
+            if !used.insert(space.theme_slot) {
+                while !used.insert(next) {
+                    next += 1;
+                }
+                space.theme_slot = next;
+            }
         }
     }
 
@@ -1056,6 +1074,7 @@ impl Workspace {
                         let space = Space::new(Tab::new(pane), name, automatic);
                         self.active.clone_from(&space.id);
                         self.spaces.push(space);
+                        self.assign_theme_slots();
                     }
                     Action::Tab(_) => {
                         let tab = Tab::new(pane);
@@ -1304,6 +1323,7 @@ mod tests {
         let last = state.spaces[0].active.clone();
         run(&mut state, &["space"])?;
         let other = state.spaces[1].clone();
+        assert_ne!(other.theme_slot, state.spaces[0].theme_slot);
         run(&mut state, &["reorder", &split.id, &last, "--after"])?;
         run(&mut state, &["reorder", &other.id, &first])?;
         let mut state: Workspace = serde_json::from_slice(&serde_json::to_vec(&state)?)?;

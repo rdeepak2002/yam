@@ -45,8 +45,9 @@ enum ApplicationSource {
     static func resolve(_ name: String, previous: WindowSource?, launch: Node.Launch?, occupied: Set<CGWindowID>,
                         canLaunch: () -> Bool, record: (SourceLease) -> Void) async throws -> WindowSource {
         let priorDocument = try savedFile(previous, launch: launch)
+        let available = try await WindowSource.windows()
         if previous == nil && launch?.file == nil && launch?.url == nil {
-            let matches = try await WindowSource.windows().filter { $0.application.caseInsensitiveCompare(name) == .orderedSame }
+            let matches = available.filter { $0.application.caseInsensitiveCompare(name) == .orderedSame }
             if matches.count == 1, !occupied.contains(matches[0].window) { return matches[0] }
         }
         let url = try appURL(name, prior: previous)
@@ -54,7 +55,7 @@ enum ApplicationSource {
               bundle != Bundle.main.bundleIdentifier, !bundle.hasPrefix("dev.yam.workspace") else {
             throw AttachError(reason: "Choose another application.")
         }
-        let windows = try await WindowSource.windows().filter { $0.bundle == bundle }
+        let windows = available.filter { $0.bundle == bundle }
         func match(_ list: [WindowSource]) -> WindowSource? {
             if let priorDocument {
                 let matches = list.filter { source in

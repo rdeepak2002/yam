@@ -31,7 +31,22 @@ def emit(args):
     controls.enqueue(args)
 
 
+def terminal_input():
+    """The tmux client passes fd 0 to its server, even when fd 1 is the PTY."""
+    if os.isatty(0):
+        return
+    # A login wrapper can redirect stdin during launch. Only reuse a
+    # read/write terminal inherited from this panel, never another console.
+    import fcntl
+    for fd in (1, 2):
+        if os.isatty(fd) and fcntl.fcntl(fd, fcntl.F_GETFL) & os.O_ACCMODE == os.O_RDWR:
+            os.dup2(fd, 0)
+            return
+    sys.exit("The panel has no interactive terminal. Press Return to reconnect.")
+
+
 def attach():
+    terminal_input()
     os.environ.update(YAM_PANE=pane, YAM_DIR=str(root), TERM="xterm-256color")
     os.environ.setdefault("COLORTERM", "truecolor")
     if sys.platform == "darwin" and "NO_COLOR" not in os.environ:

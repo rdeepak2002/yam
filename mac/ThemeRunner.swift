@@ -54,7 +54,7 @@ private struct ThemeInput: Encodable, Equatable {
         let id, name, tab, activity: String
         let attention: Bool
     }
-    let turn, spaceIndex: Int
+    let turn, spaceIndex, spaceSlot: Int
     var action: String?
     let dark: Bool
     let space, tab, focus: String
@@ -68,12 +68,13 @@ private struct ThemeInput: Encodable, Equatable {
         focus = state.pane.id
         tabs = state.space.tabs.count
         spaceIndex = state.spaces.firstIndex { $0.id == state.active } ?? 0
+        spaceSlot = state.space.theme_slot ?? spaceIndex
         panes = state.space.tabs.reduce(0) { $0 + $1.root.leaves.count }
         agents = state.space.tabs.flatMap { tab in
             tab.root.leaves.compactMap { pane -> Agent? in
                 guard let name = workspace.agents[pane.id] else { return nil }
                 let pending = !pane.message.isEmpty
-                let event = pane.message.contains("finished") ? "done" : "waiting"
+                let event = pane.message.hasSuffix("finished its turn") ? "done" : "waiting"
                 return Agent(id: pane.id, name: name, tab: tab.id,
                              activity: pending ? event : activity[pane.id] ?? "idle", attention: pending)
             }
@@ -100,8 +101,6 @@ final class ThemeRunner {
     private var payloadURL: URL?
     private(set) var status: String?
     private(set) var checking = false
-    private var sampling: Task<Void, Never>?
-    private var activity = [String: String]()
     private var turn = 0
     private var updateTask: Task<Void, Never>?
 
@@ -110,6 +109,12 @@ final class ThemeRunner {
     private var pending: ThemeInput?
     private var previous: ThemeInput?
     private var buffer = Data()
+
+    func advance(_ workspace: Workspace) {
+        guard process != nil else { return }
+        turn += 1
+        refresh(workspace)
+    }
 
     func refresh(_ workspace: Workspace) {
         guard let state = workspace.state else { return }
@@ -139,28 +144,7 @@ final class ThemeRunner {
             }
         }
         guard process != nil else { return }
-        if workspace.agents.isEmpty {
-            sampling?.cancel()
-            sampling = nil
-            activity.removeAll()
-        } else if sampling == nil {
-            sampling = Task { [weak self] in
-                while !Task.isCancelled {
-                    do { try await Task.sleep(for: .milliseconds(1500)) } catch { return }
-                    guard let self, let workspace = self.workspace else { return }
-                    guard !self.suspended, let state = workspace.state else { continue }
-                    // Only category names leave the host, never terminal text.
-                    self.activity = Dictionary(uniqueKeysWithValues: state.tab.root.leaves.compactMap { pane in
-                        guard workspace.agents[pane.id] != nil,
-                              let text = (workspace.views[pane.id] as? TerminalView)?.visibleText() else { return nil }
-                        return (pane.id, ThemeActivity.category(text))
-                    })
-                    self.turn += 1
-                    self.refresh(workspace)
-                }
-            }
-        }
-        let new = ThemeInput(workspace, state, activity: activity, turn: turn)
+        let new = ThemeInput(workspace, state, activity: workspace.agentTasks, turn: turn)
         guard new != previous else { return }
         previous = new
         pending = new
@@ -208,9 +192,6 @@ final class ThemeRunner {
     }
 
     func stop() {
-        sampling?.cancel()
-        sampling = nil
-        activity.removeAll()
         turn = 0
         updateTask?.cancel()
         updateTask = nil

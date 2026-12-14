@@ -24,7 +24,7 @@ def wait_for(check, description, timeout=6):
     raise AssertionError(f"Timed out waiting for {description}")
 
 
-def exercise(app, root, bundle):
+def exercise(app, root, bundle, measure=False):
     binary = bundle / "Contents/MacOS/InputProbe"
     identifier = "dev.yam.test." + uuid.uuid4().hex
     binary.parent.mkdir(parents=True)
@@ -62,7 +62,8 @@ def exercise(app, root, bundle):
 
     def start():
         nonlocal host
-        host = subprocess.Popen([app / "Contents/MacOS/YAM"], env=env)
+        with (root / "host.log").open("w") as log:
+            host = subprocess.Popen([app / "Contents/MacOS/YAM"], env=env, stdout=log)
         wait_for((root / "yam.sock").exists, "YAM startup with existing permissions", 12)
 
     def crash():
@@ -71,7 +72,7 @@ def exercise(app, root, bundle):
         wait_for(lambda: not (root / "yam.sock").exists(), "workspace service exit")
 
     @contextmanager
-    def independent_window():
+    def independent_window(*options):
         log = root / "geometry.log"
 
         def frame():
@@ -79,7 +80,7 @@ def exercise(app, root, bundle):
                         if line.startswith("FRAME "))
 
         with log.open("w") as output:
-            borrowed = subprocess.Popen([binary], stdout=output, env=env)
+            borrowed = subprocess.Popen([binary, *options], stdout=output, env=env)
         try:
             wait_for(lambda: "WINDOW " in log.read_text(), "borrowed window")
             yield borrowed, frame
@@ -160,6 +161,11 @@ def exercise(app, root, bundle):
     subprocess.run([REGISTER, "-f", bundle], check=True)
     try:
         start()
+        if measure:
+            from window_performance import profile
+            with independent_window("--meter") as (probe, frame):
+                profile(host, probe, identifier, root, yam, frame, wait_for)
+            return
         check_borrowed_window()
         check_replacement()
         check_cancelled_quit()
@@ -201,4 +207,5 @@ if __name__ == "__main__":
     # workspace there so the Unix socket has a short path.
     with tempfile.TemporaryDirectory(prefix="yam-launch-", dir="/tmp") as temp, \
             tempfile.TemporaryDirectory(prefix="probe-", dir=".build") as build:
-        exercise(Path(sys.argv[1]).resolve(), Path(temp).resolve(), Path(build).resolve() / "InputProbe.app")
+        exercise(Path(sys.argv[1]).resolve(), Path(temp).resolve(), Path(build).resolve() / "InputProbe.app",
+                 measure="--measure" in sys.argv[2:])

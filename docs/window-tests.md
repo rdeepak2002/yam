@@ -59,7 +59,7 @@ Track both axes with a nested split. Drag the vertical handle beside a Chrome wi
 - [x] Replace a YAM-launched process with a separately opened copy of the same app and title during downtime. Verify the previous ownership record is gone and the replacement stays open at its own frame after release.
 - [ ] Verify actual Window Server number reuse with a different document. Recheck hidden and minimized windows after a crash and a physical display disconnect. The geometry tests cover simulated display removal.
 - [ ] Reopen from disk after update and simulated laptop restart. Use an available document or an explicit reattachment path.
-- [ ] Measure idle resource use, capture latency, redraws during resize, file descriptors and repeated attach/detach. Check capture stream teardown and memory growth.
+- [x] Measure idle costs, frame latency, divider redraws and file counts through repeated panel switches with `--measure`. See [results and limitations](performance.md#switching-back-to-a-live-window).
 
 ### December 13 results on macOS 26.5.2
 

@@ -3,7 +3,7 @@ import AppKit
 @preconcurrency import ScreenCaptureKit
 
 private final class FrameSink: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
-    private let renderer: AVSampleBufferVideoRenderer
+    private var renderer: AVSampleBufferVideoRenderer?
     private var firstFrame: (@Sendable () -> Void)?
     private let onStop: @Sendable (String) -> Void
     init(renderer: AVSampleBufferVideoRenderer, firstFrame: @escaping @Sendable () -> Void,
@@ -14,7 +14,7 @@ private final class FrameSink: NSObject, SCStreamOutput, SCStreamDelegate, @unch
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard type == .screen, sampleBuffer.isValid, sampleBuffer.imageBuffer != nil else { return }
+        guard let renderer, type == .screen, sampleBuffer.isValid, sampleBuffer.imageBuffer != nil else { return }
         if renderer.status == .failed { renderer.flush() }
         if renderer.isReadyForMoreMediaData {
             renderer.enqueue(sampleBuffer)
@@ -23,6 +23,14 @@ private final class FrameSink: NSObject, SCStreamOutput, SCStreamDelegate, @unch
             firstFrame = nil
         }
     }
+    // Run on the same serial queue as delivery. A stream can already have
+    // frames in flight when stopCapture returns.
+    func retire() {
+        firstFrame = nil
+        renderer?.flush(removingDisplayedImage: true, completionHandler: nil)
+        renderer = nil
+    }
+
     func stream(_ stream: SCStream, didStopWithError error: any Error) {
         onStop(error.localizedDescription)
     }
@@ -37,6 +45,8 @@ final class EmbeddedWindow: NSView {
     private let retry = NSButton(title: "Reconnect", target: nil, action: nil)
     private let choose = NSButton(title: "Choose Window or Tab…", target: nil, action: nil)
     private var stream: SCStream?
+    private let videoQueue = DispatchQueue(label: "dev.yam.capture")
+    private var lastTarget: SCWindow?
     private var capturePixels = CGSize.zero
     private var sink: FrameSink?
     private var operation: Task<Void, Never>?
@@ -233,6 +243,7 @@ final class EmbeddedWindow: NSView {
     }
 
     private func install(_ source: WindowSource) {
+        lastTarget = nil
         needsNavigation = false
         var current = source
         if route != nil { current.page = nil }
@@ -289,8 +300,27 @@ final class EmbeddedWindow: NSView {
         try await task.value
     }
 
+    private func captureTarget(_ source: WindowSource) async throws -> SCWindow {
+        func matches(_ item: SCWindow) -> Bool {
+            item.windowID == source.window && item.owningApplication?.processID == source.pid &&
+                item.owningApplication?.bundleIdentifier == source.bundle && source.pid != getpid()
+        }
+        // Keep only the selected window description across tab switches.
+        // Never retain a live stream, a list of other windows or a frame.
+        if let lastTarget, matches(lastTarget), source.started != nil, source.owner != nil,
+           placement?.stillAttached(to: source) == true, CGPreflightScreenCaptureAccess() {
+            return lastTarget
+        }
+        let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
+        guard let target = content.windows.first(where: matches) else {
+            throw AttachError(reason: "The original window is unavailable. Choose another window from Attach to Workspace.")
+        }
+        return target
+    }
+
     @objc private func connect() {
-        guard !stopped, route?.available != false else { return }
+        guard !stopped, window?.isMiniaturized == false, !NSApp.isHidden,
+              route?.available != false else { return }
         suspend()
         show("Connecting to \(source?.application ?? pane.display)…", canRetry: false)
         let token = generation
@@ -324,14 +354,9 @@ final class EmbeddedWindow: NSView {
                 }
                 guard let source else { throw AttachError(reason: "Choose an application window.") }
                 resolved = true
-                let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
+                let target = try await captureTarget(source)
                 guard generation == token, !Task.isCancelled else { return }
-                guard let target = content.windows.first(where: {
-                    $0.windowID == source.window && $0.owningApplication?.processID == source.pid &&
-                    $0.owningApplication?.bundleIdentifier == source.bundle && source.pid != getpid()
-                }) else {
-                    throw AttachError(reason: "The original window is unavailable. Choose another window from Attach to Workspace.")
-                }
+                lastTarget = target
                 if placement == nil { placement = try WindowPlacement(source, pane: pane.id) }
                 if source.tabID != nil {
                     var current = source
@@ -385,7 +410,7 @@ final class EmbeddedWindow: NSView {
                     }
                 }
                 let active = SCStream(filter: filter, configuration: config, delegate: sink)
-                try active.addStreamOutput(sink, type: .screen, sampleHandlerQueue: DispatchQueue(label: "dev.yam.capture.\(pane.id)"))
+                try active.addStreamOutput(sink, type: .screen, sampleHandlerQueue: videoQueue)
                 self.sink = sink
                 self.stream = active
                 // A protected or paused source may never emit a first frame
@@ -393,6 +418,7 @@ final class EmbeddedWindow: NSView {
                 firstFrameTimeout = Task { [weak self] in
                     do { try await Task.sleep(for: .seconds(8)) } catch { return }
                     guard let self, generation == token else { return }
+                    lastTarget = nil
                     suspend()
                     show("No live picture from \(source.application). Check that the window is visible and allows screen capture.", canRetry: true)
                 }
@@ -469,6 +495,7 @@ final class EmbeddedWindow: NSView {
     }
 
     private func recover(_ error: String) {
+        lastTarget = nil
         suspend()
         guard !stopped, window != nil else { return }
         recoveries = recoveries.filter { Date().timeIntervalSince($0) < 60 }
@@ -559,9 +586,9 @@ final class EmbeddedWindow: NSView {
         firstFrameTimeout?.cancel()
         firstFrameTimeout = nil
         if let active = stream { active.stopCapture(completionHandler: { _ in }) }
+        if let sink { videoQueue.async { sink.retire() } }
         stream = nil
         sink = nil
-        display.sampleBufferRenderer.flush()
     }
 
     func stop(preserving: Bool) {

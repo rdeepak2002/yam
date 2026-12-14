@@ -30,6 +30,14 @@ final class WindowPlacement {
         return current.count == 1 && CFEqual(current[0], element)
     }
     func matches(_ window: CGWindowID) -> Bool { id == window }
+    // A closed document can leave a stale window number behind. Reuse a
+    // capture descriptor only while its original AX element still agrees.
+    func stillAttached(to source: WindowSource) -> Bool {
+        guard id == source.window, let frame = source.frame,
+              Self.frame(of: element)?.near(frame) == true else { return false }
+        invalidateIfMoved(frame)
+        return true
+    }
     var isMain: Bool {
         var value: CFTypeRef?
         return AXUIElementCopyAttributeValue(element, kAXMainAttribute as CFString, &value) == .success

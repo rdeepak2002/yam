@@ -17,6 +17,7 @@ struct WorkspaceSnapshot: Decodable {
 
 struct Space: Decodable, Identifiable {
     let id, name, active: String
+    let theme_slot: Int?
     let tabs: [Tab]
     let directories: [String: String]?
     let comments: [ReviewComment]?
@@ -225,7 +226,39 @@ final class Workspace: ObservableObject {
 
     let themeRunner = ThemeRunner()
     @Published var agents = [String: String]() {
-        didSet { if oldValue != agents { themeRunner.refresh(self) } }
+        didSet {
+            guard oldValue != agents else { return }
+            agentTasks = agentTasks.filter { agents[$0.key] == oldValue[$0.key] }
+            if agents.isEmpty {
+                agentSampler?.cancel()
+                agentSampler = nil
+            } else if agentSampler == nil {
+                agentSampler = Task { [weak self] in
+                    while !Task.isCancelled {
+                        guard self != nil else { return }
+                        self?.sampleAgents()
+                        do { try await Task.sleep(for: .milliseconds(1500)) } catch { return }
+                    }
+                }
+            }
+            themeRunner.refresh(self)
+        }
+    }
+    private var agentSampler: Task<Void, Never>?
+    @Published private(set) var agentTasks = [String: String]()
+
+    private func sampleAgents() {
+        guard !themeRunner.suspended else { return }
+        // Include hidden tabs without activating them. Only category names
+        // reach the theme process, never the contents of a terminal.
+        var next = [String: String]()
+        for id in agents.keys {
+            if let text = (views[id] as? TerminalView)?.visibleText() {
+                next[id] = AgentActivity.category(text)
+            }
+        }
+        if next != agentTasks { agentTasks = next }
+        themeRunner.advance(self)
     }
     @Published var settingsOpen = false
     let mobile = MobileSharing()

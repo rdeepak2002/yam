@@ -45,3 +45,19 @@ For a reattachment check, alternate between a fixed-size app pane and a selector
 6. Run `python3 scripts/flame.py .build/After docs/optimized.svg`. Use prefix `.build/Before` and `--baseline` for the first revision. Keep raw traces local.
 
 Graphs group adjacent frames by framework and omit the main run loop waiting for input. Other waits can remain. The counts are main-thread wall samples, scaled separately for each scenario. Hover over blocks to see their grouped stack. Zero retained idle samples means the thread was in the omitted wait at every sample.
+
+## Switching back to a live window
+
+Run `python3 tests/window_lifecycle.py PATH/TO/YAM.app --measure` with a disposable test build. This test uses a color-changing window. It samples 24 changes, 90 divider updates and 30 returns to the window tab on one Mac. It compares an earlier build (`69c7919`) with a build that reuses a validated window reference and discards late frames from a retired stream.
+
+| Metric | Earlier build | Revised build |
+| --- | ---: | ---: |
+| First frame | 669 ms | 584 ms |
+| Return to tab, median / p95 | 315 / 333 ms | 272 / 281 ms |
+| Frame display timestamp to draw, median / p95 | 26 / 41 ms | 19 / 30 ms |
+| Draws during resize, including redraws | 211 | 213 |
+| Idle CPU with the probe attached | 5.8% | 6.8% |
+| Attached memory, start → end | 108.3 → 108.6 MiB | 114.7 → 115.0 MiB |
+| Open files, attached → hidden → released | 15 → 9 → 9 | 17 → 11 → 11 |
+
+The median return improved by 43 ms in this run. Idle CPU, memory and file counts were higher. Six descriptors closed on hide in both runs, and the count stayed flat after release. Draw timing excludes input processing and panel scanout. Repeat across machines before generalizing these numbers.

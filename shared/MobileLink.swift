@@ -68,6 +68,34 @@ struct SharedPane: Codable, Identifiable, Sendable, Equatable {
     var group: String { spaceID ?? space }
 }
 
+/// Preserve the Mac's order. Different spaces can have the same display name.
+struct SharedSpace: Identifiable {
+    let id, name: String
+    var panes: [SharedPane]
+
+    static func sections(_ panes: [SharedPane], matching query: String = "", alertsOnly: Bool = false) -> [Self] {
+        var result = [Self]()
+        var indices = [String: Int]()
+        let terms = query.split(whereSeparator: \.isWhitespace)
+        for pane in panes {
+            if alertsOnly && pane.alert == nil { continue }
+            if !terms.isEmpty {
+                let fields = [pane.name, pane.space, pane.machine, pane.agent ?? "", pane.alert ?? ""]
+                guard terms.allSatisfy({ term in
+                    fields.contains { $0.localizedCaseInsensitiveContains(String(term)) }
+                }) else { continue }
+            }
+            if let index = indices[pane.group] {
+                result[index].panes.append(pane)
+            } else {
+                indices[pane.group] = result.count
+                result.append(Self(id: pane.group, name: pane.space, panes: [pane]))
+            }
+        }
+        return result
+    }
+}
+
 struct MobileRequest: Codable, Sendable {
     enum Action: String, Codable { case refresh, focus, submit, enter, escape, up, down }
     let action: Action

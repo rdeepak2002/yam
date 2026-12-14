@@ -43,3 +43,9 @@ Rust includes the effective panel capabilities in `yam inspect` and rejects disa
 Window capture frames stay in the live display pipeline. The [window recovery record](02-embedding.md#returning-a-borrowed-window-after-a-crash) stores rectangles and process identifiers. The editor and preview helpers discard raw process diagnostics. Project errors still reach the editor over its reply channel, and the preview pane shows its connection and retry status. Terminal color setup reports a generic fallback if the palette cannot be saved.
 
 Treat a YAM profile as private. Workspace files, browser addresses, terminal history and commands can contain project information. Review these before sharing a bug report. A command running in a terminal controls its own output.
+
+## A grant appears enabled but the panel stays locked
+
+Compare the app revealed by **Show in Finder** with the copy you granted access to. A rebuilt ad hoc app can have a different signing requirement even if its name and icon match the previous one. YAM checks the running process. It cannot grant itself permission. Relaunch that copy after changing permissions. If an entry still refers to an old build, remove only that YAM entry in the relevant Privacy & Security category and add the intended copy. Other apps' permissions are independent.
+
+For repeated local builds, set `YAM_LOCAL_IDENTITY` to the SHA-1 fingerprint of your Apple Development signing certificate when running `bash scripts/build.sh release`. Keep one installation path. This preserves a certificate-based designated requirement for the app. Public distribution has [different signing requirements](11-delivery.md#signing-a-release).

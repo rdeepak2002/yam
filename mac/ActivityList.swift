@@ -1,65 +1,96 @@
 import SwiftUI
 
-/// Keep pending actions reachable when their space is collapsed or the
-/// agent has exited. Each session appears once, with pending work first.
+/// Keep every agent reachable, even in a collapsed space. Retain an
+/// unanswered notification if the associated process has already exited.
 struct ActivityList: View {
     @ObservedObject var workspace: Workspace
     let state: WorkspaceSnapshot
+    @AppStorage("agentsCollapsed") private var collapsed = false
+
+    private struct Row: Identifiable {
+        let pane: Node
+        let name, location: String
+        let status: AgentActivity
+        var id: String { pane.id }
+    }
+
+    private var rows: [Row] {
+        var result = [Row]()
+        for space in state.spaces {
+            for tab in space.tabs {
+                for pane in tab.root.leaves {
+                    let agent = workspace.agents[pane.id]
+                    guard agent != nil || !pane.message.isEmpty else { continue }
+                    let name = pane.label.isEmpty ? agent ?? pane.display : pane.label
+                    let subject = tab.name.isEmpty ? pane.display : tab.name
+                    let context = subject == name || subject == "Terminal" ? space.name : "\(space.name) · \(subject)"
+                    let location = pane.machine == "local" ? context : "\(context) · \(pane.machine)"
+                    result.append(Row(pane: pane, name: name, location: location,
+                                      status: AgentActivity(message: pane.message, category: workspace.agentTasks[pane.id])))
+                }
+            }
+        }
+        return result.sorted { $0.status.priority < $1.status.priority }
+    }
 
     var body: some View {
-        let pending = state.attention
-        let running = state.panes.filter { workspace.agents[$0.id] != nil && $0.message.isEmpty }
-        if !pending.isEmpty || !running.isEmpty {
-            let requests = pending.isEmpty ? 0 : 34 + pending.count * 49
-            let agents = running.isEmpty ? 0 : 34 + running.count * 31
-            let height = CGFloat(min(205, requests + agents + 5))
-            Divider().padding(.horizontal, 6)
-            ScrollView {
-                VStack(spacing: 3) {
-                    group("Needs attention", pending, alert: true)
-                    group("Agents", running, alert: false)
-                }.padding(.horizontal, 4)
+        let items = rows
+        let waiting = items.filter { $0.status == .waiting }.count
+        Divider().padding(.horizontal, 6)
+        Button { collapsed.toggle() } label: {
+            HStack(spacing: 7) {
+                Image(systemName: collapsed ? "chevron.right" : "chevron.down").font(.caption)
+                Text("Agents").fontWeight(.semibold)
+                Text("\(items.count)").foregroundStyle(Ink.muted).monospacedDigit()
+                Spacer()
+                if waiting > 0 {
+                    Label("\(waiting)", systemImage: "bell.fill").font(.caption).foregroundStyle(Ink.amber)
+                }
+            }.padding(.horizontal, 10).frame(height: 33).contentShape(Rectangle())
+        }.buttonStyle(.plain).help(collapsed ? "Show agent activity" : "Hide agent activity")
+        if !collapsed {
+            if items.isEmpty {
+                Text("No active agents").foregroundStyle(Ink.muted).font(.callout)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 27).padding(.bottom, 12)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 2) {
+                        ForEach(items) { item in row(item) }
+                    }.padding(.horizontal, 4)
+                }.frame(height: CGFloat(min(216, 50 * items.count + 5)))
             }
-            .frame(height: height)
         }
     }
 
-    @ViewBuilder private func group(_ title: String, _ panes: [Node], alert: Bool) -> some View {
-        if !panes.isEmpty {
-            HStack {
-                Text(title).fontWeight(.semibold)
-                Spacer()
-                Text(String(panes.count)).foregroundStyle(alert ? Ink.amber : Ink.muted)
-            }.padding(.horizontal, 6).frame(height: 31)
-            ForEach(panes) { pane in
-                let name = pane.label.isEmpty ? workspace.agents[pane.id] ?? pane.display : pane.label
-                Button {
-                    workspace.focus(pane.id)
-                } label: {
-                    HStack(spacing: 7) {
-                        if let badge = workspace.themeRunner.scene?.badges[pane.id] {
-                            badge.0.resizable().scaledToFill().frame(width: 26, height: 26)
-                                .clipped().help(badge.1).accessibilityLabel(badge.1)
-                        } else {
-                            Image(systemName: alert ? "bell.fill" : "sparkles")
-                                .foregroundStyle(alert ? Ink.amber : Ink.green).frame(width: 15)
-                        }
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack {
-                                Text(name).lineLimit(1).truncationMode(.middle)
-                                Spacer(minLength: 2)
-                                Text(ProjectKey(pane).label).lineLimit(1).font(.caption).foregroundStyle(Ink.muted)
-                            }
-                            if alert {
-                                Text(pane.message).font(.callout).lineLimit(1).foregroundStyle(Ink.muted)
-                            }
-                        }
-                    }.padding(.horizontal, 7).frame(height: alert ? 46 : 28)
-                        .background(pane.id == state.pane.id ? Ink.selected : .clear, in: RoundedRectangle(cornerRadius: 5))
-                        .contentShape(Rectangle())
-                }.buttonStyle(.plain)
-                    .help(alert ? pane.message + "\nGo to this pane and clear the notification" : pane.directory)
-            }
+    private func row(_ item: Row) -> some View {
+        let color: Color = switch item.status {
+        case .waiting: Ink.amber
+        case .working: Ink.accent
+        case .done: Ink.green
+        case .idle: Ink.muted
         }
+        let message = item.pane.message
+        return Button { workspace.focus(item.id) } label: {
+            HStack(spacing: 7) {
+                if let badge = workspace.themeRunner.scene?.badges[item.id] {
+                    badge.0.resizable().scaledToFill().frame(width: 26, height: 26)
+                        .clipped().help(badge.1).accessibilityLabel(badge.1)
+                } else {
+                    Circle().fill(color).frame(width: 7, height: 7)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 4) {
+                        Text(item.name).fontWeight(.medium).truncationMode(.middle)
+                        Spacer(minLength: 0)
+                        Text(item.status.rawValue).font(.caption).foregroundStyle(color).fixedSize()
+                    }
+                    Text(message.isEmpty || item.status == .done ? item.location : message)
+                        .font(.caption).foregroundStyle(Ink.muted).truncationMode(.middle)
+                }.lineLimit(1)
+            }.padding(.horizontal, 7).frame(height: 48)
+                .background(item.id == state.pane.id ? Ink.selected : .clear, in: RoundedRectangle(cornerRadius: 5))
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+            .help([item.location, message, item.pane.directory].filter { !$0.isEmpty }.joined(separator: "\n"))
     }
 }

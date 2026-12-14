@@ -151,15 +151,26 @@ private struct AccessChecks: View {
                                 }
                             }.padding(14).background(Ink.base, in: RoundedRectangle(cornerRadius: 9))
                         }
-                        if plan.requiresRelaunch {
-                            Text("Relaunch YAM after allowing Screen Recording.").foregroundStyle(Ink.muted)
+                        if plan.required.contains(where: { plan.requested.contains($0) && !plan.granted.contains($0) }) {
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text("Already switched on in System Settings?").fontWeight(.semibold)
+                                Text("macOS checks this copy of YAM. An older build may have the same name. Add this app in Privacy & Security for each missing permission, then quit and reopen it.")
+                                    .foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
+                                Button("Show this copy in Finder") {
+                                    NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+                                }.buttonStyle(.link).help(Bundle.main.bundlePath)
+                            }
+                        } else if plan.requiresRelaunch {
+                            Text("Reopen YAM to apply Screen Recording access.").foregroundStyle(Ink.muted)
                         }
                         if let launchError { Text(launchError).foregroundStyle(.orange) }
                         HStack {
                             Button("Change Permissions…", action: customize).disabled(asking != nil)
                             Spacer()
                             Button("Quit") { NSApp.terminate(nil) }
-                            if plan.requiresRelaunch { Button("Relaunch YAM") { relaunch() }.buttonStyle(.borderedProminent) }
+                            if plan.requiresRelaunch || !plan.requested.isDisjoint(with: [.screen, .accessibility]) {
+                                Button("Relaunch YAM") { relaunch() }.buttonStyle(.borderedProminent)
+                            }
                         }
                     }.frame(width: 565).font(.system(size: 13)).foregroundStyle(Ink.text).padding(.vertical, 48)
                 }.defaultScrollAnchor(.center, for: .alignment)

@@ -16,8 +16,9 @@ use tempfile::NamedTempFile;
 
 pub fn load(root: &Path) -> Result<Workspace> {
     let file = File::open(root.join("workspace.json"))?;
-    let state: Workspace = serde_json::from_reader(file).context("Reading workspace.json")?;
+    let mut state: Workspace = serde_json::from_reader(file).context("Reading workspace.json")?;
     state.validate()?;
+    state.assign_theme_slots();
     Ok(state)
 }
 

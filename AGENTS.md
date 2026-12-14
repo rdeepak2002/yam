@@ -12,9 +12,12 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 - [x] Reproduced the clean-runner history loss locally with `/bin/bash` and verified cold recovery with the system Bash 3.2 fix. Exercise both Bash and Zsh in `scripts/check.sh`. Build the static libraries from pinned source so the release no longer needs a static Homebrew bottle. The first CI mobile job passed both unsigned builds.
 
-- [ ] Verify all three [GitHub Actions jobs](https://github.com/rdeepak2002/yam/actions/workflows/ci.yml) on a clean hosted Mac. Run `bash scripts/check.sh` locally. Keep device provisioning, authorized windows, real agents and remote host checks separate.
-- [ ] Install the development build on the connected iPhone Duo after confirming provisioning for that device. Verify physical QR pairing and reconnect separately from Simulator.
-- [ ] Match Herdr's per-space still backgrounds and agent cats, remove scenery controls and labels, refresh the gallery and give the light README a playable film preview with fewer titles.
+- [x] [Run 49241508555](https://github.com/rdeepak2002/yam/actions/runs/49241508555) passed all three GitHub jobs, including the clean build, DMG install, real sessions and loopback update checks. Run `bash scripts/check.sh` and check the latest main push again. Keep signed-device and consent-dependent tests separate.
+- [x] Registered the approved physical Duo, signed with the personal development team and verified installation by querying the bundle on the phone. The physical screen, camera, fold event and pairing still need a hands-on pass.
+- [x] Reproduced the startup error with redirected standard input on the installed build. Verified the PTY fix in both CLI and packaged sessions. Reopened the signed app with the same workspace and a live shell.
+- [x] Rebuilt the Agents footer with explicit status and ordering. Verify action jumps and a multi-agent space with the latest gallery refresh.
+- [x] Tested terminal search, same-name spaces and alert filters with 100 shared terminals.
+- [ ] Refresh the Whisker Quest gallery, mobile footage and light README preview. Check the film wording and use simulated device frames only when identified.
 
 - [x] Checked Settings → Agents in the running release with a temporary profile. Terminal recovery started on, switching it off persisted across quit, and a fresh disabled shell resolved Codex, Claude and Pi to the ordinary commands. The test app exited normally.
 
@@ -27,7 +30,7 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [x] Closed readers no longer panic `yam inspect` or `yam list`. Exercise this with `tests/sessions.py`. Include `WindowProjectionTests.swift` when changing the AppKit capture or pointer path.
 
 - [x] In the built-in editor, verified a block cursor and half-page moves 1 → 19 → 1, then saved through :wq and verified contents on disk. Use `python3 tests/embedded_vim.py` for partial commands and text objects. Plugin configuration still belongs in a terminal.
-- [x] Release 2 of Whisker Quest passed signature, missing repository, isolation, appearance, wave and multi-agent tests. Checked GitHub source verification, manual Update, VS Code → Custom, scenery and Dim in the app. Automatic checks are off by default. The mobile preview showed two live test panes in device light and dark modes.
+- [x] Whisker Quest 4 passed signature, isolation, stable scenery, visible health and charge bars, beams, enemy waves and victory tests. Recheck signed GitHub updates with `python3 tests/themes.py --online`.
 
 - [x] Replace the duplicate title-bar space menu and isolated Changes icon with a folder menu beside the pane arrows. Keep the selector's Change action specific to that panel. Validate local and SSH repository discovery, ordinary directories and saved per-machine defaults.
 - [x] Checked the introduction in Simulator, the offline demo on iPad and two connected panels in both device appearances. The gear follows the device in System mode. The film shows a focus change between panels. See [mobile verification](docs/architecture/10-mobile.md#verification).
@@ -124,7 +127,7 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 - [x] Support drag reordering of tabs in the tab strip and Spaces tree, moving spaces with their contents, and right-click tab rename and close in either view. Preserve selection, alerts, order and shortcut numbering.
 - [x] Open Machines, Notifications and Shortcuts as sections of Settings, preserving Spaces. Show one file list for Changes and reuse the same review from the toolbar and keyboard.
-- [x] Whisker Quest replaced Skyport with the original sprites, agent reactions and working Camp, Explore and Travel controls. Capture the final light and dark recordings with the other media.
+- [x] Each space keeps its still scenery across reorders. Cats follow agent IDs in the selected tab. Removed location labels and travel controls.
 
 - [x] First launch shows an animated welcome, preferences and optional copy-only Herdr migration prompt before system access checks. Users can also find the prompt in General.
 - [x] The panel selector defaults to Terminal. Keyboard navigation, ordering, default type, switching a terminal to a browser without losing the terminal and separate space and panel close settings are implemented. Confirmed in an isolated profile on macOS.

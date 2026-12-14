@@ -3,6 +3,7 @@
 import AppKit
 
 final class Probe: NSView {
+    let metering = CommandLine.arguments.contains("--meter")
     var point = NSPoint(x: 220, y: 220)
     var status = "Drag the circle"
     var key = false
@@ -12,6 +13,13 @@ final class Probe: NSView {
     override func draw(_ dirtyRect: NSRect) {
         NSColor.windowBackgroundColor.setFill()
         bounds.fill()
+        if metering {
+            (key ? NSColor.green : NSColor.magenta).setFill()
+            CGRect(x: 0, y: bounds.midY - 16, width: bounds.width, height: 32).fill()
+            print("DRAW", key ? 1 : 0, CACurrentMediaTime())
+            fflush(nil)
+            return
+        }
         (key ? NSColor.systemGreen : NSColor.systemBlue).setFill()
         NSBezierPath(ovalIn: CGRect(x: point.x - 26, y: point.y - 26, width: 52, height: 52)).fill()
         status.draw(at: .init(x: 12, y: 15), withAttributes: [
@@ -119,6 +127,14 @@ let move = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
 signal(SIGUSR1, SIG_IGN)
 move.setEventHandler { windows[0].setFrame(alternateFrame, display: true) }
 move.resume()
+let pulse = DispatchSource.makeSignalSource(signal: SIGUSR2, queue: .main)
+signal(SIGUSR2, SIG_IGN)
+pulse.setEventHandler {
+    guard let view = windows[0].contentView as? Probe, view.metering else { return }
+    view.key.toggle()
+    view.needsDisplay = true
+}
+pulse.resume()
 let monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp, .leftMouseDragged,
     .rightMouseDown, .rightMouseUp, .rightMouseDragged, .otherMouseDown, .otherMouseUp, .otherMouseDragged,
     .scrollWheel, .keyDown, .keyUp, .flagsChanged]) { e in

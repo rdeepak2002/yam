@@ -85,9 +85,11 @@ def server(env=None, agents=None):
 
 
 @contextlib.contextmanager
-def attached(pane, marker=b"yam_probe_ready"):
+def attached(pane, marker=b"yam_probe_ready", *, redirected_input=False):
     master, slave = pty.openpty()
-    child = subprocess.Popen([executable, "attach", pane], stdin=slave, stdout=slave, stderr=slave)
+    child = subprocess.Popen([executable, "attach", pane],
+                             stdin=subprocess.DEVNULL if redirected_input else slave,
+                             stdout=slave, stderr=slave)
     os.close(slave)
     output = bytearray()
 
@@ -196,7 +198,9 @@ def exercise(host):
         session = tmux_command(pane, host)
         folder = ".yam-session-" + pane
         try:
-            with server() as connections, attached(pane) as attachment:
+            # The local login wrapper may hand off a redirected stdin.
+            # The real PTY must still accept input and survive reattachment.
+            with server() as connections, attached(pane, redirected_input=not host) as attachment:
                 if not host and executable.with_name("tmux").is_file():
                     external = subprocess.check_output(
                         [executable, "capture", pane], text=True, timeout=5,

@@ -11,6 +11,9 @@ struct Terminals: View {
     let session: MobileSession
     @Environment(\.palette) private var palette
     @State private var browsing = false
+    @State private var search = ""
+    @State private var alertsOnly = false
+    @State private var collapsed = Set<String>()
     @State private var confirm = false
     @State private var single = false
     @State private var drafts = [String: String]()
@@ -41,7 +44,7 @@ struct Terminals: View {
             let canCompare = wide && siblings.count > 1
             let pair = canCompare && !single
             let sidebar = wide && (!pair || area.size.width >= 1080)
-            let tabs = !sidebar && !pair && !type.isAccessibilitySize && area.size.height > 420 && session.panes.count > 1
+            let tabs = !sidebar && !pair && !type.isAccessibilitySize && area.size.height > 420 && siblings.count > 1
             let visible = panels(in: siblings, paired: pair)
             let second = visible.first { $0.id != session.selected }?.id
             HStack(spacing: 0) {
@@ -53,7 +56,7 @@ struct Terminals: View {
                     if let selected {
                         header(selected, showLibrary: !sidebar, tabs: tabs || pair,
                                showMark: !sidebar && area.size.width >= 520, canCompare: canCompare)
-                        if tabs { shortcuts }
+                        if tabs { shortcuts(siblings) }
                         HStack(spacing: 0) {
                             ForEach(visible) { pane in
                                 if pane.id != visible.first?.id { Divider() }
@@ -135,7 +138,7 @@ struct Terminals: View {
             if showMark { ProjectMark(id: pane.group, name: pane.space, size: 30) }
             VStack(alignment: .leading, spacing: 3) {
                 Text(tabs ? pane.space : pane.name).font(.headline)
-                Text(tabs ? "\(session.panes.count) shared terminals" : [pane.space, pane.agent].compactMap { $0 }.joined(separator: " · "))
+                Text(tabs ? "\(session.panes.filter { $0.group == pane.group }.count) shared terminals" : [pane.space, pane.agent].compactMap { $0 }.joined(separator: " · "))
                     .font(.subheadline).foregroundStyle(Color(hex: palette.muted))
             }.lineLimit(1).layoutPriority(1)
             Spacer(minLength: 0)
@@ -168,11 +171,11 @@ struct Terminals: View {
         }.padding(.horizontal, 16).padding(.vertical, 10)
     }
 
-    private var shortcuts: some View {
+    private func shortcuts(_ panes: [SharedPane]) -> some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
-                HStack(spacing: 6) {
-                    ForEach(session.panes) { item in
+                LazyHStack(spacing: 6) {
+                    ForEach(panes) { item in
                         let active = item.id == session.selected
                         Button { session.select(item.id) } label: {
                             Label(item.name, systemImage: item.icon)
@@ -182,7 +185,7 @@ struct Terminals: View {
                         }.id(item.id)
                     }
                 }.padding(.horizontal, 12)
-            }.scrollIndicators(.hidden).padding(.bottom, 8)
+            }.frame(height: 46).scrollIndicators(.hidden).padding(.bottom, 8)
                 .onChange(of: session.selected, initial: true) { _, id in
                     if let id { proxy.scrollTo(id, anchor: .center) }
                 }
@@ -190,8 +193,9 @@ struct Terminals: View {
     }
 
     private var library: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+        let groups = SharedSpace.sections(session.panes, matching: search, alertsOnly: alertsOnly)
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Text("Spaces").font(.title2.bold())
                     Spacer()
@@ -200,23 +204,50 @@ struct Terminals: View {
                 Label(session.status, systemImage: session.connected ? "checkmark.circle.fill" : "arrow.triangle.2.circlepath")
                     .font(.subheadline).foregroundStyle(Color(hex: palette.muted))
                     .symbolRenderingMode(.multicolor)
-                let groups = session.panes.reduce(into: [SharedPane]()) { items, pane in
-                    if !items.contains(where: { $0.group == pane.group }) { items.append(pane) }
-                }
-                ForEach(groups, id: \.group) { group in
-                    let space = group.space
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            ProjectMark(id: group.group, name: space, size: 30)
-                            Text(space).font(.headline).lineLimit(1)
-                        }.padding(.leading, 6).padding(.bottom, 4)
-                        ForEach(session.panes.filter { $0.group == group.group }) { pane in
-                            row(pane)
+                HStack {
+                    HStack {
+                        Image(systemName: "magnifyingglass")
+                        TextField("Find a terminal", text: $search).autocorrectionDisabled()
+                        if !search.isEmpty {
+                            Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }
+                                .accessibilityLabel("Clear search")
                         }
+                    }.padding(10).background(Color(hex: palette.base), in: RoundedRectangle(cornerRadius: 12))
+                    if alerts > 0 || alertsOnly {
+                        Button { alertsOnly.toggle() } label: {
+                            Label("\(alerts)", systemImage: alertsOnly ? "bell.fill" : "bell")
+                                .font(.subheadline.weight(.medium)).frame(minWidth: 48, minHeight: 44)
+                                .background(alertsOnly ? Color(hex: palette.selected) : .clear, in: RoundedRectangle(cornerRadius: 10))
+                        }.accessibilityLabel("Show only terminals with alerts")
+                            .accessibilityAddTraits(alertsOnly ? .isSelected : [])
                     }
                 }
-            }.padding(.horizontal, 16).padding(.top, 24)
-        }.frame(maxWidth: .infinity).foregroundStyle(Color(hex: palette.text))
+                if groups.isEmpty {
+                    Text(alertsOnly ? "No matching alerts" : "No matching terminals")
+                        .font(.subheadline).foregroundStyle(Color(hex: palette.muted))
+                }
+                ForEach(groups) { group in
+                    let folded = collapsed.contains(group.id) && search.isEmpty && !alertsOnly
+                    Button {
+                        if !collapsed.insert(group.id).inserted { collapsed.remove(group.id) }
+                    } label: {
+                        HStack {
+                            ProjectMark(id: group.id, name: group.name, size: 30)
+                            Text(group.name).font(.headline).lineLimit(1)
+                            Spacer()
+                            Text("\(group.panes.count)").font(.caption).foregroundStyle(Color(hex: palette.muted))
+                            if search.isEmpty && !alertsOnly {
+                                Image(systemName: folded ? "chevron.right" : "chevron.down").font(.caption)
+                            }
+                        }.padding(.horizontal, 6).frame(minHeight: 44).contentShape(Rectangle())
+                    }.buttonStyle(.plain).disabled(!search.isEmpty || alertsOnly)
+                    if !folded {
+                        ForEach(group.panes) { pane in row(pane) }
+                    }
+                }
+            }.padding(.horizontal, 16).padding(.vertical, 24)
+        }.scrollDismissesKeyboard(.interactively)
+            .frame(maxWidth: .infinity).foregroundStyle(Color(hex: palette.text))
             .background(Color(hex: palette.chrome).ignoresSafeArea())
     }
 

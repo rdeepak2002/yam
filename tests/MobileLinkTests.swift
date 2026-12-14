@@ -3,6 +3,17 @@ import Foundation
 @main @MainActor
 struct LinkTests {
     static func main() async throws {
+        let many = (0..<100).map { i in
+            SharedPane(id: String(i), space: "Studio", name: "Run \(i)", machine: "Builder",
+                       phase: "ready", agent: i == 73 ? "Codex" : nil, alert: i == 73 ? "Ready" : nil,
+                       input: true, spaceID: String(i % 4))
+        }
+        let groups = SharedSpace.sections(many)
+        precondition(groups.map(\.id) == ["0", "1", "2", "3"])
+        precondition(groups.allSatisfy { $0.panes.count == 25 } && groups[1].panes.last?.id == "97")
+        let matching = SharedSpace.sections(many, matching: "builder CODEX", alertsOnly: true)
+        precondition(matching.flatMap(\.panes) == [many[73]])
+        precondition(SharedSpace.sections(many, matching: "Run 74", alertsOnly: true).isEmpty)
         precondition(SharingNetwork.kind(interface: "utun12", ip: "100.64.0.1") == .tailnet)
         precondition(SharingNetwork.kind(interface: "utun0", ip: "100.127.255.254") == .tailnet)
         precondition(SharingNetwork.kind(interface: "utun0", ip: "100.128.0.1") == nil)

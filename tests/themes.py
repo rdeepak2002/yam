@@ -31,27 +31,55 @@ with tempfile.TemporaryDirectory() as temp:
     digest = hashlib.sha256(bundle.read_bytes()).hexdigest()
     with subprocess.Popen([*host, bundle, digest], text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
         before = render(process)
-        after = render(process, action="travel", dark=False)
-        assert before["label"] != after["label"] and before["colors"] == after["colors"]
-        assert before["appearance"] == after["appearance"] == "dark"
-        assert before["wallpaper"] != after["wallpaper"]
-        assert render(process, space="two")["label"] == before["label"]
-        assert render(process, action="shade")["opacity"] > after["opacity"]
+        assert before == render(process, dark=False, turn=50)
+        assert not before["label"] and not before["buttons"]
+        assert before["appearance"] == "dark"
+        scenes = [render(process, space=str(i), spaceSlot=i) for i in range(7)]
+        assert len({scene["wallpaper"]["frames"][0] for scene in scenes}) == 7
+        assert len({scene["colors"]["chrome"] for scene in scenes}) == 7
+        assert render(process, space="1", spaceSlot=1, spaceIndex=6) == scenes[1]
+        assert render(process, space="two", spaceIndex=1) == scenes[1]  # older host
+
         active = [dict(id=str(i), tab="home", attention=False, activity="test") for i in range(12)]
         working = render(process, agents=active)
-        assert working["label"] == after["label"] + " · Wave 1"
         assert len(working["badges"]) == 12 and working["badges"][0]["title"].endswith("strikes")
         assert sum(len(layer["frames"]) == 12 for layer in working["layers"]) == 1
-        assert "Wave 2" in render(process, agents=active, turn=12)["label"]
-        assert "Vacuum Golem" in render(process, agents=active, turn=24)["label"]
-        assert render(process, agents=active, turn=5)["label"].isupper()
-        assert render(process, agents=active, tab="other")["label"] == after["label"]
+        # Each wave uses different enemy art while the scenery stays still.
+        waves = [working, render(process, agents=active, turn=12), render(process, agents=active, turn=24)]
+        assert len({wave["layers"][1]["frames"][0] for wave in waves}) == 3
+        for wave in waves:
+            backdrop = wave["layers"][0]
+            assert backdrop == before["layers"][0] and backdrop["speed"] == backdrop["bob"] == 0
+            assert not wave["buttons"] and not wave["label"]
+        assert render(process, agents=active, tab="other")["layers"] == before["layers"]
+        special = render(process, agents=active, turn=5)
+        assert len(special["layers"]) > len(working["layers"])
+        # The HP and SP art occupies the first rows of a 64-pixel strip.
+        # Test visible alpha, since a negative offset used to clip both bars.
+        def visible(item):
+            pixels = base64.b64decode(item["frames"][0])
+            stride = 4 * item["width"]
+            top = max(0, -item["y"])
+            bottom = min(item["height"], working["height"] - item["y"])
+            return any(pixels[top * stride + 3:bottom * stride:4])
+
+        health = working["layers"][2]
+        assert visible(health) and health["frames"] != special["layers"][2]["frames"]
+        meters = [item for item in working["layers"] if item["width"] == 194 and item["height"] == 64]
+        assert len(meters) == 4 and all(map(visible, meters))
+        beam = next(i for i in special["layers"] if i["height"] == 16)
+        assert visible(beam) and len(set(beam["frames"])) > 2
+        win = render(process, agents=active, turn=36)
+        assert win["layers"][1]["height"] == 29 and visible(win["layers"][1])
+        assert render(process, agents=active, turn=38) == working
         active[0]["attention"] = True
         waiting = render(process, agents=active[:1])
         assert waiting["badges"][0]["title"].endswith("needs you")
         active[0]["activity"] = "done"
-        assert render(process, agents=active[:1])["badges"][0]["title"].endswith("found treasure")
-        assert render(process, action="camp")["buttons"][0]["title"] == "Explore"
+        done = render(process, agents=active[:1])
+        assert done["badges"][0]["title"].endswith("found treasure")
+        assert done["layers"][1] == win["layers"][1]
+        assert done["badges"][0]["icon"] == waiting["badges"][0]["icon"] == working["badges"][0]["icon"]
         for layer in working["layers"]:
             for frame in layer["frames"]:
                 assert len(base64.b64decode(frame)) == layer["width"] * layer["height"] * 4
@@ -92,4 +120,4 @@ for operation in [lambda: open('/etc/hosts'), lambda: socket.socket().connect(('
     raise AssertionError('Sandbox failed')
 """
 subprocess.run([sys.executable, "-IB", "-c", probe], check=True, timeout=5)
-print("Theme actions, animation frames, signature checks, local pins and process isolation passed")
+print("Per-space scenery, pane badges, combat, signature checks, local pins and process isolation passed")
