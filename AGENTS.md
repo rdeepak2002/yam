@@ -31,6 +31,7 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [ ] Multiple spaces with multiple tabs inside each. Create, switch, rename and close. Preserve focus and allow arbitrary nested splits in both directions, drag resizing and pane switching buttons.
 - [ ] Hold Command to navigate spaces, Option to navigate tabs. Expose shortcuts and equivalent visible controls for pane switching.
 - [ ] A modifier on each normal new-space, new-tab and split shortcut opens a preset chooser (Codex, Claude, Pi, shell, custom command, etc.). Check both split directions.
+- [ ] A pane can host multiple Chrome tabs. The native + button should allow adding and changing tabs with no reconnect screen. Restore safe URL order and selection after YAM restarts. Check three-pane sizing and stacking with two separate Chrome panes.
 - [ ] Keep controls purposeful. The Spaces arrow collapses independently from selecting a space. Avoid duplicate titles, actions and bottom machine labels. Use a gear for per-pane settings. Follow live page titles until explicitly renamed.
 - [ ] Quit YAM and close only applications, windows and specific Chrome tabs created by YAM. Preserve borrowed windows and unrelated tabs. Reopen projects and URLs from saved state. Respect unsaved changes and native prompts.
 - [ ] Every panel displays its machine label, including local panels.
@@ -55,6 +56,9 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ### Developer tools, extensions and delivery
 
+- [x] Require an explicit decision on untested macOS versions, with a red Continue anyway button and an optional version-specific acknowledgement. Explain the risk in plain language. Keep access requirements mandatory. See [05](docs/architecture/05-permissions.md).
+- [ ] Restore the correct space, tab, focus, layout, sidebar and zoom cleanly. Avoid jumpy window resizing and repeated refreshes.
+- [ ] Support Safari, Firefox and Arc browser panes where possible. Verify which browsers can restore tabs, URLs and whole windows on actual installations.
 - [ ] Startup must explain and request every necessary macOS permission and keep the workspace offline until confirmed. Check first run, denied, revoked, already granted, relaunch, and Chrome Automation when Chrome is installed.
 
 - [ ] Verify syntax highlighting, editor color schemes and ANSI, 256-color and truecolor terminal output on dark and light backgrounds. When zoomed keep a single tab bar with Restore split.
@@ -69,12 +73,13 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [ ] Automatic updates without manual reinstall. Verify the upgrade path, recovery on failure and session preservation.
 - [ ] Efficient native app with Rust-first dependencies where practical. Use current stable Rust and up-to-date compatible dependencies. Profile, optimize and check UI for artifacts after feature work.
 - [ ] Maintain per-feature decisions and GitHub-rendered Mermaid diagrams under docs/architecture.
+- [ ] After completing all application work, create a GitHub Pages showcase for all features. Default to system appearance, include a manual light and dark switch, and use matching real screenshots and GIFs for each theme. Keep demo and personal data separate.
 - [ ] Push frequently, update README with real screenshots and usage, keep this handoff current. Run, interact, inspect, fix and repeat. Remove every remote fixture and temporary file after testing.
 - [ ] README title must expand YAM to Yet Another (Agent) Multiplexer. Gallery should show the unique features, including an interactive Blender panel and a real attached Chrome tab. A single pane uses the tab row for its title and controls so "Terminal" does not appear twice above its content.
 
 ## Current state
 
-The existing Chrome tab test passed with unsaved state and two-way interaction. See [02](docs/architecture/02-embedding.md). Browser defaults now include installed Chrome. Verify the dedicated SSH preview, close ownership and automatic restore next. Disabled duplicated bottom status row, separated the space arrow from selection, verified collapse and expansion, switched app menus to a gear and corrected fixed pane names. Ten Rust tests, Clippy and two MCP tests pass.
+The existing Chrome tab test passed with unsaved state and two-way interaction. See [02](docs/architecture/02-embedding.md). Browser defaults now include installed Chrome. Verify the dedicated SSH preview, close ownership and automatic restore next. Removed the duplicated bottom status row, separated the space arrow from selection, verified collapse and expansion, switched app menus to a gear and corrected fixed pane names. Ten Rust tests, Clippy and two MCP tests pass.
 
 December 13 verification in [03](docs/architecture/03-sessions.md) covered cold local Codex, Claude and Pi and a real Hermes EC2 reboot with both Codex and Claude running. Unique phrases recalled after reopening the Mac QA app. Foreground groups correctly identified five agents and excluded the plain terminal. Local Claude and remote Codex opened interactive previews via the new MCP tools with one-time approval. Verified WebSocket reload, navigation over SSH and restoration with a new tunnel and the original URL. Cleaned both remote project folders, agents, preview servers, directories and forwarding ports. A separate local Codex attempt stalled and was interrupted. Check it again with a fresh preset. Next work includes settings, the editor, review, themes, mobile, releases and window scenarios.
 

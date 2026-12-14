@@ -34,12 +34,14 @@ bash scripts/build.sh
 dist/YAM.app/Contents/MacOS/YAM
 ```
 
+YAM has been tested on Apple silicon with macOS 26.5.2. Other versions that meet the macOS 15 minimum show a compatibility notice. **Continue anyway** applies once unless you choose to remember this version.
+
 Startup checks Screen Recording and Accessibility before opening a workspace. When Google Chrome is installed, it also checks Automation before starting. Chrome may start in the background for this check. The setup screen explains why each permission is needed and offers System Settings and Relaunch. [Permission details](docs/architecture/05-permissions.md)
 
 <details>
-<summary>See the setup screen with all permissions denied in the test build</summary>
+<summary>See the simulated compatibility notice and permission setup</summary>
 
-![Setup before opening a workspace](docs/startup.png)
+![Compatibility and access checks before opening a workspace](docs/startup.png)
 
 </details>
 

@@ -4,6 +4,8 @@ struct PermissionGate: View {
     let workspace: Workspace
     @State private var plan = AccessPlan(chromeInstalled:
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: Permission.chromeID) != nil)
+    @State private var system = SystemCheck.current()
+    @State private var rememberVersion = false
     @State private var asking: Permission?
     @State private var started = false
     @State private var launchError: String?
@@ -12,68 +14,71 @@ struct PermissionGate: View {
         Group {
             if started { WorkspaceView(workspace: workspace) }
             else if plan.checked {
-                VStack(alignment: .leading, spacing: 18) {
-                    Text("Set up YAM").font(.system(size: 24, weight: .semibold))
-                    Text("Allow access in macOS to start the workspace. YAM checks again automatically.")
-                        .foregroundStyle(Ink.muted)
-                    ForEach(plan.required) { permission in
-                        HStack(spacing: 14) {
-                            Image(systemName: permission.icon).font(.title2).frame(width: 26).foregroundStyle(Ink.accent)
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(permission.rawValue).fontWeight(.semibold)
-                                Text(permission.reason).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        #if YAM_TEST_DENIAL
+                        Text("Setup preview · Simulated system and permissions").foregroundStyle(Ink.amber)
+                        #endif
+                        Text("Set up YAM").font(.system(size: 24, weight: .semibold))
+                        Text("Allow access in macOS to start the workspace. YAM checks again automatically.")
+                            .foregroundStyle(Ink.muted)
+                        compatibility
+                        ForEach(plan.required) { permission in
+                            HStack(spacing: 14) {
+                                Image(systemName: permission.icon).font(.title2).frame(width: 26).foregroundStyle(Ink.accent)
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(permission.rawValue).fontWeight(.semibold)
+                                    Text(permission.reason).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
+                                }
+                                Spacer()
+                                if plan.granted.contains(permission) {
+                                    Label("Allowed", systemImage: "checkmark.circle.fill").foregroundStyle(Ink.green)
+                                } else if asking == permission { ProgressView().controlSize(.small) }
+                                else if plan.requested.contains(permission) {
+                                    Button("Open Settings") { permission.openSystemSettings() }
+                                } else {
+                                    Button("Allow…") { Task { await request(permission) } }.disabled(asking != nil)
+                                }
+                            }.padding(14).background(Ink.base, in: RoundedRectangle(cornerRadius: 9))
+                        }
+                        if let launchError { Text(launchError).foregroundStyle(.orange) }
+                        HStack {
+                            if plan.requiresRelaunch {
+                                Text("Relaunch YAM after allowing Screen Recording.").foregroundStyle(Ink.muted)
                             }
                             Spacer()
-                            if plan.granted.contains(permission) {
-                                Label("Allowed", systemImage: "checkmark.circle.fill").foregroundStyle(Ink.green)
-                            } else if asking == permission { ProgressView().controlSize(.small) }
-                            else if plan.requested.contains(permission) {
-                                VStack {
-                                    Button("Open Settings") { permission.openSystemSettings() }
-                                    if permission == .chrome {
-                                        Button("Retry") { Task { await request(permission) } }.disabled(asking != nil)
-                                    }
-                                }
-                            } else {
-                                Button("Allow…") { Task { await request(permission) } }.disabled(asking != nil)
-                            }
-                        }.padding(14).background(Ink.base, in: RoundedRectangle(cornerRadius: 9))
-                    }
-                    if let launchError { Text(launchError).foregroundStyle(.orange) }
-                    HStack {
-                        if plan.requiresRelaunch {
-                            Text("Relaunch YAM after allowing Screen Recording.").foregroundStyle(Ink.muted)
+                            Button("Quit") { NSApp.terminate(nil) }
+                            if plan.requiresRelaunch { Button("Relaunch YAM") { relaunch() }.buttonStyle(.borderedProminent) }
                         }
-                        Spacer()
-                        Button("Quit") { NSApp.terminate(nil) }
-                        if plan.requiresRelaunch { Button("Relaunch YAM") { relaunch() }.buttonStyle(.borderedProminent) }
-                    }
-                }.frame(width: 565).font(.system(size: 13)).foregroundStyle(Ink.text)
+                    }.frame(width: 565).font(.system(size: 13)).foregroundStyle(Ink.text).padding(.vertical, 48)
+                }.defaultScrollAnchor(.center, for: .alignment)
             } else { ProgressView("Checking permissions…") }
         }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Ink.chrome).ignoresSafeArea()
         .task {
+            #if !YAM_TEST_DENIAL
+            if plan.required.contains(.chrome) { await Permission.prepareChrome() }
+            #endif
             while !Task.isCancelled && !started {
                 var allowed = Set<Permission>()
+                #if YAM_TEST_DENIAL
+                for permission in plan.required { plan.requesting(permission) }
+                #else
                 for permission in plan.required where await permission.granted() {
                     allowed.insert(permission)
                 }
-                guard !Task.isCancelled else { return }
-                #if YAM_TEST_DENIAL
-                // Exercise setup without changing the developer's actual macOS grants.
-                allowed.removeAll()
-                for permission in plan.required { plan.requesting(permission) }
                 #endif
+                guard !Task.isCancelled else { return }
                 plan.check(allowed)
-                if plan.ready && asking == nil {
+                if system.ready && plan.ready && asking == nil {
                     started = true
                     workspace.start()
                     return
                 }
-                if plan.requiresRelaunch && plan.required.allSatisfy(allowed.contains) && asking == nil && launchError == nil {
+                if system.ready && plan.requiresRelaunch && plan.required.allSatisfy(allowed.contains) && asking == nil && launchError == nil {
                     relaunch()
                     return
                 }
-                if let first = plan.next, asking == nil && NSApp.isActive {
+                if system.ready, let first = plan.next, asking == nil && NSApp.isActive {
                     // Show the purpose of the request before macOS presents its dialog.
                     do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
                     if NSApp.isActive && plan.next == first { await request(first) }
@@ -82,6 +87,37 @@ struct PermissionGate: View {
             }
         }
     }
+    private var compatibility: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label("macOS \(system.version) · Apple silicon", systemImage: "desktopcomputer")
+                    .fontWeight(.medium)
+                Spacer()
+                if system.tested {
+                    Label("Tested with YAM", systemImage: "checkmark.circle.fill").foregroundStyle(Ink.green)
+                }
+            }
+            if !system.tested {
+                Label("YAM hasn’t been tested on this macOS version.", systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(Ink.amber).fontWeight(.medium)
+            }
+            if !system.ready {
+                Text("YAM has been tested on macOS \(SystemCheck.verified.joined(separator: ", ")). On this version, embedded windows, keyboard input or session restore may behave unexpectedly.")
+                    .foregroundStyle(Ink.text).fixedSize(horizontal: false, vertical: true)
+                Toggle("Don’t warn me again for macOS \(system.version)", isOn: $rememberVersion)
+                Button {
+                    system.accept(remember: rememberVersion)
+                } label: {
+                    Text("Continue anyway")
+                        .fontWeight(.medium).foregroundStyle(.white)
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(Color(hex: 0xB92D38), in: RoundedRectangle(cornerRadius: 6))
+                }.buttonStyle(.plain)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14).background(Ink.base, in: RoundedRectangle(cornerRadius: 9))
+    }
+
     private func request(_ permission: Permission) async {
         guard asking == nil else { return }
         asking = permission

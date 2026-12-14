@@ -30,6 +30,14 @@ enum AccessTests {
             plan.check(all)
             precondition(plan.requiresRelaunch && !plan.ready)
         }
-        print("Startup access policy passed")
+        precondition(SystemCheck(version: "26.5.2", previous: nil).ready)
+        var check = SystemCheck(version: "26.6.0", previous: "26.5.2")
+        precondition(!check.ready)
+        check.accept(remember: false)
+        precondition(check.ready)
+        precondition(!SystemCheck(version: "26.6.0", previous: nil).ready)
+        precondition(SystemCheck(version: "26.6.0", previous: "26.6.0").ready)
+        precondition(!SystemCheck(version: "26.6.1", previous: "26.6.0").ready)
+        print("Startup access and macOS version checks passed")
     }
 }

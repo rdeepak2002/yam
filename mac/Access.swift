@@ -34,6 +34,15 @@ enum Permission: String, CaseIterable, Identifiable {
         return AEDeterminePermissionToAutomateTarget(target.aeDesc, typeWildCard, typeWildCard, prompt) == noErr
     }
 
+    @MainActor static func prepareChrome() async {
+        guard NSRunningApplication.runningApplications(withBundleIdentifier: chromeID).isEmpty,
+              let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: chromeID) else { return }
+        let config = NSWorkspace.OpenConfiguration()
+        config.activates = false
+        config.arguments = ["--no-startup-window"]
+        _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: config)
+    }
+
     @MainActor func granted() async -> Bool {
         switch self {
         case .screen: CGPreflightScreenCaptureAccess()
@@ -57,13 +66,7 @@ enum Permission: String, CaseIterable, Identifiable {
                 _ = AXIsProcessTrustedWithOptions(options)
             }
         case .chrome:
-            if NSRunningApplication.runningApplications(withBundleIdentifier: Self.chromeID).isEmpty,
-               let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.chromeID) {
-                let config = NSWorkspace.OpenConfiguration()
-                config.activates = false
-                config.arguments = ["--no-startup-window"]
-                _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: config)
-            }
+            await Self.prepareChrome()
             _ = await Task.detached { Self.chromeAccess(prompt: true) }.value
         }
     }
@@ -98,5 +101,37 @@ struct AccessPlan: Equatable {
 
     var ready: Bool {
         checked && !requiresRelaunch && required.allSatisfy(granted.contains)
+    }
+}
+
+/// The bundle enforces the deployment target. Newer versions still need an
+/// explicit decision until a live Mac has exercised the window and input APIs.
+struct SystemCheck {
+    static let verified = ["26.5.2"]
+    static let preference = "acknowledgedMacOSVersion"
+    let version: String
+    let tested: Bool
+    var acknowledged: Bool
+    var ready: Bool { tested || acknowledged }
+
+    init(version: String, testedVersions: [String] = Self.verified, previous: String?) {
+        self.version = version
+        tested = testedVersions.contains(version)
+        acknowledged = previous == version
+    }
+
+    static func current() -> Self {
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        let version = "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"
+        #if YAM_TEST_DENIAL
+        return SystemCheck(version: "26.6.0", previous: UserDefaults.standard.string(forKey: preference))
+        #else
+        return SystemCheck(version: version, previous: UserDefaults.standard.string(forKey: preference))
+        #endif
+    }
+
+    mutating func accept(remember: Bool) {
+        acknowledged = true
+        if remember { UserDefaults.standard.set(version, forKey: Self.preference) }
     }
 }
