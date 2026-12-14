@@ -2,7 +2,7 @@
 
 ## Build and test
 
-Use Apple silicon with Xcode, rustup, Homebrew libevent, utf8proc, pkgconf and zstd. The first release build downloads checksum-pinned arm64 archives. Stock development builds reuse the installed Python and tmux and omit the updater.
+Use Apple silicon with Xcode, rustup, pkgconf and zstd. The first release build downloads checksum-pinned archives and builds libevent 2.1.13 and utf8proc 2.12.0 from source for static linking. Stock development builds reuse the installed Python and tmux and omit the updater.
 
 ```sh
 bash scripts/build.sh release

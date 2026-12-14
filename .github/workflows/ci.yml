@@ -61,7 +61,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install build tools
-        run: brew install libevent utf8proc pkgconf zstd
+        run: brew install pkgconf zstd
       - name: Identify Xcode
         id: sdk
         run: echo "build=$(xcodebuild -version | awk '/Build version/ {print $3}')" >> "$GITHUB_OUTPUT"

@@ -24,7 +24,11 @@ swift_test MobileLink shared/Palette.swift shared/MobileLink.swift mac/MobileSer
 # The test project runs outside this checkout. Keep rust-analyzer on this toolchain.
 export RUSTUP_TOOLCHAIN
 RUSTUP_TOOLCHAIN=$(rustup show active-toolchain | awk '{print $1}')
-for suite in arguments mcp sessions recovery project language embedded_vim; do
+for shell in /bin/bash /bin/zsh; do
+    echo "Testing recovery under $shell"
+    SHELL="$shell" python3 tests/recovery.py
+done
+for suite in arguments mcp sessions project language embedded_vim; do
     echo "Testing $suite"
     python3 "tests/$suite.py"
 done

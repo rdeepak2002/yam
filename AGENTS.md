@@ -10,6 +10,8 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ### Current release checks
 
+- [x] Reproduced the clean-runner history loss locally with `/bin/bash` and verified cold recovery with the system Bash 3.2 fix. Exercise both Bash and Zsh in `scripts/check.sh`. Build the static libraries from pinned source so the release no longer needs a static Homebrew bottle. The first CI mobile job passed both unsigned builds.
+
 - [ ] Verify all three [GitHub Actions jobs](https://github.com/rdeepak2002/yam/actions/workflows/ci.yml) on a clean hosted Mac. Run `bash scripts/check.sh` locally. Keep device provisioning, authorized windows, real agents and remote host checks separate.
 - [ ] Install the development build on the connected iPhone Duo after confirming provisioning for that device. Verify physical QR pairing and reconnect separately from Simulator.
 - [ ] Match Herdr's per-space still backgrounds and agent cats, remove scenery controls and labels, refresh the gallery and give the light README a playable film preview with fewer titles.

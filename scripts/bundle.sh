@@ -20,8 +20,8 @@ cp "$deps/mux/COPYING" "$licenses/tmux.txt"
 echo 'YAM build of tmux 3.8a. Modified xcalloc to explicitly clear allocations on macOS.' >> "$licenses/tmux.txt"
 head -n 15 "$deps/mux/xmalloc.c" >> "$licenses/tmux.txt"
 cp "$deps/sparkle/LICENSE" "$licenses/Sparkle.txt"
-cp "$(brew --prefix libevent)/LICENSE" "$licenses/libevent.txt"
-cp "$(brew --prefix utf8proc)/LICENSE.md" "$licenses/utf8proc.md"
+cp "$deps/event/LICENSE" "$licenses/libevent.txt"
+cp "$deps/utf/LICENSE.md" "$licenses/utf8proc.md"
 
 # Sign from the innermost executable out. Leave Sparkle's own signed
 # components intact for local builds without a Developer ID.

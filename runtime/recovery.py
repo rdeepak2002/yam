@@ -110,7 +110,11 @@ HISTFILESIZE=50000
 shopt -s histappend
 history -c
 if [[ -r "$HISTFILE" ]]; then history -r; fi
-if [[ $(declare -p PROMPT_COMMAND 2>/dev/null) == "declare -a"* ]]; then
+# The system Bash on macOS loses incremental history after history -c.
+# Its pane owns a private file, so it can checkpoint the full list.
+if (( BASH_VERSINFO[0] < 4 )); then
+    PROMPT_COMMAND="history -w${PROMPT_COMMAND:+; $PROMPT_COMMAND}"
+elif [[ $(declare -p PROMPT_COMMAND 2>/dev/null) == "declare -a"* ]]; then
     PROMPT_COMMAND+=('history -a')
 else
     PROMPT_COMMAND="history -a${PROMPT_COMMAND:+; $PROMPT_COMMAND}"

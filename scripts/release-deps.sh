@@ -9,6 +9,10 @@ sparkle=2.11.0
 python=3.14.11
 build=20261211
 multiplexer=3.8a
+event=2.1.13-stable
+utf=2.12.0
+fetch "libevent-$event.tar.gz" "https://github.com/libevent/libevent/releases/download/release-$event/libevent-$event.tar.gz" f7e9383b8c0baa81b687e5b5eecc01beefaf1b19b64151d95ed61647fe7a315c
+fetch "utf8proc-$utf.tar.gz" "https://github.com/JuliaStrings/utf8proc/archive/refs/tags/v$utf.tar.gz" f564011d38b2888d583d510b08e69ffa15aa117155db1b9b49ef1dfe1fa25111
 fetch "licenses-$build.tar.zst" "https://github.com/astral-sh/python-build-standalone/releases/download/$build/cpython-$python%2B$build-aarch64-apple-darwin-pgo%2Blto-full.tar.zst" c88fd7744ea4bed98844996d84e43656545c247fe708ee040fdc57e93acff07e
 fetch "Sparkle-$sparkle.tar.xz" "https://github.com/sparkle-project/Sparkle/releases/download/$sparkle/Sparkle-$sparkle.tar.xz" 34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e
 fetch "python-$build.tar.gz" "https://github.com/astral-sh/python-build-standalone/releases/download/$build/cpython-$python%2B$build-aarch64-apple-darwin-install_only_stripped.tar.gz" fc033ff8bcac2d58601590d86883d681631f3482132c143672e7fc3179954c47
@@ -29,15 +33,25 @@ if [[ ! -d "licenses-$build" ]]; then
     zstd -dc "licenses-$build.tar.zst" | tar -xf - -C "licenses-$build" --strip-components=1 python/licenses
 fi
 ln -sfn "licenses-$build/licenses" licenses
+# Homebrew may ship only dynamic libraries. Build the two static archives
+# from pinned sources so the installed tmux never depends on a brew prefix.
+if [[ ! -f libevent-$event/.libs/libevent_core.a ]]; then
+    tar -xzf "libevent-$event.tar.gz"
+    (cd "libevent-$event" && ./configure --disable-shared --disable-openssl --disable-samples --disable-libevent-regress && make -j4 libevent_core.la)
+fi
+if [[ ! -f utf8proc-$utf/libutf8proc.a ]]; then
+    tar -xzf "utf8proc-$utf.tar.gz"
+    make -C "utf8proc-$utf" libutf8proc.a
+fi
+ln -sfn "libevent-$event" event
+ln -sfn "utf8proc-$utf" utf
 if [[ ! -x "tmux-$multiplexer/tmux" || ../../scripts/release-deps.sh -nt "tmux-$multiplexer/tmux" ]]; then
     tar -xzf "tmux-$multiplexer.tar.gz"
     (
         cd "tmux-$multiplexer"
         if [[ -f Makefile ]]; then make clean; fi
-        event="$(brew --prefix libevent)"
-        utf="$(brew --prefix utf8proc)"
-        export LIBEVENT_CFLAGS="-I$event/include" LIBEVENT_LIBS="$event/lib/libevent_core.a"
-        export LIBUTF8PROC_CFLAGS="-I$utf/include" LIBUTF8PROC_LIBS="$utf/lib/libutf8proc.a"
+        export LIBEVENT_CFLAGS="-I../event/include" LIBEVENT_LIBS="../event/.libs/libevent_core.a"
+        export LIBUTF8PROC_CFLAGS="-I../utf" LIBUTF8PROC_LIBS="../utf/libutf8proc.a"
         export PKG_CONFIG_LIBDIR=/nonexistent
         # Darwin tmux warns about calloc not always zeroing memory. Use
         # a single system allocator and explicitly clear after the overflow
