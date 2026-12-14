@@ -43,7 +43,7 @@ struct WorkspaceView: View {
                             PaneTree(node: state.tab.root, workspace: workspace).id(state.tab.root.id)
                         }
                     }
-                    .background(Ink.base).clipShape(RoundedRectangle(cornerRadius: 7))
+                    .background(Ink.base).clipShape(RoundedRectangle(cornerRadius: Ink.codeStyle ? 0 : 7))
                     .overlay(alignment: .top) {
                         if workspace.modifier == .option {
                             tabHints(state.space).padding(.top, 44)
@@ -83,7 +83,7 @@ struct WorkspaceView: View {
             }
         }
         .onChange(of: minimumSize, initial: true) { workspace.constrain(to: minimumSize) }
-        .font(.system(size: 13)).ignoresSafeArea().preferredColorScheme(.dark)
+        .font(.system(size: 13)).ignoresSafeArea()
         .sheet(isPresented: Binding(get: { workspace.chooser != nil }, set: { if !$0 { workspace.chooser = nil } })) {
             if let operation = workspace.chooser, operation.hasPrefix("attach-") {
                 WindowChooser(workspace: workspace, operation: String(operation.dropFirst(7)))
@@ -281,8 +281,9 @@ struct WorkspaceView: View {
                                     }
                                 }
                             }.fixedSize().padding(.leading, 13).padding(.trailing, 6).frame(height: 36)
-                                .background(selected ? Ink.chrome : .clear)
-                                .overlay(alignment: .bottom) { if selected { Ink.blue.frame(height: 2) } }
+                                .background(Ink.codeStyle ? (selected ? Ink.base : Ink.chrome) : (selected ? Ink.chrome : .clear))
+                                .overlay(alignment: Ink.codeStyle ? .top : .bottom) { if selected { Ink.blue.frame(height: 2) } }
+                                .overlay(alignment: .trailing) { if Ink.codeStyle { Ink.border.frame(width: 1) } }
                                 .contentShape(Rectangle()).onTapGesture { workspace.focus(tab.id) }
                                 .contextMenu {
                                     Button("Rename Tab…") { workspace.rename(tab.id, tab.name) }
@@ -311,7 +312,7 @@ struct WorkspaceView: View {
                 ToolButton("chevron.right", "Next Pane  ⌘]") { workspace.nextPane(1) }
             }
             Spacer().frame(width: 5)
-        }.frame(height: 36).overlay(alignment: .bottom) { Ink.border.frame(height: 0.5) }
+        }.frame(height: 36).background(Ink.codeStyle ? Ink.chrome : Ink.base).overlay(alignment: .bottom) { Ink.border.frame(height: 0.5) }
     }
 
     private var switcher: some View {

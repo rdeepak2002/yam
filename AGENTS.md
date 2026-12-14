@@ -58,7 +58,7 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ### Developer tools, extensions and delivery
 
-- [ ] Verify the expandable editor project tree and Open Folder, ⌘⇧F and ⌘⇧O on Mac and SSH. Check indent and unindent across lines, undo and redo, save, project tooltips and custom editor arguments. Match GitHub's Files changed view, including split and unified patch layout and whitespace control.
+- [x] Verify the expandable editor project tree and Open Folder, ⌘⇧F and ⌘⇧O on Mac and SSH. Check indent and unindent across lines, undo and redo, save, project tooltips and custom editor arguments. Match GitHub's Files changed view, including split and unified patch layout and whitespace control.
 - [ ] Check Option tab hints with a real keyboard and the left mouse behavior in Ghostty. Verify separate notifications and sound toggles, action and completion alerts, and navigation to the requesting session.
 - [ ] Once the whole app is done the user permits making the renamed repository public. Verify history, documentation, captures and artifacts are safe to publish first. Enable GitHub Pages and link from the repo and docs. Include the favicon and showcase feature differences.
 
@@ -84,6 +84,8 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [ ] README title must expand YAM to Yet Another (Agent) Multiplexer. Gallery should show the unique features, including an interactive Blender panel and a real attached Chrome tab. A single pane uses the tab row for its title and controls so "Terminal" does not appear twice above its content.
 
 ## Current state
+
+IntelliJ System, light and dark and separate VS Code light and dark applied without changing the live shell PID or losing edits. Multi-line indent, unindent, undo and redo passed on the Mac. See [08](docs/architecture/08-appearance.md). Confirmed tmux cancels left-drag selection on mouse-up. Check Ghostty native selection after fixing it.
 
 Verified split/unified Git rendering, expanded context, filter and collapse, whitespace suppression and staged review tracking on Hermes. The parser test, local and remote project tests passed. See [07](docs/architecture/07-projects.md). Capture both themes in the final gallery.
 

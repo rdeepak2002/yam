@@ -39,7 +39,7 @@ struct MachineList: View {
             }
         }
         ActionRow(icon: "gearshape", name: "Configure Machines…") {
-            workspace.machineSettings = true
+            workspace.settingsSection = .machines
             workspace.settingsOpen = true
         }
         Divider().padding(.vertical, 7)

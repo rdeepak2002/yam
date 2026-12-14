@@ -9,3 +9,4 @@ These records describe the tradeoffs behind YAM's features. The [acceptance chec
 - [05 · macOS startup permissions](05-permissions.md)
 - [06 · Shell history and editor recovery](06-terminal-recovery.md)
 - [07 · Files and Git on the active machine](07-projects.md)
+- [08 · Live appearance](08-appearance.md)

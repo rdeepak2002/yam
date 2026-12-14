@@ -7,10 +7,18 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let workspace = Workspace()
     var window: NSWindow!
     var monitor: Any?
+    private var appearanceObserver: NSKeyValueObservation?
     private var termination: DispatchSourceSignal?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.appearance = NSAppearance(named: .darkAqua)
+        workspace.applyAppearance()
+        appearanceObserver = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
+            Task { @MainActor in
+                guard let workspace = self?.workspace else { return }
+                ThemeStore.shared.apply(workspace.settings.theme ?? Theme(), to: workspace)
+            }
+        }
+        signal(SIGPIPE, SIG_IGN)
         NSWindow.allowsAutomaticWindowTabbing = false
         setupMenus()
         let frame = NSRect(x: 0, y: 0, width: 1300, height: 810)

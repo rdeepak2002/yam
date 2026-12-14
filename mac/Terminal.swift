@@ -6,16 +6,35 @@ final class TerminalEngine {
     static let shared = TerminalEngine()
     let app: ghostty_app_t
 
-    private init() {
+    private static func configuration() -> ghostty_config_t {
         let config = ghostty_config_new()!
-        defer { ghostty_config_free(config) }
         let path = Bundle.main.path(forResource: "terminal", ofType: "conf")!
         ghostty_config_load_file(config, path)
+        // GhosttyKit accepts configuration files. Only write generated hex
+        // colors and always load the user's explicit choices last.
+        let palette = Paths.root.appendingPathComponent("palette.generated.conf")
+        do {
+            try ThemeStore.shared.palette.terminal.write(to: palette, atomically: true, encoding: .utf8)
+            ghostty_config_load_file(config, palette.path)
+        } catch { NSLog("YAM could not write terminal colors: %@", error.localizedDescription) }
         let userPath = Paths.root.appendingPathComponent("terminal.conf").path
         if FileManager.default.fileExists(atPath: userPath) {
             ghostty_config_load_file(config, userPath)
         }
         ghostty_config_finalize(config)
+        return config
+    }
+
+    func reload() {
+        let config = Self.configuration()
+        defer { ghostty_config_free(config) }
+        ghostty_app_update_config(app, config)
+        ghostty_app_set_color_scheme(app, ThemeStore.shared.dark ? GHOSTTY_COLOR_SCHEME_DARK : GHOSTTY_COLOR_SCHEME_LIGHT)
+    }
+
+    private init() {
+        let config = Self.configuration()
+        defer { ghostty_config_free(config) }
         var runtime = ghostty_runtime_config_s()
         runtime.wakeup_cb = { _ in
             DispatchQueue.main.async { ghostty_app_tick(TerminalEngine.shared.app) }
@@ -68,7 +87,7 @@ final class TerminalEngine {
         }
         guard let app = ghostty_app_new(&runtime, config) else { fatalError("Ghostty initialization failed") }
         self.app = app
-        ghostty_app_set_color_scheme(app, GHOSTTY_COLOR_SCHEME_DARK)
+        ghostty_app_set_color_scheme(app, ThemeStore.shared.dark ? GHOSTTY_COLOR_SCHEME_DARK : GHOSTTY_COLOR_SCHEME_LIGHT)
     }
 }
 

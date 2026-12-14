@@ -7,18 +7,21 @@ extension Color {
     }
 }
 
+@MainActor
 enum Ink {
-    static let base = Color(hex: 0x1E1F22)
-    static let chrome = Color(hex: 0x2B2D30)
-    static let border = Color(hex: 0x393B40)
-    static let hover = Color(hex: 0x393B40)
-    static let selected = Color(hex: 0x2E436E)
-    static let blue = Color(hex: 0x548AF7)
-    static let accent = Color(hex: 0x83ADFA)
-    static let text = Color(hex: 0xDFE1E5)
-    static let muted = Color(hex: 0x9DA0A8)
-    static let green = Color(hex: 0x6BC18B)
-    static let amber = Color(hex: 0xE8A35A)
+    static var codeStyle: Bool { ThemeStore.shared.style == .vscode }
+    private static var palette: Palette { ThemeStore.shared.palette }
+    static var base: Color { Color(hex: palette.base) }
+    static var chrome: Color { Color(hex: palette.chrome) }
+    static var border: Color { Color(hex: palette.border) }
+    static var hover: Color { Color(hex: palette.hover) }
+    static var selected: Color { Color(hex: palette.selected) }
+    static var blue: Color { Color(hex: palette.blue) }
+    static var accent: Color { Color(hex: palette.accent) }
+    static var text: Color { Color(hex: palette.text) }
+    static var muted: Color { Color(hex: palette.muted) }
+    static var green: Color { Color(hex: palette.green) }
+    static var amber: Color { Color(hex: palette.amber) }
     static let icons = [0x8767CA, 0x32788B, 0x4674B6, 0xA26059, 0x667F3F]
 }
 
@@ -40,7 +43,7 @@ struct ToolButton: View {
         Button(action: action) {
             Image(systemName: icon)
                 .font(.system(size: size > 29 ? 15 : 12, weight: .regular))
-                .foregroundStyle(selected || hovering ? Color.white : size > 29 ? Ink.text : Ink.muted)
+                .foregroundStyle(selected ? Ink.accent : hovering || size > 29 ? Ink.text : Ink.muted)
                 .frame(width: size, height: size)
                 .background(selected ? Ink.selected : hovering ? Ink.hover : .clear, in: RoundedRectangle(cornerRadius: 5))
                 .contentShape(Rectangle())
@@ -105,7 +108,7 @@ struct ActionRow: View {
                 Spacer(minLength: 2)
                 if !hint.isEmpty { Text(hint).font(.system(size: 11)).foregroundStyle(Ink.muted) }
             }.padding(.horizontal, 8).frame(height: 27)
-                .background(selected ? Ink.selected : hovering ? Ink.hover : .clear, in: RoundedRectangle(cornerRadius: 4))
+                .background(selected ? Ink.selected : hovering ? Ink.hover : .clear, in: RoundedRectangle(cornerRadius: Ink.codeStyle ? 0 : 4))
                 .contentShape(Rectangle())
         }.buttonStyle(.plain).onHover { hovering = $0 }
     }

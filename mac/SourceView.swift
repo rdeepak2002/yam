@@ -104,11 +104,17 @@ final class CodeTextView: NSTextView {
         window?.makeFirstResponder(self)
     }
 
+    func updateTheme() {
+        textColor = NSColor(Ink.text)
+        insertionPointColor = NSColor(Ink.text)
+        backgroundColor = NSColor(Ink.base)
+        enclosingScrollView?.backgroundColor = backgroundColor
+        enclosingScrollView?.verticalRulerView?.needsDisplay = true
+    }
+
     func highlight(_ analysis: SourceSyntax.Analysis) {
         guard let layout = layoutManager else { return }
-        let colors: [NSColor] = [NSColor(Ink.text), NSColor(Ink.muted), NSColor(Color(hex: 0x6AAB73)),
-            NSColor(Color(hex: 0xCF8E6D)), NSColor(Color(hex: 0x2AACB8)),
-            NSColor(Color(hex: 0xC0A5DC)), NSColor(Color(hex: 0x56A8F5))]
+        let colors = [NSColor(Ink.text)] + ThemeStore.shared.palette.syntax.map { NSColor(Color(hex: $0)) }
         let full = NSRange(location: 0, length: (string as NSString).length)
         layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: full)
         for token in analysis.tokens where NSMaxRange(token.range) <= full.length {
@@ -170,9 +176,7 @@ struct SourceView: NSViewRepresentable {
         view.textContainer?.containerSize = view.maxSize
         view.textContainerInset = NSSize(width: 6, height: 12)
         view.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
-        view.textColor = NSColor(Ink.text)
-        view.insertionPointColor = NSColor(Ink.text)
-        view.backgroundColor = NSColor(Ink.base)
+        view.updateTheme()
         view.string = model.text
         view.delegate = model
         view.model = model

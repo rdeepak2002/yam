@@ -15,6 +15,7 @@ struct WorkspaceLayout: Codable, Equatable {
 }
 
 struct Settings: Codable {
+    var theme: Theme?
     var layout: WorkspaceLayout?
     var leases: [String: SourceLease]?
     var browser: BrowserEngine?
@@ -66,18 +67,19 @@ struct SettingsSheet: View {
             HStack {
                 Text("Settings").font(.title3.weight(.semibold))
                 Spacer()
-                Picker("Section", selection: $workspace.machineSettings) {
-                    Text("General").tag(false)
-                    Text("Machines").tag(true)
+                Picker("Section", selection: $workspace.settingsSection) {
+                    Text("General").tag(Workspace.Section.general)
+                    Text("Appearance").tag(Workspace.Section.appearance)
+                    Text("Machines").tag(Workspace.Section.machines)
                 }.pickerStyle(.segmented).labelsHidden().fixedSize()
             }
             ScrollView {
-                if workspace.machineSettings {
-                    MachinePreferences(workspace: workspace)
-                } else {
-                    general
+                switch workspace.settingsSection {
+                case .machines: MachinePreferences(workspace: workspace)
+                case .appearance: ThemePreferences(workspace: workspace)
+                case .general: general
                 }
-            }.frame(height: 418)
+            }.id(workspace.settingsSection).frame(height: 418)
             HStack {
                 Spacer()
                 Button("Done") {
@@ -88,7 +90,7 @@ struct SettingsSheet: View {
             }
         }.frame(width: 475).padding(22).background(Ink.chrome).foregroundStyle(Ink.text)
             .onAppear { home = workspace.settings.browserURL ?? "" }
-            .onDisappear { workspace.machineSettings = false }
+            .onDisappear { workspace.settingsSection = .general }
     }
 
     private var general: some View {

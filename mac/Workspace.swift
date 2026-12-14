@@ -182,10 +182,19 @@ final class Workspace: ObservableObject {
 
     @Published var agents = [String: String]()
     @Published var settingsOpen = false
-    @Published var machineSettings = false
+    enum Section { case general, appearance, machines }
+    @Published var settingsSection: Section = .general
+
+    func applyAppearance() {
+        let theme = settings.theme ?? Theme()
+        NSApp.appearance = theme.appearance.native
+        ThemeStore.shared.apply(theme, to: self)
+    }
+
     @Published var settings = Settings.load() {
         didSet {
             do { try settings.save() } catch { self.error = error.localizedDescription }
+            if oldValue.theme != settings.theme { applyAppearance() }
             if oldValue.notifications != settings.notifications {
                 banner = nil
                 updateBadge()

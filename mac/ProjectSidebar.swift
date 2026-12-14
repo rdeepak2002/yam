@@ -212,7 +212,7 @@ struct ProjectSidebar: View {
 
 extension FileItem {
     static let layers = ["Conflicts", "Staged", "Unstaged", "New"]
-    var tint: Color {
+    @MainActor var tint: Color {
         switch code {
         case "A": Ink.green
         case "D", "U": Color(hex: 0xF47D7B)
