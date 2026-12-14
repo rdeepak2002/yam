@@ -234,7 +234,7 @@ enum Chrome {
                 connected = true
                 return WindowSource(window: window, pid: app.processIdentifier, application: "Google Chrome",
                                     title: "Google Chrome", bundle: Permission.chromeID, tabID: createdID,
-                                    browserWindow: id, appPath: app.bundleURL?.path, page: address, started: app.launchDate)
+                                    browserWindow: id, appPath: app.bundleURL?.path, page: address, started: app.windowLaunchDate)
             }
             try await Task.sleep(for: .milliseconds(100))
         }

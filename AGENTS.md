@@ -14,7 +14,7 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 - [x] Run `tests/agent_recovery.py` for Codex, Claude and Pi with the packaged helper. All three restored the first reply after loss of both the terminal server and controller, appeared in the agent list and sent completion callbacks on both turns. The test uses a temporary profile and a loopback model. Wait for the replacement process and its new prompt before sending input, since a restored screen may already contain the old prompt.
 
-- [x] Native launch and cleanup. `python3 tests/window_lifecycle.py dist/YAM.app` compares the borrowed window’s own position and size before attachment and after release, then exercises immediate panel close, normal close and quit while launching. Use an already authorized build. Separately verified that a newly opened sibling stayed at its original frame when the YAM panel closed. Confirm the temporary app and test profile are gone after each run.
+- [x] Native launch and cleanup. Run `python3 tests/window_lifecycle.py dist/YAM.app` with an authorized build. The test checks the source frame on normal release and after a simulated YAM crash, including closing an inactive tab and respecting a move during downtime. It verifies quit cancellation, restoration after source exit, independent replacement ownership and closing during launch. Separately verified that a newly opened sibling stayed at its original frame. Confirm the temporary app and test profile are gone after each run.
 
 - [x] Verified overlap refusal, reconnect, moved-document recovery text, fixed-size margins, drag release outside the image, shortcut precedence and nested split restoration. Local and SSH shells each opened a real test app through the agent bridge twice and received one local pane. See [window checks](docs/window-tests.md) and [reattachment measurements](docs/performance.md).
 - [x] Confirmed sheet activation and dismissal, context menu clicks and cancellation at reduced scale, focus changes between Ghostty and an app, and recovery after **Show Original Window**. Recheck independent resize, release and quit with the [input probe](docs/window-tests.md). A window can report its destination through Accessibility before it reaches that frame.
@@ -34,6 +34,8 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [x] Replaced the first film with a light workspace walkthrough, a dedicated Make it yours chapter, original percussion, captions and a rendered white phone around real simulator views. Checked seeking, replay, captions, downloads and the SHA-256 of the local installer.
 
 ### Live applications and browser
+
+- [x] Keep project and tunnel stderr out of the desktop console. Tested an unavailable loopback host with a remote editor and forwarded preview. Source and release builds differed as expected after the fix. See [permissions and diagnostics](docs/architecture/05-permissions.md#local-state-and-diagnostics). Repeat the fixture media check before changing the gallery.
 
 - [ ] Continue [extended window testing](docs/window-tests.md) on mixed-scale displays, macOS Spaces and applications with auxiliary windows. Check Slack and Obsidian with disposable accounts or vaults. Test unverified applications before claiming full support.
 - [x] Local and SSH agents can inspect their own space, tabs, focus and displayed subjects, open any installed application pane, reuse an existing live preview and show updates as they work. Do not reveal another space or transmit screen content by default.

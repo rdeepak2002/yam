@@ -25,7 +25,7 @@ final class TerminalEngine {
             if let font = theme.monospace { configText += "font-family = \(font)\n" }
             try configText.write(to: palette, atomically: true, encoding: .utf8)
             ghostty_config_load_file(config, palette.path)
-        } catch { NSLog("YAM could not write terminal colors: %@", error.localizedDescription) }
+        } catch { NSLog("YAM could not write terminal colors. Using defaults.") }
         let userPath = Paths.root.appendingPathComponent("terminal.conf").path
         if FileManager.default.fileExists(atPath: userPath) {
             ghostty_config_load_file(config, userPath)

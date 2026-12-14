@@ -2,6 +2,19 @@ import AppKit
 import ScreenCaptureKit
 import SwiftUI
 
+extension NSRunningApplication {
+    // Apps started directly from a shell can lack a Launch Services timestamp.
+    // Use the kernel's process start time so PID reuse cannot inherit a panel.
+    var windowLaunchDate: Date? {
+        if let launchDate { return launchDate }
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout.size(ofValue: info))
+        guard proc_pidinfo(processIdentifier, PROC_PIDTBSDINFO, 0, &info, size) == size,
+              info.pbi_start_tvsec > 0 else { return nil }
+        return Date(timeIntervalSince1970: Double(info.pbi_start_tvsec) + Double(info.pbi_start_tvusec) / 1e6)
+    }
+}
+
 struct WindowSource: Codable, Identifiable, Sendable {
     let window: CGWindowID
     let pid: pid_t
@@ -24,7 +37,7 @@ struct WindowSource: Codable, Identifiable, Sendable {
     var owner: NSRunningApplication? {
         guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated,
               (app.bundleIdentifier ?? "") == bundle,
-              started == nil || app.launchDate == started else { return nil }
+              started == nil || app.windowLaunchDate == started else { return nil }
         return app
     }
     var frame: CGRect? { windowFrame(window, owner: pid) }
@@ -59,7 +72,7 @@ struct WindowSource: Codable, Identifiable, Sendable {
             return WindowSource(window: item.windowID, pid: owner.processID,
                                 application: owner.applicationName, title: item.title ?? "",
                                 bundle: owner.bundleIdentifier, tabID: nil, browserWindow: nil,
-                                appPath: app?.bundleURL?.path, started: app?.launchDate)
+                                appPath: app?.bundleURL?.path, started: app?.windowLaunchDate)
         }.sorted { $0.application.localizedStandardCompare($1.application) == .orderedAscending }
     }
 }

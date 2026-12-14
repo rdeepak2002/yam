@@ -6,6 +6,12 @@ enum WindowProjectionTests {
         let primary = CGRect(x: 0, y: 0, width: 1728, height: 1117)
         let upperLeft = CGRect(x: -1100, y: 1300, width: 600, height: 400)
         let source = WindowProjection.screenFrame(upperLeft, primary: primary)
+        let visible = CGRect(x: 0, y: 32, width: 1200, height: 760)
+        let external = CGRect(x: -1920, y: -720, width: 1920, height: 1080)
+        let saved = CGRect(x: -1440, y: -200, width: 960, height: 880)
+        precondition(WindowProjection.reachable(saved, on: [visible, external]) == saved)
+        precondition(WindowProjection.reachable(saved, on: [visible]) ==
+                     CGRect(x: 120, y: 32, width: 960, height: 760))
         precondition(source == CGRect(x: -1100, y: -583, width: 600, height: 400))
         let large = WindowProjection(source: source, bounds: CGRect(x: 0, y: 0, width: 900, height: 800))
         precondition(large.viewport == CGRect(x: 150, y: 200, width: 600, height: 400))

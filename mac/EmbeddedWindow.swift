@@ -236,6 +236,11 @@ final class EmbeddedWindow: NSView {
         needsNavigation = false
         var current = source
         if route != nil { current.page = nil }
+        // A user may have reopened the document before our retry. A receipt
+        // for the former process must not follow the pane to a borrowed window.
+        if let lease = workspace?.settings.leases?[pane.id], !lease.matches(current) {
+            workspace?.settings.leases?[pane.id] = nil
+        }
         placement?.restore()
         placement = nil
         persist(current)
@@ -294,7 +299,7 @@ final class EmbeddedWindow: NSView {
             var resolved = false
             do {
                 if isDriveHelper, let source {
-                    guard let live = try WindowPlacement(source) else {
+                    guard let live = try WindowPlacement(source, pane: pane.id) else {
                         throw AttachError(reason: "This Google Drive background window has no visible content. To work in Drive, choose an open Chrome tab or a Finder window.")
                     }
                     placement = live
@@ -327,7 +332,7 @@ final class EmbeddedWindow: NSView {
                 }) else {
                     throw AttachError(reason: "The original window is unavailable. Choose another window from Attach to Workspace.")
                 }
-                if placement == nil { placement = try WindowPlacement(source) }
+                if placement == nil { placement = try WindowPlacement(source, pane: pane.id) }
                 if source.tabID != nil {
                     var current = source
                     try chrome.connect(&current, reconnectTunnel: needsNavigation)
@@ -483,7 +488,7 @@ final class EmbeddedWindow: NSView {
                 try? await Task.sleep(for: .milliseconds(650))
                 guard !Task.isCancelled, let self else { return }
                 if placement == nil {
-                    do { placement = try WindowPlacement(source) }
+                    do { placement = try WindowPlacement(source, pane: pane.id) }
                     catch {
                         suspend()
                         show(error.localizedDescription, canRetry: true)
@@ -565,10 +570,9 @@ final class EmbeddedWindow: NSView {
         stopped = true
         route?.stop()
         suspend()
-        placement?.unpark()
-        if let source { chrome.release(source) }
         let lease = workspace?.settings.leases?[pane.id]
-        if lease?.createdWindow != true { placement?.restore() }
+        placement?.restore(geometry: lease?.createdWindow != true)
+        if let source { chrome.release(source) }
         lease?.close(placement: placement)
     }
 

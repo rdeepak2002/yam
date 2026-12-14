@@ -13,8 +13,7 @@ struct SourceLease: Codable, Equatable {
     var createdWindow = false
 
     @MainActor init?(_ source: WindowSource) {
-        guard let app = NSRunningApplication(processIdentifier: source.pid),
-              app.bundleIdentifier == source.bundle, let date = app.launchDate else { return nil }
+        guard let app = source.owner, let date = app.windowLaunchDate else { return nil }
         pid = source.pid
         started = date
         bundle = source.bundle
@@ -24,9 +23,14 @@ struct SourceLease: Codable, Equatable {
 
     @MainActor var owner: NSRunningApplication? {
         guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated,
-              app.bundleIdentifier == bundle, app.launchDate == started,
+              (app.bundleIdentifier ?? "") == bundle, app.windowLaunchDate == started,
               windowFrame(window, owner: pid) != nil else { return nil }
         return app
+    }
+
+    func matches(_ source: WindowSource) -> Bool {
+        pid == source.pid && bundle == source.bundle && window == source.window &&
+            (source.started == nil || started == source.started)
     }
 
     @MainActor func close(placement attached: WindowPlacement? = nil) {

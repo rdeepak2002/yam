@@ -9,7 +9,8 @@ Use expendable documents in an isolated YAM_HOME. Record macOS and app versions 
 - [x] Check two windows with identical bounds and title. Reject ambiguous ownership.
 - [x] Restore an unavailable saved file with an identically titled window still present. Leave the other window in place and show a recovery choice.
 - [ ] Verify missing Screen Recording, Accessibility and Chrome Automation permissions individually. Grant, reconnect and check recovery. Handle protected or absent content.
-- [ ] No secrets, app image data or user paths in diagnostic logs or published screenshots.
+- [x] Compare console output with an editor and a forwarded preview on an unavailable loopback host. The earlier build emitted the hostname. The updated build emitted neither the hostname nor the test directory.
+- [x] Check the published image set and sample the film once per second for private identifiers, paths and secrets. The last pass checked 28 images and 80 film samples. Repeat the check on new media. Sampling cannot rule out a transient frame.
 
 ## Presentation and input
 
@@ -53,7 +54,10 @@ Track both axes with a nested split. Drag the vertical handle beside a Chrome wi
 - [x] Use **Show Original Window** and press **M** in the probe. Check that the original stays put until returning to YAM. Verify restoration on both detach and quit.
 - [ ] Verify third-party save prompts and unsaved documents during detach and quit.
 - [ ] Quit YAM with an attached app and tabs, a newly opened app and a YAM-created Chrome tab with an unrelated sibling. Only the created sources should close. Reopen the same URL and project. Test an app with an unsaved document and never dismiss a save prompt automatically.
-- [ ] Close or quit the source, relaunch it, quit YAM, simulate abrupt YAM exit, restore with a missing source. Do not attach a different window with a reused numeric ID.
+- [x] Terminate the disposable app after attachment. Verify a new process in the same pane and normal cleanup when the panel closes. Check that an app declining a quit request remains running.
+- [x] Terminate only the disposable YAM host abruptly. Reopen and close the inactive tab without selecting it. Check the original frame in the source process. Repeat with an independent move while YAM is down and verify the new position survives release.
+- [x] Replace a YAM-launched process with a separately opened copy of the same app and title during downtime. Verify the previous ownership record is gone and the replacement stays open at its own frame after release.
+- [ ] Verify actual Window Server number reuse with a different document. Recheck hidden and minimized windows after a crash and a physical display disconnect. The geometry tests cover simulated display removal.
 - [ ] Reopen from disk after update and simulated laptop restart. Use an available document or an explicit reattachment path.
 - [ ] Measure idle resource use, capture latency, redraws during resize, file descriptors and repeated attach/detach. Check capture stream teardown and memory growth.
 

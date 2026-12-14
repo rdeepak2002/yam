@@ -39,6 +39,9 @@ final class PreviewRoute {
         let channel = Pipe()
         next.standardOutput = output
         next.standardInput = channel
+        // SSH diagnostics may include hostnames and identity file paths.
+        // The panel reports connection failures and the next retry itself.
+        next.standardError = FileHandle.nullDevice
         process = next
         input = channel
         next.terminationHandler = { [weak self] finished in

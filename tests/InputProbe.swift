@@ -50,7 +50,7 @@ final class Probe: NSView {
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 0 { toggle() }
         if event.charactersIgnoringModifiers == "m" {
-            window?.setFrame(CGRect(x: 144, y: 160, width: 510, height: 380), display: true)
+            window?.setFrame(alternateFrame, display: true)
         }
         guard event.charactersIgnoringModifiers == "s", let window, window.attachedSheet == nil else { return }
         let alert = NSAlert()
@@ -73,8 +73,20 @@ func reportFrame(_ window: NSWindow) {
     fflush(nil)
 }
 
+final class ProbeDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let root = Bundle.main.object(forInfoDictionaryKey: "ProbeRoot") as? String,
+              FileManager.default.fileExists(atPath: root + "/unsaved") else { return .terminateNow }
+        FileManager.default.createFile(atPath: root + "/declined", contents: nil)
+        return .terminateCancel
+    }
+}
+
+let delegate = ProbeDelegate()
 let app = NSApplication.shared
+app.delegate = delegate
 app.setActivationPolicy(.regular)
+let alternateFrame = CGRect(x: 144, y: 160, width: 510, height: 380)
 // The single-window test deliberately omits the minimize button. The twins
 // exercise per-window behavior when hiding the entire app would hide a sibling.
 let overlap = CommandLine.arguments.contains("--overlap")
@@ -102,6 +114,11 @@ let windows = (0..<(twins ? 2 : 1)).map { index in
     fflush(nil)
     return win
 }
+// Let the fixture change its own bounds while there is no YAM process.
+let move = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
+signal(SIGUSR1, SIG_IGN)
+move.setEventHandler { windows[0].setFrame(alternateFrame, display: true) }
+move.resume()
 let monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp, .leftMouseDragged,
     .rightMouseDown, .rightMouseUp, .rightMouseDragged, .otherMouseDown, .otherMouseUp, .otherMouseDragged,
     .scrollWheel, .keyDown, .keyUp, .flagsChanged]) { e in

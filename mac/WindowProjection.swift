@@ -29,6 +29,19 @@ struct WindowProjection {
                width: rect.width.rounded(), height: rect.height.rounded())
     }
 
+    /// Keep the title bar reachable if the original display was disconnected.
+    static func reachable(_ original: CGRect, on screens: [CGRect]) -> CGRect {
+        guard let main = screens.first else { return original }
+        let title = CGRect(origin: original.origin, size: CGSize(width: original.width, height: 24))
+        if screens.contains(where: {
+            let visible = $0.intersection(title)
+            return visible.width >= 64 && visible.height >= 12
+        }) { return original }
+        let size = CGSize(width: min(original.width, main.width), height: min(original.height, main.height))
+        return CGRect(x: (main.midX - size.width / 2).rounded(), y: (main.midY - size.height / 2).rounded(),
+                      width: size.width, height: size.height)
+    }
+
     static func pixels(for size: CGSize, density: CGFloat) -> CGSize {
         let scale = min(density, 2560 / max(1, size.width))
         return CGSize(width: max(2, floor(size.width * scale)), height: max(2, floor(size.height * scale)))

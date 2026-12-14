@@ -7,6 +7,7 @@ final class WindowPlacement {
     private var original: CGRect
     private let element: AXUIElement
     private let id: CGWindowID
+    private let journal: WindowJournal?
     private let chromeWindow: Int?
     private static func windows(of pid: pid_t) -> [AXUIElement]? {
         let app = AXUIElementCreateApplication(pid)
@@ -39,7 +40,7 @@ final class WindowPlacement {
     private var relocation: (target: CGRect, deadline: ContinuousClock.Instant)?
     private static var releases = [CGWindowID: Timer]()
     static var restoring: Bool { !releases.isEmpty }
-    private var parking: (target: AXUIElement, attribute: CFString)?
+    private var parking: WindowJournal.Parking?
     let minimum: CGSize
     private var webArea: AXUIElement?
     private func attribute(_ name: String, of node: AXUIElement? = nil) -> String? {
@@ -191,7 +192,7 @@ final class WindowPlacement {
         return url.absoluteString
     }
 
-    init?(_ source: WindowSource) throws {
+    init?(_ source: WindowSource, pane: String? = nil) throws {
         guard AXIsProcessTrusted(), let frame = source.frame, source.owner != nil else { return nil }
         guard let windows = Self.windows(of: source.pid) else { return nil }
         // Never guess which of several similarly positioned documents to move.
@@ -217,6 +218,7 @@ final class WindowPlacement {
         element = target
         original = frame
         id = source.window
+        journal = WindowJournal(source, pane: pane)
         Self.releases.removeValue(forKey: id)?.invalidate()
         // A temporary AX size mismatch is not a minimum. In particular, Chrome
         // often reports its previous size while a native resize is in flight.
@@ -230,6 +232,16 @@ final class WindowPlacement {
             minimum = (known && !writable.boolValue) || source.bundle == "com.apple.calculator"
                 ? frame.size : .zero
         }
+        if let saved = journal?.previous(at: frame) {
+            original = saved.original
+            applied = saved.applied
+            parking = saved.parking
+            unpark()
+        }
+    }
+
+    private func checkpoint() {
+        journal?.update(original: original, applied: applied, parking: parking)
     }
 
     private static func frame(of element: AXUIElement) -> CGRect? {
@@ -277,6 +289,8 @@ final class WindowPlacement {
     func endOriginalInteraction() {
         guard let applied, let current = Self.frame(of: element), !current.near(applied) else { return }
         original = current
+        self.applied = nil
+        checkpoint()
         request = nil
     }
 
@@ -291,6 +305,7 @@ final class WindowPlacement {
         if let value = AXValueCreate(.cgPoint, &rect.origin) {
             AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, value)
             applied = Self.frame(of: element)
+            checkpoint()
             request = nil
         }
     }
@@ -309,19 +324,31 @@ final class WindowPlacement {
             AXUIElementSetMessagingTimeout(owner, 0.25)
             let hidden = kAXHiddenAttribute as CFString
             if AXUIElementSetAttributeValue(owner, hidden, kCFBooleanTrue) == .success {
-                parking = (owner, hidden)
+                parking = .application
+                checkpoint()
                 return
             }
         }
         if canMinimize && AXUIElementSetAttributeValue(element, key, kCFBooleanTrue) == .success {
-            parking = (element, key)
+            parking = .window
+            checkpoint()
         }
     }
 
     func unpark() {
         guard let parking else { return }
-        AXUIElementSetAttributeValue(parking.target, parking.attribute, kCFBooleanFalse)
+        switch parking {
+        case .application:
+            var pid: pid_t = 0
+            guard AXUIElementGetPid(element, &pid) == .success else { return }
+            let owner = AXUIElementCreateApplication(pid)
+            AXUIElementSetMessagingTimeout(owner, 0.25)
+            AXUIElementSetAttributeValue(owner, kAXHiddenAttribute as CFString, kCFBooleanFalse)
+        case .window:
+            AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+        }
         self.parking = nil
+        checkpoint()
         request = nil
     }
 
@@ -332,6 +359,7 @@ final class WindowPlacement {
         let screen = window.convertToScreen(view.convert(view.bounds, to: nil))
         let target = WindowProjection.screenFrame(screen, primary: primary.frame)
         guard parking == nil, request != target, let before = Self.frame(of: element) else { return true }
+        defer { checkpoint() }
         Self.releases.removeValue(forKey: id)?.invalidate()
         // AppKit can cancel a move if AXSize arrives before the animation
         // finishes. Confirm the Window Server position before changing size.
@@ -365,12 +393,17 @@ final class WindowPlacement {
         return true
     }
 
-    func restore() {
+    func restore(geometry: Bool = true) {
         unpark()
+        journal?.update(original: original, applied: nil, parking: nil)
         relocation = nil
-        guard let applied, let current = Self.frame(of: element), current.near(applied) else { return }
+        guard geometry, let applied, let current = Self.frame(of: element), current.near(applied) else { return }
         request = nil
         self.applied = nil
+        if let primary = NSScreen.screens.first {
+            let screens = NSScreen.screens.map { WindowProjection.screenFrame($0.visibleFrame, primary: primary.frame) }
+            original = WindowProjection.reachable(original, on: screens)
+        }
         guard let result = setFrame(original, from: current), !result.near(original),
               chromeWindow == nil, current.size != original.size, current.origin != original.origin else { return }
 

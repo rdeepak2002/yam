@@ -493,6 +493,7 @@ final class Workspace: ObservableObject {
             agents = agents.filter { ids.contains($0.key) }
         }
         for (id, view) in views where !ids.contains(id) { release(view) }
+        WindowJournal.release(keeping: ids, settings: settings)
         if let leases = settings.leases, leases.keys.contains(where: { !ids.contains($0) }) {
             for (id, lease) in leases where views[id] == nil && !ids.contains(id) && state?.panes.contains(where: { $0.id == id }) == true {
                 if settings.allowsLease(lease) { lease.close() }
@@ -701,6 +702,8 @@ final class Workspace: ObservableObject {
         languageWorkers.removeAll()
         for view in views.values { release(view) }
         if let state {
+            WindowJournal.release(keeping: [], settings: settings)
+            WindowJournal.flush()
             for pane in state.panes where views[pane.id] == nil {
                 if let lease = settings.leases?[pane.id], settings.allowsLease(lease) { lease.close() }
             }

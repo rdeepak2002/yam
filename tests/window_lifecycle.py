@@ -1,5 +1,6 @@
 """Run against a built Mac app that already has screen and Accessibility access."""
 import json
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import plistlib
@@ -28,7 +29,7 @@ def exercise(app, root, bundle):
     identifier = "dev.yam.test." + uuid.uuid4().hex
     binary.parent.mkdir(parents=True)
     with (bundle / "Contents/Info.plist").open("wb") as file:
-        plistlib.dump(dict(CFBundleIdentifier=identifier, CFBundleName="InputProbe",
+        plistlib.dump(dict(CFBundleIdentifier=identifier, CFBundleName="InputProbe", ProbeRoot=str(root),
                            CFBundlePackageType="APPL", CFBundleExecutable=binary.name), file)
     subprocess.run(["xcrun", "swiftc", Path(__file__).with_name("InputProbe.swift"),
                     "-o", binary], check=True)
@@ -49,10 +50,28 @@ def exercise(app, root, bundle):
         return [int(line.split()[0]) for line in processes.splitlines()
                 if line.strip() and line.split(None, 1)[-1] == str(binary)]
 
-    def lease():
-        return json.loads(settings.read_text()).get("leases", {}).get(pane)
+    def lease(panel):
+        return json.loads(settings.read_text()).get("leases", {}).get(panel)
 
-    def check_borrowed_window():
+    def owned(panel):
+        receipt = wait_for(lambda: lease(panel), "window ownership")
+        assert receipt["createdWindow"] and receipt["launchedApp"]
+        assert probes() == [receipt["pid"]]
+        assert yam("app", identifier) == panel
+        return receipt["pid"]
+
+    def start():
+        nonlocal host
+        host = subprocess.Popen([app / "Contents/MacOS/YAM"], env=env)
+        wait_for((root / "yam.sock").exists, "YAM startup with existing permissions", 12)
+
+    def crash():
+        host.kill()
+        host.wait(timeout=4)
+        wait_for(lambda: not (root / "yam.sock").exists(), "workspace service exit")
+
+    @contextmanager
+    def independent_window():
         log = root / "geometry.log"
 
         def frame():
@@ -63,6 +82,14 @@ def exercise(app, root, bundle):
             borrowed = subprocess.Popen([binary], stdout=output, env=env)
         try:
             wait_for(lambda: "WINDOW " in log.read_text(), "borrowed window")
+            yield borrowed, frame
+        finally:
+            if borrowed.poll() is None:
+                borrowed.terminate()
+            borrowed.wait(timeout=4)
+
+    def check_borrowed_window():
+        with independent_window() as (borrowed, frame):
             original = frame()
             attached = yam("app", identifier)
             # Observe the source process. A two-step fit can move before it resizes.
@@ -71,33 +98,89 @@ def exercise(app, root, bundle):
             wait_for(lambda: frame() == original, "original position and size")
             assert borrowed.poll() is None
             print("borrowed window resize and release passed")
+
+            attached = yam("app", identifier)
+            wait_for(lambda: frame()[-2:] != original[-2:], "fit before switching tabs")
+            yam("tab", "selector")
+            crash()
+            start()
+            yam("close", attached)
+            wait_for(lambda: frame() == original, "original frame after a crash")
+            assert borrowed.poll() is None
+            print("borrowed window returned from an inactive tab after abrupt exit")
+
+            attached = yam("app", identifier)
+            wait_for(lambda: frame()[-2:] != original[-2:], "fit before moving")
+            crash()
+            borrowed.send_signal(signal.SIGUSR1)
+            moved = [original[0], "144.0", "160.0", "510.0", "380.0"]
+            wait_for(lambda: frame() == moved, "independent move while YAM is down")
+            start()
+            wait_for(lambda: frame()[-2:] != moved[-2:], "reconnect and fit")
+            assert yam("app", identifier) == attached
+            yam("close", attached)
+            wait_for(lambda: frame() == moved, "updated desktop position and size")
+            assert borrowed.poll() is None
+            print("intentional move while YAM is down preserved")
+
+    def check_replacement():
+        panel = yam("app", identifier)
+        pid = owned(panel)
+        crash()
+        os.kill(pid, signal.SIGTERM)
+        wait_for(lambda: not probes(), "old process exit")
+        with independent_window() as (borrowed, frame):
+            original = frame()
+            start()
+            wait_for(lambda: frame()[-2:] != original[-2:], "fresh app in restored pane")
+            assert yam("app", identifier) == panel
+            assert lease(panel) is None
+            yam("close", panel)
+            wait_for(lambda: frame() == original, "fresh window returned")
+            assert borrowed.poll() is None
+            print("replacement app kept its own size and ownership")
+
+    def check_cancelled_quit():
+        panel = yam("app", identifier)
+        pid = owned(panel)
+        marker = root / "unsaved"
+        marker.touch()
+        try:
+            yam("close", panel)
+            wait_for((root / "declined").exists, "native app cancelling quit")
+            assert probes() == [pid] and not lease(panel)
+            print("native app allowed to decline quit")
         finally:
-            if borrowed.poll() is None:
-                borrowed.terminate()
-            borrowed.wait(timeout=4)
+            marker.unlink()
+            if probes() == [pid]:
+                os.kill(pid, signal.SIGTERM)
+            wait_for(lambda: not probes(), "probe cleanup")
 
     host = None
     subprocess.run([REGISTER, "-f", bundle], check=True)
     try:
-        host = subprocess.Popen([app / "Contents/MacOS/YAM"], env=env)
-        wait_for((root / "yam.sock").exists, "YAM startup with existing permissions", 12)
+        start()
         check_borrowed_window()
+        check_replacement()
+        check_cancelled_quit()
         for scenario in ("close during launch", "close after attach", "quit during launch"):
             pane = yam("app", identifier)
             started = wait_for(probes, "a new probe process")
             if scenario == "close after attach":
-                receipt = wait_for(lease, "window ownership")
-                assert receipt["createdWindow"] and receipt["launchedApp"]
-                assert [receipt["pid"]] == started
-                assert yam("app", identifier) == pane
+                pid = owned(pane)
+                os.kill(pid, signal.SIGTERM)
+                wait_for(lambda: (lease(pane) or {}).get("pid", pid) != pid, "source relaunch", 12)
+                assert owned(pane) != pid
+                print("source app relaunched in the original pane")
             else:
-                assert not lease(), "The probe attached before the test could interrupt launch"
+                assert not lease(pane), "The probe attached before the test could interrupt launch"
             if scenario == "quit during launch":
                 host.terminate()
                 assert host.wait(timeout=4) == 0
             else:
                 yam("close", pane)
             wait_for(lambda: not probes(), "normal probe exit")
+            assert not (root / "window-frames.json").exists()
             print(scenario, "passed")
     finally:
         if host is not None and host.poll() is None:

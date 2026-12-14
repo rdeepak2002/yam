@@ -80,7 +80,9 @@ final class ProjectService: @unchecked Sendable {
         process.arguments = [workerName, key.pane, key.directory, key.host]
         process.standardInput = input
         process.standardOutput = output
-        process.standardError = FileHandle.standardError
+        // Structured errors reach the editor through stdout. Keep raw SSH
+        // diagnostics and worker tracebacks out of the Mac's console.
+        process.standardError = FileHandle.nullDevice
         try process.run()
         worker = process
         stdin = input.fileHandleForWriting

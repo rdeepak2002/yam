@@ -90,6 +90,26 @@ flowchart TD
 
 Unsaved changes can cause the application to prompt or refuse closure. YAM never force quits it. Forced termination of YAM itself cannot run this cleanup. A later launch checks the recorded identities again. The workspace remembers its frame, sidebar, collapse state, zoom and measured minimum dimensions independently of process state. It waits for a first video frame before fading in captured content and respects Reduce Motion.
 
+### Returning a borrowed window after a crash
+
+YAM keeps a small local record in `window-frames.json` while it manages a window. It contains the process and window identity, original and last accepted frames and whether YAM hid the app or minimized the window. The record contains no titles, URLs, screen images or tab contents. Only the separate launch receipt can authorize closing a window.
+
+The Mac checks the bundle, PID, launch time and Window Server ID. When Launch Services has no date for a shell-launched app, YAM reads its process start time from the kernel. It compares the live frame to the last accepted frame before recovering the original position. An independent move becomes the new starting point. If the original display has gone away, YAM fits the window to the main display so its title bar is reachable.
+
+```mermaid
+flowchart TD
+    Open["Resume a panel or close an inactive tab"] --> Identity{"Same process and window?"}
+    Identity -->|No| Ignore["Leave the old window alone"]
+    Identity -->|Yes| Frame{"Still at the last fitted frame?"}
+    Frame -->|No| Respect["Keep the more recent desktop position"]
+    Frame -->|Yes| Remember["Recover original frame and undo YAM parking"]
+    Remember --> Active{"Panel still open?"}
+    Active -->|Yes| Fit["Fit to the current panel"]
+    Active -->|No| Release["Return the borrowed window"]
+```
+
+Writes run in order off the UI thread. Normal shutdown drains the queue. A crash during a move can interrupt the latest write. A missing, unreadable or mismatching record leaves the current frame as the starting point. If the source has disappeared, the usual document and launch rules still apply.
+
 ### Verification gates
 
 1. Attach a running Blender window with a known live scene. Orbit, interact by keyboard, resize and switch away and back. Release the panel and verify scene continuity.
