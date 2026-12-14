@@ -39,6 +39,12 @@ The editor sends up to 32 KiB of its buffer, including unsaved changes. Review s
 
 A temporary interruption starts a visible countdown between attempts. **Retry Now** cancels the wait and opens a fresh connection with the saved code. A new sharing session on the Mac always requires a new code. Choose **Use New Pairing Code** on the phone to replace it directly. Changing pairings clears drafts and selection. The phone updates its Keychain item after authentication succeeds. Unpair deletes the item. An interrupted input request is never replayed.
 
+## Responsive previews
+
+On a wide screen the app compares the visible area of both frames in columns and rows. Two wide desktop panels can fill a stacked layout, while tall panels, text and compact keyboard layouts keep columns. Tap a header to focus that panel. A single toolbar spans the work area and sends input only to the selected terminal. The layout picker in Settings overrides the automatic choice where there is room.
+
+A refresh can include the SHA-256 digest of the last JPEG held for that panel. When it matches, the Mac sends updated panel and activity metadata with a reuse flag. Dropping a buffer clears its digest. The app requests full frames from older hosts. A loopback test covers eviction, re-selection and reconnect. In the fixed single-panel test a 104 KiB image took 142,231 bytes of JSON on the first frame and 246 on the unchanged reply. This measures payload size, excluding transport overhead. The Mac still captures and encodes each requested frame.
+
 ## One selection across widths
 
 The Mac shares stable space IDs with each authorized pane. A single project mark component supplies colors and initials on both platforms. On older hosts the phone groups by name. The selected ID lives in the session and drafts stay in memory by pane ID. The transport discards late output for a different selection. It checks the input target at enqueue time, and the Mac checks it again before typing and before sending Return.

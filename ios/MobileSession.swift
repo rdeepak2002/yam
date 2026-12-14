@@ -3,6 +3,27 @@ import Observation
 import Network
 import Security
 
+enum PanelArrangement: String, CaseIterable {
+    case automatic = "Automatic"
+    case columns = "Side by side"
+    case rows = "Stacked"
+
+    // Compare the visible image area in each layout. Allow for the
+    // additional title bar in a stack and prefer columns for close calls.
+    func stack(width: CGFloat, height: CGFloat, ratios: [CGFloat]) -> Bool {
+        guard height >= 270 else { return false }
+        guard self == .automatic else { return self == .rows }
+        guard ratios.count == 2, ratios.allSatisfy({ $0.isFinite && $0 > 0 }) else { return false }
+        func area(_ w: CGFloat, _ h: CGFloat) -> CGFloat {
+            ratios.reduce(0) { sum, ratio in
+                let fitted = min(w, h * ratio)
+                return sum + fitted * fitted / ratio
+            }
+        }
+        return area(width, height / 2 - 40) > 1.1 * area(width / 2, height - 44)
+    }
+}
+
 @MainActor protocol PairingStore {
     func load() -> Pairing?
     func save(_ pairing: Pairing) -> Bool
@@ -61,6 +82,7 @@ final class MobileSession {
     private var output = [String: String]()
     var renderTerminal = true
     private(set) var previews = [String: Data]()
+    private var digests = [String: Data]()
 
     func text(for id: String) -> String { demo?.output(for: id) ?? output[id] ?? "" }
 
@@ -73,6 +95,7 @@ final class MobileSession {
     }
 
     private func trimBuffers() {
+        digests = digests.filter { $0.key == selected || $0.key == companion }
         previews = previews.filter { $0.key == selected || $0.key == companion }
         output = output.filter { $0.key == selected || $0.key == companion }
     }
@@ -98,6 +121,7 @@ final class MobileSession {
         companion = nil
         output.removeAll()
         previews.removeAll()
+        digests.removeAll()
         panes = []
         connected = false
     }
@@ -137,6 +161,7 @@ final class MobileSession {
         panes = []
         output.removeAll()
         previews.removeAll()
+        digests.removeAll()
         retryIn = nil
         worker?.cancel()
         worker = nil
@@ -163,6 +188,7 @@ final class MobileSession {
         companion = nil
         output.removeAll()
         previews.removeAll()
+        digests.removeAll()
         panes = []
         warning = nil
         status = "Not paired"
@@ -217,6 +243,7 @@ final class MobileSession {
                     link = nil
                     output.removeAll()
                     previews.removeAll()
+                    digests.removeAll()
                     panes = []
                     if sending { warning = "Delivery is uncertain. Check the terminal before sending again." }
                     sending = false
@@ -252,7 +279,9 @@ final class MobileSession {
             let focus = selected
             let second = companion
             let refresh = (last == focus ? second : nil) ?? focus
-            let request = pending ?? MobileRequest(action: .refresh, pane: refresh, renderTerminal: renderTerminal)
+            let request = pending ?? MobileRequest(action: .refresh, pane: refresh,
+                                                   renderTerminal: renderTerminal,
+                                                   knownPreview: refresh.flatMap { digests[$0] })
             last = request.pane
             pending = nil
             let timeout = current.deadline()
@@ -271,6 +300,7 @@ final class MobileSession {
                 self.selected = nil
                 output.removeAll()
                 previews.removeAll()
+                digests.removeAll()
             }
             if selected == nil {
                 selected = (panes.first { $0.alert != nil } ?? panes.first)?.id
@@ -280,7 +310,12 @@ final class MobileSession {
             }
             if request.action == .refresh, let id = answer.pane, id == selected || id == companion, panes.contains(where: { $0.id == id }) {
                 if output[id] != answer.output { output[id] = answer.output }
-                if previews[id] != answer.preview { previews[id] = answer.preview }
+                // A panel can leave the visible pair and return mid-request.
+                // If its pixels were evicted, the next poll asks for a full frame.
+                if answer.previewUnchanged != true {
+                    if previews[id] != answer.preview { previews[id] = answer.preview }
+                    digests[id] = answer.preview == nil ? nil : answer.previewDigest
+                }
             }
             if let error = answer.error { warning = error }
             if request.action != .refresh {

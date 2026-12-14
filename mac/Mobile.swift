@@ -90,21 +90,24 @@ final class MobileSharing {
                     let frame = await MobilePreview.jpeg(from: view)
                     guard session != nil, session == server.invitation?.secret, access.contains(id),
                           workspace.views[id] === view else { return MobileReply() }
-                    result.preview = frame
+                    result.setPreview(frame, for: request)
                 }
             }
             return result
         }
         guard let view = workspace.views[id] as? TerminalView else { return result }
-        result.output = view.visibleText()
         if request.action == .refresh && request.renderTerminal == true {
             let session = server.invitation?.secret
-            result.preview = await MobilePreview.jpeg(from: view)
+            let frame = await MobilePreview.jpeg(from: view)
             guard session != nil, session == server.invitation?.secret, access.contains(id),
                   workspace.views[id] === view else { return MobileReply() }
-            if result.preview != nil { result.output = nil }
+            result.setPreview(frame, for: request)
         }
-        guard request.action != .refresh, request.action != .focus else { return result }
+        if request.action == .refresh {
+            if result.previewDigest == nil { result.output = view.visibleText() }
+            return result
+        }
+        guard request.action != .focus else { return result }
         guard pane.input, !typing.contains(id) else {
             result.error = "Input is unavailable. Check permissions and connection on the Mac."
             return result
@@ -140,11 +143,34 @@ final class MobileSharing {
     }
 }
 
+@MainActor
+private enum TailscaleInstall {
+    case app, commandLine, unknown
+
+    static func detect() -> Self {
+        let ids = ["io.tailscale.ipn.macsys", "io.tailscale.ipn.macos"]
+        if ids.contains(where: { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil }) {
+            return .app
+        }
+        let paths = ["/usr/local/bin/tailscale", "/opt/homebrew/bin/tailscale"]
+        return paths.contains(where: FileManager.default.isExecutableFile(atPath:)) ? .commandLine : .unknown
+    }
+
+    var status: String {
+        switch self {
+        case .app: "Tailscale app detected on this Mac."
+        case .commandLine: "Tailscale command-line tool detected."
+        case .unknown: "No Tailscale installation detected. Local sharing works without it."
+        }
+    }
+}
+
 struct MobilePreferences: View {
     @ObservedObject var workspace: Workspace
     @Bindable var sharing: MobileSharing
     @State private var networks = SharingNetwork.available()
     @State private var network = SharingNetwork.simulator
+    @State private var installation = TailscaleInstall.detect()
     @State private var reveal = false
     private var server: MobileServer { sharing.server }
     private var available: Set<String> {
@@ -156,7 +182,10 @@ struct MobilePreferences: View {
             Label("YAM Mobile", systemImage: "iphone").fontWeight(.semibold)
             if server.running {
                 HStack {
-                    Text(server.invitation == nil ? "Starting…" : "\(server.paired) connected · \(server.invitation?.address ?? "")")
+                    if let invite = server.invitation {
+                        let selected = networks.first { $0.address == invite.address }
+                        Text("\(server.paired) connected · \(selected?.label ?? invite.address)")
+                    } else { Text("Starting…") }
                     Spacer()
                     Button("Stop Sharing", role: .destructive) { sharing.stop(); reveal = false }
                 }
@@ -189,17 +218,22 @@ struct MobilePreferences: View {
                     }
                     Button {
                         networks = SharingNetwork.available()
-                        if !networks.contains(network) { network = .simulator }
+                        installation = TailscaleInstall.detect()
+                        if !networks.contains(network) { network = networks.first ?? .simulator }
                     } label: { Image(systemName: "arrow.clockwise") }
                         .help("Refresh Networks").accessibilityLabel("Refresh Networks")
                     Button("Start Sharing") { sharing.start(network.address, workspace: workspace) }
                         .disabled(sharing.access.subset?.isEmpty == true)
                 }.onAppear { network = networks.first ?? .simulator }
+                HStack {
+                    Text(installation.status)
+                    Link("Set up Tailscale", destination: URL(string: "https://tailscale.com/docs/install")!)
+                }.font(.callout)
                 if network.kind == .tailnet {
                     Text("Check that the address matches this Mac in Tailscale. Other VPNs can use this range. Connect both devices to the same tailnet and keep this Mac awake.")
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 } else {
-                    Text("Away from home? Connect both devices to Tailscale, refresh networks and choose the Mac’s Tailscale address.")
+                    Text("For remote access, connect both devices to the same tailnet, refresh networks and select the address shown in Tailscale.")
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 if let error = server.error { Text(error).foregroundStyle(.red) }

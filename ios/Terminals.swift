@@ -22,6 +22,8 @@ struct Terminals: View {
     @AppStorage("completedIntroduction") private var introduced = false
     @AppStorage("appearance") private var mode: MobileMode = .system
     @State private var single = false
+    @State private var arrangement = PanelArrangement.automatic
+    @State private var ratios = [String: CGFloat]()
     @State private var drafts = [String: String]()
     @Environment(\.dynamicTypeSize) private var type
 
@@ -53,10 +55,17 @@ struct Terminals: View {
             let sidebar = canPin && !sidebarHidden && selected != nil
             let tabs = !sidebar && !type.isAccessibilitySize && area.size.height > 420 && siblings.count > (pair ? 2 : 1)
             let visible = panels(in: siblings, paired: pair)
+            let sidebarWidth = sidebar ? min(312, area.size.width * 0.275) : 0
+            let stacked = pair && arrangement.stack(
+                width: area.size.width - sidebarWidth,
+                height: area.size.height - (tabs ? 216 : 166),
+                ratios: visible.compactMap { ratios[$0.id] }
+            )
+            let split = stacked ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
             let second = visible.first { $0.id != session.selected }?.id
             HStack(spacing: 0) {
                 if sidebar {
-                    library.frame(width: min(312, area.size.width * 0.275))
+                    library.frame(width: sidebarWidth)
                     Divider()
                 }
                 VStack(spacing: 0) {
@@ -64,17 +73,23 @@ struct Terminals: View {
                         header(selected, canPin: canPin, tabs: tabs || pair,
                                showMark: !sidebar && area.size.width >= 520, canCompare: canCompare)
                         if tabs { shortcuts(siblings) }
-                        HStack(spacing: 0) {
+                        split {
                             ForEach(visible) { pane in
-                                if pane.id != visible.first?.id { Divider() }
+                                if pane.id != visible.first?.id {
+                                    Color.primary.opacity(0.14)
+                                        .frame(width: stacked ? nil : 1, height: stacked ? 1 : nil)
+                                }
                                 let focused = selected.id == pane.id
                                 VStack(spacing: 0) {
                                     if pair { panelTitle(pane, focused: focused) }
-                                    TerminalDetail(session: session, pane: pane, line: draft(pane.id), focused: focused)
+                                    TerminalDetail(session: session, pane: pane)
                                 }
-                                .frame(maxWidth: .infinity)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
                             }
                         }
+                        .onPreferenceChange(PanelRatios.self) { ratios = $0 }
+                        PanelInput(session: session, pane: selected, line: draft(selected.id))
+                            .id(selected.id)
                     } else { offline }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -205,6 +220,13 @@ struct Terminals: View {
                 if !session.demonstrating && session.panes.contains(where: { $0.extendedKeys == true }) {
                     Toggle("Mirror Mac Terminal", isOn: Binding(
                         get: { session.renderTerminal }, set: { session.renderTerminal = $0 }))
+                }
+                if canCompare && !single {
+                    Picker("Panel layout", selection: $arrangement) {
+                        ForEach(PanelArrangement.allCases, id: \.self) { layout in
+                            Text(layout.rawValue).tag(layout)
+                        }
+                    }.pickerStyle(.menu)
                 }
                 ModePicker()
                 Link("Setup Guide", destination: Guide.setup)
@@ -381,9 +403,6 @@ private struct TerminalDetail: View {
     let session: MobileSession
     @Environment(\.palette) private var palette
     let pane: SharedPane
-    @Binding var line: String
-    let focused: Bool
-    @FocusState private var typing: Bool
 
     var body: some View {
         VStack(spacing: 0) {
@@ -394,33 +413,13 @@ private struct TerminalDetail: View {
                     .padding(.horizontal, 16).padding(.vertical, 10).background(Color(hex: palette.amber).opacity(0.16))
             }
             panelBody.background(Color(hex: palette.base))
-            Divider()
-            if !focused {
-                Button("Focus panel") { session.select(pane.id) }
-                    .font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 48)
-            } else if pane.content != nil {
-                HStack {
-                    Label("View only", systemImage: "eye").foregroundStyle(Color(hex: palette.muted))
-                    if pane.canFocus {
-                        Spacer()
-                        Button("Show on Mac") { session.send(.focus, to: pane.id) }
-                            .disabled(!session.connected || session.sending)
-                    }
-                }.font(.subheadline).padding(.horizontal, 16).frame(minHeight: 48)
-            } else if pane.input {
-                controls.disabled(!session.connected || session.sending)
-            } else {
-                Label(pane.phase == "ready" ? "View only · Enable input on the Mac" : pane.phase.capitalized,
-                      systemImage: pane.phase == "ready" ? "lock" : "arrow.triangle.2.circlepath")
-                    .foregroundStyle(Color(hex: palette.muted)).font(.footnote).padding()
-            }
         }
     }
 
     @ViewBuilder private var panelBody: some View {
         if pane.content == .preview || (pane.content == nil && session.previews[pane.id] != nil) {
             if let data = session.previews[pane.id] {
-                PanelImage(data: data, label: pane.name).id(pane.id)
+                PanelImage(id: pane.id, data: data, label: pane.name).id(pane.id)
             } else {
                 unavailable
             }
@@ -443,6 +442,37 @@ private struct TerminalDetail: View {
     private var unavailable: some View {
         ContentUnavailableView("Waiting for a preview", systemImage: pane.symbol ?? "rectangle", description:
             Text("Open this panel on your Mac to see its contents here."))
+    }
+
+}
+
+private struct PanelInput: View {
+    let session: MobileSession
+    @Environment(\.palette) private var palette
+    let pane: SharedPane
+    @Binding var line: String
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Divider()
+            if pane.content != nil {
+                HStack {
+                    Label("View only", systemImage: "eye").foregroundStyle(Color(hex: palette.muted))
+                    if pane.canFocus {
+                        Spacer()
+                        Button("Show on Mac") { session.send(.focus, to: pane.id) }
+                            .disabled(!session.connected || session.sending)
+                    }
+                }.font(.subheadline).padding(.horizontal, 16).frame(minHeight: 48)
+            } else if pane.input {
+                controls.disabled(!session.connected || session.sending)
+            } else {
+                Label(pane.phase == "ready" ? "View only · Enable input on the Mac" : pane.phase.capitalized,
+                      systemImage: pane.phase == "ready" ? "lock" : "arrow.triangle.2.circlepath")
+                    .foregroundStyle(Color(hex: palette.muted)).font(.footnote).padding()
+            }
+        }
     }
 
     private var controls: some View {
@@ -551,8 +581,16 @@ private struct TerminalKeys: View {
     }
 }
 
+private struct PanelRatios: PreferenceKey {
+    static let defaultValue = [String: CGFloat]()
+    static func reduce(value: inout [String: CGFloat], nextValue: () -> [String: CGFloat]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, next in next })
+    }
+}
+
 /// Keep zoom local to this panel while the next Mac frame arrives.
 private struct PanelImage: View {
+    let id: String
     let data: Data
     let label: String
     @State private var zoom: CGFloat = 1
@@ -564,12 +602,16 @@ private struct PanelImage: View {
             let scale = min(4, max(1, zoom * magnification))
             ScrollView([.horizontal, .vertical]) {
                 if let image = frame {
-                    Image(uiImage: image).resizable().scaledToFit()
-                        .frame(width: area.size.width * scale, height: area.size.height * scale, alignment: .topLeading)
+                    let ratio = image.size.width / image.size.height
+                    let width = min(area.size.width, area.size.height * ratio) * scale
+                    Image(uiImage: image).resizable()
+                        .frame(width: width, height: width / ratio)
+                        .preference(key: PanelRatios.self, value: [id: ratio])
                         .accessibilityLabel("Live preview of \(label)")
                         .onTapGesture(count: 2) { zoom = zoom == 1 ? 2 : 1 }
                 }
             }
+            .defaultScrollAnchor(.center)
             .onChange(of: data, initial: true) { frame = decoded }
             .simultaneousGesture(MagnifyGesture()
                 .updating($magnification) { value, scale, _ in scale = value.magnification }

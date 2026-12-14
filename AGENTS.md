@@ -19,7 +19,9 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [x] Verified truecolor and ANSI terminal output in Simulator, Shift-Tab, Ctrl+C and arrows on an isolated PTY, and a hidden tab updated after a command. A loopback client saw new browser tabs, decoded the WebKit page and could not type into it. Run 49246736905 passed all jobs.
 - [x] Installed build 5 on the physical Duo and read the version back over USB. Verified the orange Claude logo and yellow status line in the Simulator using a live Mac terminal.
 - [x] Test visible retry progress, replacing an expired pairing without unpairing first, interruption, revocation and locked credential handling over loopback. Include these tests in CI.
-- [ ] Deploy the reconnect fix. Check wireless installation, Reset, continuous folding, camera pairing and the two-panel layout on physical hardware.
+- [x] Verified build 6 on the Duo over USB. Tested direct replacement of an expired code, backoff cancellation, revocation and an unavailable Keychain using a test store.
+- [x] Reproduced a wide Mac terminal and browser in an 820 × 594 point Simulator layout. Checked focus changes, compact height, tall previews and light and dark palettes. Measured the unchanged-preview wire format and exercised eviction and reload. Added Tailscale app and CLI detection to Mobile settings.
+- [ ] Deploy the adaptive-layout build. Check wireless installation, Reset, continuous folding, camera pairing and two-panel layout on physical hardware.
 - [ ] Update the film with an agent coding and testing a change, the expanded sidebar and revised Duo hardware. Check both positions against the physical phone.
 - [x] Reproduced the startup error with redirected standard input on the installed build. Verified the PTY fix in both CLI and packaged sessions. Reopened the signed app with the same workspace and a live shell.
 - [x] Rebuilt the Agents footer with explicit status and ordering. Verify action jumps and a multi-agent space with the latest gallery refresh.

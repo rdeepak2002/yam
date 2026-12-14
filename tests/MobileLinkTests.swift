@@ -70,6 +70,30 @@ struct LinkTests {
                                 phase: "ready", agent: nil, alert: nil, input: false,
                                 content: .preview, focusAllowed: true)
         let frame = Data(repeating: 255, count: 104 * 1024)
+        let layout = PanelArrangement.automatic
+        precondition(layout.stack(width: 594, height: 428, ratios: [3.22, 3.69]))
+        precondition(!layout.stack(width: 594, height: 428, ratios: [0.75, 0.9]))
+        precondition(!layout.stack(width: 594, height: 138, ratios: [3.22, 3.69]))
+        precondition(!layout.stack(width: 594, height: 428, ratios: [3.22]))
+        precondition(PanelArrangement.rows.stack(width: 594, height: 428, ratios: []))
+        precondition(!PanelArrangement.columns.stack(width: 594, height: 428, ratios: [3, 3]))
+        let request = MobileRequest(action: .refresh, pane: "web")
+        var firstFrame = MobileReply(panes: [browser], pane: "web")
+        firstFrame.setPreview(frame, for: request)
+        precondition(firstFrame.preview == frame && firstFrame.previewDigest != nil)
+        let repeatRequest = MobileRequest(action: .refresh, pane: "web", knownPreview: firstFrame.previewDigest)
+        var still = MobileReply(panes: [browser], pane: "web")
+        still.setPreview(frame, for: repeatRequest)
+        precondition(still.preview == nil && still.previewUnchanged == true)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
+        let fullBytes = try encoder.encode(firstFrame).count
+        let idleBytes = try encoder.encode(still).count
+        precondition(idleBytes < 512 && fullBytes > 140_000)
+        print("Preview reply bytes, full and unchanged", fullBytes, idleBytes)
+        var changed = MobileReply(panes: [browser], pane: "web")
+        changed.setPreview(Data([0, 1]), for: repeatRequest)
+        precondition(changed.preview != nil && changed.previewUnchanged != true)
         let pane = SharedPane(id: "studio", space: "Audio", name: "Review", machine: "local",
                               phase: "ready", agent: "Codex", alert: nil, input: false, symbol: "hexagon")
         let server = MobileServer()
@@ -139,17 +163,32 @@ struct LinkTests {
         precondition(saved.load()?.code == invitation.code && phone.warning != nil)
         phone.warning = nil
         var inputs = 0
+        var reused = 0
         server.start(address: "127.0.0.1") { request in
             if request.action != .refresh { inputs += 1 }
-            return MobileReply(panes: [pane], pane: request.pane, output: "New connection")
+            var reply = MobileReply(panes: [pane, browser], pane: request.pane)
+            if request.pane == "web" {
+                reply.setPreview(frame, for: request)
+                if reply.previewUnchanged == true { reused += 1 }
+            } else {
+                reply.output = "New connection"
+            }
+            return reply
         }
         try await wait { server.invitation != nil }
         guard let next = server.invitation else { fatalError() }
         phone.pair(next.code)
         try await wait { phone.connected && phone.text(for: pane.id) == "New connection" }
         precondition(saved.load()?.code == next.code && phone.attempt == 0 && phone.retryIn == nil)
+        phone.watch("web")
+        try await wait { reused > 0 }
+        precondition(phone.previews["web"] == frame)
+        phone.watch(nil)
+        precondition(phone.previews.isEmpty)
+        phone.watch("web")
+        try await wait { phone.previews["web"] == frame }
         phone.suspend()
-        precondition(phone.panes.isEmpty && phone.text(for: pane.id).isEmpty)
+        precondition(phone.previews.isEmpty && phone.panes.isEmpty && phone.text(for: pane.id).isEmpty)
         phone.reconnect()
         try await wait { phone.connected }
         saved.locked = true

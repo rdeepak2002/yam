@@ -122,6 +122,7 @@ struct MobileRequest: Codable, Sendable {
     var text: String?
     var key: TerminalKey?
     var renderTerminal: Bool?
+    var knownPreview: Data?
 }
 
 struct MobileReply: Codable, Sendable {
@@ -131,6 +132,21 @@ struct MobileReply: Codable, Sendable {
     var error: String?
     var appearance: MobileAppearance?
     var preview: Data?
+    var previewDigest: Data?
+    var previewUnchanged: Bool?
+
+    // Older clients never send a digest and continue to receive full images.
+    // Only reuse pixels for this exact pane and this authenticated refresh.
+    mutating func setPreview(_ bytes: Data?, for request: MobileRequest) {
+        guard let bytes else { return }
+        let digest = Data(SHA256.hash(data: bytes))
+        previewDigest = digest
+        if request.action == .refresh, request.pane == pane, request.knownPreview == digest {
+            previewUnchanged = true
+        } else {
+            preview = bytes
+        }
+    }
 }
 
 enum LinkError: LocalizedError {
