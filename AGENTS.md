@@ -74,7 +74,7 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [x] Python mods for behavior and layout. Customize the whole UI, including rich themes and dynamic scenes like github.com/rdeepak2002/herdr-whisker-quest.
 - [x] Keep IntelliJ as the default with dark, light and system appearance. Include a distinct VS Code UI theme. Let users author similarly powerful animated custom themes. Evaluate RustPython for the scripting runtime.
 - [ ] Persist Settings defaults. Choose WebKit or the user's installed Google Chrome for browser panels, including agent previews. Open and embed a real Chrome tab. Support built-in editor or a custom executable and arguments such as nvim and . on the correct machine.
-- [ ] Functional mobile app with access to the desktop workspace and agent interaction. Test pairing and reconnection.
+- [x] Functional mobile app with access to the desktop workspace and agent interaction. Test pairing and reconnection.
 - [ ] Provide a packaged drag-to-Applications installer with bundled runtime dependencies. Test clean installation and document permissions.
 - [ ] Automatic updates without manual reinstall. Verify the upgrade path, recovery on failure and session preservation.
 - [ ] Efficient native app with Rust-first dependencies where practical. Use current stable Rust and up-to-date compatible dependencies. Profile, optimize and check UI for artifacts after feature work.
@@ -84,6 +84,8 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [ ] README title must expand YAM to Yet Another (Agent) Multiplexer. Gallery should show the unique features, including an interactive Blender panel and a real attached Chrome tab. A single pane uses the tab row for its title and controls so "Terminal" does not appear twice above its content.
 
 ## Current state
+
+Tested iOS 26.5 Simulator on loopback with a real QR decoded by Vision. Keychain restore, terminal input, alerts, view-only mode, revocation and retry worked. See [10](docs/architecture/10-mobile.md) and the light and dark phone captures. No physical device test. The simulator is shut down and sharing is off.
 
 Verified animated Python scenes and theme change detection. Used the native Express train action in Skyport, checked restored style, switched between light and dark and recorded both six-second GIFs in docs/gallery. See docs/themes.md. Theme runs in a separate CPython process. Art and example code are original. Temporary generated Soundstage sibling project supports the remaining demo captures. Remove only this demo after the gallery is done.
 

@@ -188,7 +188,8 @@ final class Workspace: ObservableObject {
         didSet { if oldValue != agents { themeRunner.refresh(self) } }
     }
     @Published var settingsOpen = false
-    enum Section { case general, appearance, machines }
+    let mobile = MobileSharing()
+    enum Section { case general, appearance, machines, mobile }
     @Published var settingsSection: Section = .general
 
     func applyAppearance() {
@@ -356,6 +357,7 @@ final class Workspace: ObservableObject {
             settings.reviews = reviews.filter { ids.contains($0.key) }
         }
         connections = connections.filter { ids.contains($0.key) }
+        mobile.retain(ids)
         agents = agents.filter { ids.contains($0.key) }
         for (id, view) in views where !ids.contains(id) { release(view) }
         if let leases = settings.leases, leases.keys.contains(where: { !ids.contains($0) }) {
@@ -526,6 +528,7 @@ final class Workspace: ObservableObject {
 
     func stop() {
         stopping = true
+        mobile.stop()
         themeRunner.stop()
         saveLayoutTask?.cancel()
         saveLayout()

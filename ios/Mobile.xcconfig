@@ -1,0 +1,17 @@
+SWIFT_VERSION = 6.0
+ALWAYS_SEARCH_USER_PATHS = NO
+SDKROOT = iphoneos
+SUPPORTED_PLATFORMS = iphoneos iphonesimulator
+IPHONEOS_DEPLOYMENT_TARGET = 17.0
+TARGETED_DEVICE_FAMILY = 1,2
+PRODUCT_BUNDLE_IDENTIFIER = dev.yam.mobile
+PRODUCT_NAME = YAMMobile
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1
+GENERATE_INFOPLIST_FILE = YES
+INFOPLIST_KEY_CFBundleDisplayName = YAM Mobile
+INFOPLIST_KEY_UILaunchScreen_Generation = YES
+INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
+INFOPLIST_KEY_NSCameraUsageDescription = Scan the pairing code shown in YAM on your Mac.
+INFOPLIST_KEY_NSLocalNetworkUsageDescription = Connect to your Mac to see and control terminals you explicitly shared.
+CODE_SIGN_STYLE = Automatic

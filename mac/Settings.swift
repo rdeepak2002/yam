@@ -72,11 +72,13 @@ struct SettingsSheet: View {
                     Text("General").tag(Workspace.Section.general)
                     Text("Appearance").tag(Workspace.Section.appearance)
                     Text("Machines").tag(Workspace.Section.machines)
+                    Text("Mobile").tag(Workspace.Section.mobile)
                 }.pickerStyle(.segmented).labelsHidden().fixedSize()
             }
             ScrollView {
                 switch workspace.settingsSection {
                 case .machines: MachinePreferences(workspace: workspace)
+                case .mobile: MobilePreferences(workspace: workspace, sharing: workspace.mobile)
                 case .appearance: ThemePreferences(workspace: workspace)
                 case .general: general
                 }

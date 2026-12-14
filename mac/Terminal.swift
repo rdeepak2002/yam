@@ -259,6 +259,37 @@ final class TerminalView: NSView {
         ghostty_surface_paste_text(surface, text, UInt(text.utf8.count))
     }
 
+    func visibleText() -> String? {
+        guard let surface else { return nil }
+        let area = ghostty_selection_s(
+            top_left: .init(tag: GHOSTTY_POINT_VIEWPORT, coord: GHOSTTY_POINT_COORD_TOP_LEFT, x: 0, y: 0),
+            bottom_right: .init(tag: GHOSTTY_POINT_VIEWPORT, coord: GHOSTTY_POINT_COORD_BOTTOM_RIGHT, x: 0, y: 0),
+            rectangle: false)
+        var text = ghostty_text_s()
+        guard ghostty_surface_read_text(surface, area, &text) else { return nil }
+        defer { ghostty_surface_free_text(surface, &text) }
+        guard let pointer = text.text else { return nil }
+        let bytes = UnsafeRawBufferPointer(start: pointer, count: Int(text.text_len))
+        return String(decoding: bytes.suffix(32_768), as: UTF8.self)
+    }
+
+    func sendLine(_ text: String) -> Bool {
+        guard let surface, !ended, !text.isEmpty, text.utf8.count <= 4096,
+              text.rangeOfCharacter(from: .controlCharacters) == nil else { return false }
+        ghostty_surface_paste_text(surface, text, UInt(text.utf8.count))
+        return true
+    }
+
+    func sendKey(_ code: UInt32) {
+        guard let surface, !ended else { return }
+        var input = ghostty_input_key_s()
+        input.keycode = code
+        for action in [GHOSTTY_ACTION_PRESS, GHOSTTY_ACTION_RELEASE] {
+            input.action = action
+            _ = ghostty_surface_key(surface, input)
+        }
+    }
+
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let tracking { removeTrackingArea(tracking) }

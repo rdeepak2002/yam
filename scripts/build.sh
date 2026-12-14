@@ -33,7 +33,7 @@ if [[ ! -d "$app/Resources/terminfo" ]]; then
     cp "$ghostty/LICENSE" "$app/Resources/Ghostty-LICENSE"
 fi
 xcrun swiftc -swift-version 6 -target arm64-apple-macos15.0 "${flags[@]}" \
-    -I "$kit/Headers" mac/*.swift "$kit/libghostty-internal.a" \
+    -I "$kit/Headers" shared/*.swift mac/*.swift "$kit/libghostty-internal.a" \
     -framework Carbon -framework AppKit -framework Metal -framework CoreText \
     -framework IOSurface -framework QuartzCore -lc++ -o "$app/MacOS/YAM"
 codesign --force --sign - --identifier dev.yam.cli "$app/Helpers/yam"

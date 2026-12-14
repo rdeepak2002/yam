@@ -10,6 +10,7 @@
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>LSMinimumSystemVersion</key><string>15.0</string>
     <key>NSHighResolutionCapable</key><true/>
+    <key>NSLocalNetworkUsageDescription</key><string>Share the terminals you select with YAM Mobile on your local network when you start sharing.</string>
     <key>NSScreenCaptureUsageDescription</key><string>Show a live view of the windows you attach to YAM. Audio is excluded.</string>
     <key>NSAppleEventsUsageDescription</key><string>List Chrome tabs, display the tab you choose in YAM and restore the previous tab when you detach it.</string>
     <key>NSAppTransportSecurity</key>
