@@ -5,6 +5,11 @@ import AppKit
 final class TerminalEngine {
     static let shared = TerminalEngine()
     let app: ghostty_app_t
+    private(set) var mouseReporting = true
+    private func readOptions(_ config: ghostty_config_t) {
+        let key = "mouse-reporting"
+        _ = ghostty_config_get(config, &mouseReporting, key, UInt(key.utf8.count))
+    }
 
     private static func configuration() -> ghostty_config_t {
         let config = ghostty_config_new()!
@@ -28,6 +33,7 @@ final class TerminalEngine {
     func reload() {
         let config = Self.configuration()
         defer { ghostty_config_free(config) }
+        readOptions(config)
         ghostty_app_update_config(app, config)
         ghostty_app_set_color_scheme(app, ThemeStore.shared.dark ? GHOSTTY_COLOR_SCHEME_DARK : GHOSTTY_COLOR_SCHEME_LIGHT)
     }
@@ -87,6 +93,7 @@ final class TerminalEngine {
         }
         guard let app = ghostty_app_new(&runtime, config) else { fatalError("Ghostty initialization failed") }
         self.app = app
+        readOptions(config)
         ghostty_app_set_color_scheme(app, ThemeStore.shared.dark ? GHOSTTY_COLOR_SCHEME_DARK : GHOSTTY_COLOR_SCHEME_LIGHT)
     }
 }
@@ -98,6 +105,8 @@ final class TerminalView: NSView {
     private weak var workspace: Workspace?
     private var tracking: NSTrackingArea?
     private var ended = false
+    var programCapturesMouse = false
+    private var selecting = false
 
     init(_ pane: Node, workspace: Workspace) {
         self.id = pane.id
@@ -270,9 +279,25 @@ final class TerminalView: NSView {
         _ = ghostty_surface_mouse_button(surface, state, button, modifiers(event.modifierFlags))
     }
     override func mouseMoved(with event: NSEvent) { move(event) }
-    override func mouseDragged(with event: NSEvent) { move(event) }
-    override func mouseDown(with event: NSEvent) { button(event, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_LEFT) }
-    override func mouseUp(with event: NSEvent) { button(event, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_LEFT) }
+    // tmux requests mouse tracking for scrollback even at a plain prompt.
+    // Let Ghostty retain the selection there. Restore reporting after each
+    // event so a missed mouse-up can never disable scrolling or TUI input.
+    private func leftEvent(_ event: NSEvent, _ state: ghostty_input_mouse_state_e?) {
+        let bypass = selecting && TerminalEngine.shared.mouseReporting
+        if bypass { binding("toggle_mouse_reporting") }
+        defer { if bypass { binding("toggle_mouse_reporting") } }
+        if let state { button(event, state, GHOSTTY_MOUSE_LEFT) }
+        else { move(event) }
+    }
+    override func mouseDown(with event: NSEvent) {
+        selecting = !programCapturesMouse || event.modifierFlags.contains(.shift)
+        leftEvent(event, GHOSTTY_MOUSE_PRESS)
+    }
+    override func mouseDragged(with event: NSEvent) { leftEvent(event, nil) }
+    override func mouseUp(with event: NSEvent) {
+        leftEvent(event, GHOSTTY_MOUSE_RELEASE)
+        selecting = false
+    }
     override func rightMouseDown(with event: NSEvent) { button(event, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_RIGHT) }
     override func rightMouseUp(with event: NSEvent) { button(event, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_RIGHT) }
     override func otherMouseDown(with event: NSEvent) { button(event, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_MIDDLE) }

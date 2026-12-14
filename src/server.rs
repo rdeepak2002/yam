@@ -48,6 +48,13 @@ fn initialize(root: &Path) -> Result<Workspace> {
 
 fn apply(root: &Path, state: &mut Workspace, line: &str) -> Result<bool> {
     let args: Vec<String> = serde_json::from_str(line)?;
+    if let [kind, id, mode] = args.as_slice()
+        && kind == "_mouse"
+    {
+        ensure!(state.pane(id).is_some(), "Pane closed");
+        publish(&json!({"mouse":{"id":id, "captured":mode == "1"}}))?;
+        return Ok(false);
+    }
     if let [kind, id, name] = args.as_slice()
         && kind == "_agent"
     {

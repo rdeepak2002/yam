@@ -87,16 +87,22 @@ def observe():
     print(json.dumps(["_attached"]), flush=True)
     previous = None
     previous_agent = None
+    previous_mouse = None
     check_identity = 0
     saved = None
     parent = os.getppid()
     while parent != 1 and os.getppid() == parent:
         info = subprocess.run([*tmux, "display-message", "-p", "-t", "main",
                                "#{pane_current_command}\t#{pane_tty}\t#{alternate_on}\t#{window_activity}:#{history_size}:"
-                               "#{cursor_x}:#{cursor_y}\t#{pane_current_path}"], capture_output=True, text=True)
+                               "#{cursor_x}:#{cursor_y}\t#{mouse_any_flag}#{mouse_standard_flag}"
+                               "#{mouse_button_flag}#{mouse_all_flag}\t#{pane_current_path}"], capture_output=True, text=True)
         if info.returncode:
             return
-        name, tty, alternate, activity, cwd = info.stdout.rstrip("\n").split("\t", 4)
+        name, tty, alternate, activity, mouse_flags, cwd = info.stdout.rstrip("\n").split("\t", 5)
+        mouse = "1" if "1" in mouse_flags else "0"
+        if mouse != previous_mouse:
+            print(json.dumps(["_mouse", mouse]), flush=True)
+            previous_mouse = mouse
         if alternate == "0" and activity != saved:
             try:
                 recovery.snapshot(root, tmux)

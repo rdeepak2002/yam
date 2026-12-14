@@ -24,6 +24,10 @@ Interactive `nvim` launched through the pane PATH loads a small Lua adapter. It 
 
 An explicit executable path, embedded or headless Neovim and other editors can bypass the adapter. Plugin windows, unsaved keystrokes since the last checkpoint, undo trees, shell memory and arbitrary subprocesses have no exact reboot guarantee. Never rerun arbitrary command history to reproduce state.
 
+## Mouse ownership
+
+The private tmux server listens for wheel events so scrollback remains available. Default tmux drag bindings also entered copy mode and cleared the selection on release. The observer now checks mouse flags in its existing status sample. At a normal prompt, Ghostty handles the complete left gesture and its selection persists for ⌘C. A mouse-aware application owns clicks and drags. Shift forces local selection. A program changing mouse mode can take one observer interval to be recognized.
+
 ## Verification
 
 Run `python3 tests/recovery.py` and `python3 tests/recovery.py --user-init` with Neovim installed. They exercise the PTY, terminate only the test editor and tmux, verify two tabs, split, cursor, edits, an unnamed buffer and external conflict, then check cleanup. The `--ssh` variant covers remote output and shell history. In the Mac QA run the editor and tmux were stopped while YAM was closed. Reopening YAM restored two unsaved buffers with the cursor on the second line.

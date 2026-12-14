@@ -32,7 +32,7 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [ ] Match JetBrains New UI styling **and** interaction conventions, tool windows, typography, density, keyboard navigation and focus. Compare real renderings, including narrow and Retina layouts.
 - [ ] Multiple spaces with multiple tabs inside each. Create, switch, rename and close. Preserve focus and allow arbitrary nested splits in both directions, drag resizing and pane switching buttons.
 - [ ] Hold Command to navigate spaces, Option to navigate tabs. Expose shortcuts and equivalent visible controls for pane switching.
-- [ ] A modifier on each normal new-space, new-tab and split shortcut opens a preset chooser (Codex, Claude, Pi, shell, custom command, etc.). Check both split directions.
+- [x] A modifier on each normal new-space, new-tab and split shortcut opens a preset chooser (Codex, Claude, Pi, shell, custom command, etc.). Check both split directions.
 - [x] A pane can host multiple Chrome tabs. The native + button should allow adding and changing tabs with no reconnect screen. Restore safe URL order and selection after YAM restarts. Check three-pane sizing and stacking with two separate Chrome panes.
 - [ ] Keep controls purposeful. The Spaces arrow collapses independently from selecting a space. Avoid duplicate titles, actions and bottom machine labels. Use a gear for per-pane settings. Follow live page titles until explicitly renamed.
 - [ ] Quit YAM and close only applications, windows and specific Chrome tabs created by YAM. Preserve borrowed windows and unrelated tabs. Reopen projects and URLs from saved state. Respect unsaved changes and native prompts.
@@ -84,6 +84,8 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [ ] README title must expand YAM to Yet Another (Agent) Multiplexer. Gallery should show the unique features, including an interactive Blender panel and a real attached Chrome tab. A single pane uses the tab row for its title and controls so "Terminal" does not appear twice above its content.
 
 ## Current state
+
+Verified selection survives release at a prompt, copied to an editor with ⌘C and ⌘V, then undid the paste. Neovim with mouse enabled received an ordinary click on line 9 and a drag into line 10 in Visual mode. Option-3 navigated correctly. Computer Use cannot hold a standalone modifier. All four preset shortcuts opened their own sheet and escaped cleanly. Local and SSH sessions passed.
 
 IntelliJ System, light and dark and separate VS Code light and dark applied without changing the live shell PID or losing edits. Multi-line indent, unindent, undo and redo passed on the Mac. See [08](docs/architecture/08-appearance.md). Confirmed tmux cancels left-drag selection on mouse-up. Check Ghostty native selection after fixing it.
 

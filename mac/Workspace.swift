@@ -250,6 +250,8 @@ final class Workspace: ObservableObject {
     private var stopping = false
     private struct Event: Decodable {
         struct Agent: Decodable { let id, name: String }
+        struct Mouse: Decodable { let id: String; let captured: Bool }
+        let mouse: Mouse?
         let agent: Agent?
         let state: WorkspaceSnapshot?
         let error: String?
@@ -290,6 +292,9 @@ final class Workspace: ObservableObject {
                 if let connection = event.connection {
                     connections[connection.id] = connection
                     if connection.phase != "ready" { agents.removeValue(forKey: connection.id) }
+                }
+                if let mouse = event.mouse {
+                    (views[mouse.id] as? TerminalView)?.programCapturesMouse = mouse.captured
                 }
                 if let agent = event.agent {
                     agents[agent.id] = agent.name.isEmpty ? nil : agent.name

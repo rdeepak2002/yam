@@ -179,9 +179,9 @@ done"#
                 continue;
             }
             if let [kind, name] = args.as_slice()
-                && kind == "_agent"
+                && matches!(kind.as_str(), "_agent" | "_mouse")
             {
-                let _ = server::submit(&root, &["_agent".into(), id.clone(), name.clone()]);
+                let _ = server::submit(&root, &[kind.clone(), id.clone(), name.clone()]);
                 continue;
             }
             let token = if remote
