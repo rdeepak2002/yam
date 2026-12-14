@@ -273,6 +273,7 @@ struct Terminals: View {
             // Keep the search field in the same hierarchy as the keyboard opens.
             let compact = verticalSize == .compact || type.isAccessibilitySize
             let pinAgents = !compact && area.size.height >= 500
+            let reveal = !compact && search.isEmpty && !alertsOnly ? session.selected : nil
             VStack(spacing: 0) {
                 if !compact { libraryHeader.padding(.horizontal, 16) }
                 ScrollViewReader { proxy in
@@ -306,9 +307,8 @@ struct Terminals: View {
                         }.padding(.horizontal, 16).padding(.bottom, 24)
                     }
                     .scrollDismissesKeyboard(.interactively)
-                    .onChange(of: session.selected, initial: true) { _, id in
-                        guard !compact, search.isEmpty, !alertsOnly, let id else { return }
-                        proxy.scrollTo(id, anchor: .center)
+                    .onChange(of: reveal, initial: true) { _, id in
+                        if let id { proxy.scrollTo(id, anchor: .center) }
                     }
                 }
                 if pinAgents {
@@ -445,7 +445,7 @@ private struct PanelAlert: View {
         .sheet(isPresented: $expanded) {
             NavigationStack {
                 ScrollView {
-                    Text(message).textSelection(.enabled)
+                    Text(message).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading).padding()
                 }
                 .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
@@ -454,7 +454,7 @@ private struct PanelAlert: View {
                         Button("Done") { expanded = false }
                     }
                 }
-            }.presentationDetents([.medium, .large])
+            }.presentationDetents([.medium, .large]).presentationContentInteraction(.scrolls)
         }
     }
 }

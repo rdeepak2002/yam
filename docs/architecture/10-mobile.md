@@ -53,6 +53,8 @@ A refresh can include the SHA-256 digest of the last JPEG held for that panel. W
 
 ## One selection across widths
 
+Clearing search or turning off the alerts filter reveals the active row again. Changing filters only changes the sidebar. The input target follows an explicit panel selection.
+
 The client resolves the selected panel once per layout pass and filters by its space ID. The sidebar scrolls to the selection unless a search, alert filter or compact layout takes priority. With enough room, search stays above the scrollable panel list and Agents stays below it. An alert gets two lines in each panel. Tap it to read or select the delivered message. The Mac may shorten that message to fit the transport limit.
 
 The Mac shares stable space IDs with each authorized pane. A single project mark component supplies colors and initials on both platforms. On older hosts the phone groups by name. The selected ID lives in the session and drafts stay in memory by pane ID. The transport discards late output for a different selection. It checks the input target at enqueue time, and the Mac checks it again before typing and before sending Return.
