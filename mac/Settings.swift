@@ -11,7 +11,6 @@ struct WorkspaceLayout: Codable, Equatable {
     let width: CGFloat
     let collapsed: Set<String>
     let zoom: String?
-    let minimums: [String: CGSize]
 }
 
 struct Settings: Codable {

@@ -51,6 +51,12 @@ def test(host, cwd):
         pane = cli("tab", "editor", *(["--ssh", host] if host else []))
         cli("--from", pane, "cwd", cwd)
         alias = host or "local"
+        cli("--from", pane, "space-cwd", "/tmp")
+        result = subprocess.run([executable, "project", pane, "/tmp", alias],
+                                input='{"op":"root"}\n', capture_output=True, text=True, check=True)
+        outside = json.loads(result.stdout)
+        assert outside["outsideRepository"] and "fatal" not in outside["error"]
+        cli("--from", pane, "space-cwd")
         assert subprocess.run([executable, "project", pane, cwd + "/other", alias],
                               capture_output=True).returncode != 0
         with subprocess.Popen([executable, "project", pane, cwd, alias], text=True,

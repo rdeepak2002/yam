@@ -1,5 +1,7 @@
 # 01 · Native host, workspace and control
 
+The folder menu beside the tab strip follows the active panel unless a user pins a folder. A space owns a map of machine names to pinned directories. The Rust owner resolves a new tab or split using an explicit path first, then that machine's pin, then the originating pane's directory on the same host. Choosing a type preserves a selector's own folder. The command `yam space-cwd ~/project` sets a pin and `yam space-cwd` clears it. Neither sends shell input or changes a running process.
+
 **Decision** — Use a Rust executable as the single owner of workspace state. AppKit handles native inputs and hosts GPU-backed views. Each Ghostty surface draws into an NSView through Metal. WebKit belongs to the browser pane.
 
 ```mermaid

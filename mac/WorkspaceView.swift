@@ -135,35 +135,6 @@ struct WorkspaceView: View {
             ToolButton("sidebar.left", "Toggle Spaces  ⌥⌘B", size: 30, selected: workspace.sidebar == "Spaces") {
                 workspace.toggleSpaces()
             }
-            ProjectMark(space: state.space)
-            Menu {
-                ForEach(state.spaces) { space in
-                    Button(space.name) { workspace.focus(space.id) }
-                }
-                Divider()
-                Button("New Space    ⌘N") { workspace.create("space") }
-                Button("New Space with Preset…    ⌥⌘N") { workspace.chooser = "space" }
-                Button("Rename Space…    ⇧⌘R") { workspace.rename(state.space.id, state.space.name) }
-                Button("Close Space    ⇧⌘W") { workspace.close(state.space.id) }
-            } label: {
-                Text(state.space.name).fontWeight(.medium).lineLimit(1).truncationMode(.tail).frame(maxWidth: 210, alignment: .leading)
-            }.menuStyle(.borderlessButton).fixedSize()
-            Rectangle().fill(Ink.border).frame(width: 1, height: 18).padding(.horizontal, 6)
-            Button { workspace.toggleFiles() } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "folder")
-                    Text((state.pane.directory as NSString).abbreviatingWithTildeInPath)
-                        .lineLimit(1).truncationMode(.head)
-                }.foregroundStyle(state.pane.type == "editor" && workspace.treeVisible(state.pane) ? Ink.accent : Ink.muted)
-                    .contentShape(Rectangle())
-            }.buttonStyle(.plain).help("Files  ⌘⇧E\n" + state.pane.directory)
-            if workspace.openingReview == ProjectKey(state.pane) {
-                ProgressView().controlSize(.small).frame(width: 30).help("Finding Git repository…")
-            } else {
-                ToolButton("arrow.triangle.branch", "Changes  ⌘⇧G", size: 30, selected: state.pane.type == "review") {
-                    workspace.openReview()
-                }
-            }
             Spacer(minLength: 0)
             paneMenu(state)
             ToolButton("magnifyingglass", "Search Spaces and Panes  ⌘P", size: 30) { workspace.searching = true }
@@ -276,6 +247,31 @@ struct WorkspaceView: View {
                         .font(.system(size: 12)).foregroundStyle(Ink.accent)
                 }.buttonStyle(.plain).padding(.horizontal, 6)
             }
+            let project = state.project
+            let pinned = state.space.directories?[project.host]
+            let folder = pinned ?? project.directory
+            let label = project.host == "local" ? (folder as NSString).abbreviatingWithTildeInPath : folder
+            Menu {
+                Text("\(project.label) · \(folder)")
+                Button("Change Space Folder…") {
+                    workspace.openFolder(ProjectKey(state.pane, directory: folder), for: .space)
+                }
+                if pinned != nil {
+                    Button("Follow Active Panel") {
+                        workspace.send(["--from", project.pane, "space-cwd"])
+                    }
+                }
+                Divider()
+                Button("Show Files    ⇧⌘E") { workspace.toggleFiles() }
+                Button("Changes    ⇧⌘G") { workspace.openReview() }
+            } label: {
+                Label(label.count > 23 ? "…" + String(label.suffix(22)) : label, systemImage: pinned == nil ? "folder" : "pin.fill")
+                    .lineLimit(1).truncationMode(.middle).foregroundStyle(Ink.muted)
+            }.menuStyle(.borderlessButton).fixedSize(horizontal: false, vertical: true)
+                .font(.system(size: 12)).foregroundStyle(Ink.muted)
+                .fixedSize().padding(.horizontal, 6)
+                .help("Folder for new panels on \(project.label)\n\(folder)")
+            if workspace.openingReview != nil { ProgressView().controlSize(.small).help("Finding Git repository…") }
             if state.tab.root.children == nil || workspace.zoom != nil {
                 MachineLabel(node: state.pane).padding(.horizontal, 8)
                 SplitControls(node: state.pane, workspace: workspace)

@@ -127,10 +127,14 @@ def search(root, query, contents):
     return dict(items=items)
 
 
+class OutsideRepository(ValueError):
+    pass
+
+
 def git(root, *args, no_index=False):
     cmd = ["git", "--no-pager", "--literal-pathspecs", "-c", "core.fsmonitor=false", *args]
     with subprocess.Popen(cmd, cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, env=dict(os.environ, GIT_OPTIONAL_LOCKS="0")) as child:
+                          stderr=subprocess.PIPE, env=dict(os.environ, GIT_OPTIONAL_LOCKS="0", LC_MESSAGES="C")) as child:
         deadline = time.monotonic() + 12
         output, error = bytearray(), bytearray()
         try:
@@ -149,7 +153,12 @@ def git(root, *args, no_index=False):
                             raise ValueError("Git output exceeds 4 MiB. Inspect this change in your terminal.")
             child.wait(timeout=max(0, deadline - time.monotonic()))
             if child.returncode and not (no_index and child.returncode == 1 and output):
-                raise ValueError(error.decode(errors="replace").strip()[:500] or "Git command failed.")
+                if b"not a git repository" in error:
+                    raise OutsideRepository("Choose a Git repository to view changes.")
+                message = error.decode(errors="replace").strip()
+                if message.startswith("fatal: "):
+                    message = message[7:]
+                raise ValueError(message[:500] or "Git command failed.")
             return bytes(output)
         finally:
             if child.poll() is None:
@@ -264,6 +273,8 @@ if __name__ == "__main__":
         try:
             directory = Path(sys.argv[1]).expanduser().resolve(strict=True)
             reply = handle(directory, json.loads(line))
+        except OutsideRepository as error:
+            reply = dict(outsideRepository=True, error=str(error))
         except (ValueError, KeyError, OSError, subprocess.SubprocessError, RuntimeError) as error:
             reply = dict(error=str(error))
         print(json.dumps(reply), flush=True)

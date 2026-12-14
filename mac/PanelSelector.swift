@@ -86,19 +86,38 @@ extension Workspace {
 
 struct PanelSelector: View {
     @ObservedObject var workspace: Workspace
-    let pane: Node
+    let paneID: String
+    init(workspace: Workspace, pane: Node) {
+        self.workspace = workspace
+        paneID = pane.id
+    }
 
     var body: some View {
+        if let pane = workspace.state?.panes.first(where: { $0.id == paneID }) {
+            choices(pane)
+        }
+    }
+
+    private func choices(_ pane: Node) -> some View {
         let options = workspace.panelOptions(for: pane.machine)
         let choice = workspace.selectorChoices[pane.id].flatMap { options.contains($0) ? $0 : nil } ?? options[0]
-        ScrollViewReader { proxy in
+        return ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack {
                         Text("Choose a panel").font(.headline)
                         Spacer()
                         ToolButton("slider.horizontal.3", "Customize Panel Order") { workspace.showSettings(.panels) }
-                    }.padding(.horizontal, 8).padding(.bottom, 7)
+                    }.padding(.horizontal, 8)
+                    HStack(spacing: 6) {
+                        let directory = pane.machine == "local"
+                            ? (pane.directory as NSString).abbreviatingWithTildeInPath : pane.directory
+                        Label(directory, systemImage: "folder").lineLimit(1).truncationMode(.middle)
+                            .foregroundStyle(Ink.muted).help(ProjectKey(pane).label + " · " + pane.directory)
+                        Spacer(minLength: 0)
+                        Button("Change…") { workspace.openFolder(ProjectKey(pane)) }
+                            .buttonStyle(.link).help("Change folder for this panel")
+                    }.font(.callout).padding(.horizontal, 8).padding(.bottom, 7)
                     ForEach(Array(options.enumerated()), id: \.element) { index, option in
                         let selected = choice == option
                         let title = option == .window && !workspace.settings.access.chrome ? "Attach Window…" : option.title

@@ -136,13 +136,9 @@ final class EmbeddedWindow: NSView {
         } else {
             placement.restore()
         }
-        var minimum = workspace.settings.fitApps ? placement.minimum : .zero
-        if workspace.settings.fitApps, let saved = workspace.minimums[pane.id] {
-            if minimum.width == 0 { minimum.width = saved.width }
-            if minimum.height == 0 { minimum.height = saved.height }
-        }
-        if workspace.minimums[pane.id] != minimum {
-            workspace.minimums[pane.id] = minimum
+        let minimum = workspace.settings.fitApps ? placement.minimum : .zero
+        if (workspace.minimums[pane.id] ?? .zero) != minimum {
+            workspace.minimums[pane.id] = minimum == .zero ? nil : minimum
         }
     }
 

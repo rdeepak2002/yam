@@ -26,6 +26,8 @@ The packaged build distinguished two identical Service monitor titles by their a
 
 ## Geometry and lifetime
 
+Track both axes with a nested split. Drag the vertical handle beside a Chrome window, then drag the horizontal handle between the two terminals. Check the saved ratios after restart. The split no longer saves a native window's transient size as a constraint. When minimum sizes exceed available space, the split leaves room for both captures and the divider remains movable.
+
 - [ ] Verify Calculator stays at natural size in large panes and cannot extend beyond the outer window in small panes. Measure source stacking after individual clicks, rapid clicks and drag, including after mouse-up. Keep the divider grip visible on hover and after focus loss.
 - [ ] Check Slack, Obsidian, Blender, a dedicated Chrome window and an existing Chrome tab. For each, verify identity, click, keyboard, switching to a terminal, app restart and document or URL recovery using disposable content.
 

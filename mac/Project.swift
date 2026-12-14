@@ -2,10 +2,10 @@ import SwiftUI
 
 struct ProjectKey: Hashable, Sendable {
     let pane, host, directory: String
-    init(_ node: Node) {
+    init(_ node: Node, directory: String? = nil) {
         pane = node.id
         host = node.machine
-        directory = node.directory
+        self.directory = directory ?? node.directory
     }
     var label: String { host == "local" ? "Local" : host }
     var name: String { (directory as NSString).lastPathComponent }
@@ -45,11 +45,16 @@ struct ProjectReply: Decodable, Sendable {
     var agents: [String]?
     var items: [FileItem]?
     var partial: Bool?
+    var outsideRepository: Bool?
 }
 
 struct ProjectError: LocalizedError {
     let errorDescription: String?
-    init(_ reason: String) { errorDescription = reason }
+    let outsideRepository: Bool
+    init(_ reason: String, outsideRepository: Bool = false) {
+        errorDescription = reason
+        self.outsideRepository = outsideRepository
+    }
 }
 
 /// Serial requests share a single process. Blocking pipe IO stays off the
@@ -113,7 +118,7 @@ final class ProjectService: @unchecked Sendable {
                 })
             }
         }
-        if let error = result.error { throw ProjectError(error) }
+        if let error = result.error { throw ProjectError(error, outsideRepository: result.outsideRepository == true) }
         return result
     }
 }
@@ -176,35 +181,45 @@ extension Workspace {
 
     func toggleFiles(for target: Node? = nil) {
         guard let pane = target ?? state?.pane else { return }
-        if pane.type == "editor" {
+        let folder = (target == nil ? state?.project.directory : nil) ?? pane.directory
+        if pane.type == "editor", pane.directory == folder {
             setTree(!treeVisible(pane), for: pane)
             focus(pane.id)
             return
         }
         if let editor = state?.space.tabs.flatMap({ $0.root.leaves }).first(where: {
-            $0.type == "editor" && ProjectFolder($0) == ProjectFolder(pane)
+            $0.type == "editor" && $0.machine == pane.machine && $0.directory == folder
         }) {
             setTree(true, for: editor)
             focus(editor.id)
         } else {
-            send(["--from", pane.id, pane.type == "selector" ? "choose" : "tab", "editor", "--value", ""])
+            send(["--from", pane.id, pane.type == "selector" ? "choose" : "tab", "editor", "--value", "", "--cwd", folder])
         }
     }
 
-    func openFolder(_ key: ProjectKey, directory: String? = nil) {
+    enum FolderUse { case panel, space, review }
+
+    func openFolder(_ key: ProjectKey, directory: String? = nil, for purpose: FolderUse = .panel) {
+        let explanation: String? = switch purpose {
+        case .panel: nil
+        case .space: "New panels in this space on \(key.label) will start here. Running sessions stay where they are."
+        case .review: "This folder isn’t part of a Git repository. Choose a project to view changes."
+        }
         var target = directory
         if target == nil && key.host == "local" {
             let panel = NSOpenPanel()
             panel.canChooseDirectories = true
             panel.canChooseFiles = false
             panel.canCreateDirectories = true
-            panel.prompt = "Open Folder"
+            panel.prompt = purpose == .space ? "Set Folder" : purpose == .review ? "Open Changes" : "Open Folder"
+            if let explanation { panel.message = explanation }
             panel.directoryURL = URL(fileURLWithPath: (key.directory as NSString).expandingTildeInPath)
             guard panel.runModal() == .OK else { return }
             target = panel.url?.path
         } else if target == nil {
             let alert = NSAlert()
             alert.messageText = "Open Folder on \(key.host)"
+            if let explanation { alert.informativeText = explanation }
             let path = NSTextField(string: key.directory)
             path.frame.size = NSSize(width: 340, height: 24)
             alert.accessoryView = path
@@ -218,7 +233,16 @@ extension Workspace {
             error = "Enter a full path or a path beginning with ~/."
             return
         }
-        send(["--from", key.pane, "tab", "editor", "--cwd", target])
+        guard let pane = state?.panes.first(where: { $0.id == key.pane }) else { return }
+        if purpose == .space {
+            send(["--from", key.pane, "space-cwd", target])
+        } else if purpose == .review {
+            send(["--from", key.pane, pane.type == "selector" ? "choose" : "tab", "review", "--cwd", target])
+        } else if pane.type == "selector" {
+            send(["--from", key.pane, "cwd", target])
+        } else {
+            send(["--from", key.pane, "tab", "editor", "--cwd", target])
+        }
     }
 
     func openFile(_ key: ProjectKey, _ item: FileItem? = nil, builtIn: Bool = false, compact: Bool = false) {
@@ -228,7 +252,7 @@ extension Workspace {
         if prefs.custom && !builtIn {
             do {
                 let spec = try prefs.launch(item?.path)
-                send(["--from", key.pane, "tab", "tool", "--value", spec, "--name", title])
+                send(["--from", key.pane, "tab", "tool", "--value", spec, "--name", title, "--cwd", key.directory])
             } catch { self.error = error.localizedDescription }
             return
         }
@@ -246,17 +270,17 @@ extension Workspace {
             showTreeForFile = (key.host, key.directory, path)
         }
         let fill = origin?.type == "editor" && origin?.source.isEmpty == true && !path.isEmpty
-        send(["--from", key.pane, fill ? "choose" : "tab", "editor", "--value", path])
+        send(["--from", key.pane, fill ? "choose" : "tab", "editor", "--value", path, "--cwd", key.directory])
     }
 
-    func openReview(from selector: Node? = nil) {
-        guard let pane = selector ?? state?.pane else { return }
-        if pane.type == "review" {
+    func openReview(from source: Node? = nil) {
+        guard let pane = source ?? state?.pane else { return }
+        let key = ProjectKey(pane, directory: source == nil ? state?.project.directory : nil)
+        if pane.type == "review" && key.directory == pane.directory {
             reviewRefresh += 1
             return
         }
-        if selector != nil, pane.id != state?.pane.id { focus(pane.id) }
-        let key = ProjectKey(pane)
+        if pane.id != state?.pane.id { focus(pane.id) }
         guard openingReview != key else { return }
         openingReview = key
         Task {
@@ -265,9 +289,13 @@ extension Workspace {
                 let reply = try await ProjectService(key).request("root")
                 guard openingReview == key, state?.tab.root.leaves.contains(where: { $0.id == key.pane }) == true,
                       let directory = reply.repo else { return }
-                send(["--from", key.pane, selector == nil ? "tab" : "choose", "review", "--cwd", directory])
+                send(["--from", key.pane, pane.type == "selector" ? "choose" : "tab", "review", "--cwd", directory])
             } catch {
-                if openingReview == key && state?.pane.id == key.pane { self.error = error.localizedDescription }
+                guard openingReview == key, state?.tab.root.leaves.contains(where: { $0.id == key.pane }) == true else { return }
+                if (error as? ProjectError)?.outsideRepository == true {
+                    openingReview = nil
+                    openFolder(key, for: .review)
+                } else { self.error = error.localizedDescription }
             }
         }
     }

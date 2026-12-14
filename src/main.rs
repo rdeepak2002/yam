@@ -19,14 +19,27 @@ fn main() -> Result<()> {
         Some("serve") => server::serve(root),
         Some("project" | "language") => {
             let state = server::load(&root)?;
-            let pane = state
+            let mut pane = state
                 .pane(args.get(1).context("Specify a project pane")?)
-                .context("Project pane closed")?;
+                .context("Project pane closed")?
+                .clone();
+            // The folder menu can request Changes for this machine's pinned
+            // project without changing the running shell's working directory.
+            if args[0] == "project"
+                && let Some(folder) = state
+                    .spaces
+                    .iter()
+                    .find(|s| s.tabs.iter().any(|t| t.root.pane(&pane.id).is_some()))
+                    .and_then(|s| s.directories.get(&pane.host))
+                && args.get(2) == Some(folder)
+            {
+                pane.cwd.clone_from(folder);
+            }
             anyhow::ensure!(
                 args.get(2) == Some(&pane.cwd) && args.get(3) == Some(&pane.host),
                 "The active project changed. Refresh to continue."
             );
-            session::project(pane, args[0] == "language")
+            session::project(&pane, args[0] == "language")
         }
         Some("forward") => {
             let state = server::load(&root)?;

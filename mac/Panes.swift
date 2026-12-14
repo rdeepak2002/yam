@@ -153,9 +153,12 @@ struct PaneTree: View {
                 let available = max(1, (down ? proxy.size.height : proxy.size.width) - 9)
                 let a = parts[0].minimumSpan(vertical: down, sizes: workspace.minimums)
                 let b = parts[1].minimumSpan(vertical: down, sizes: workspace.minimums)
-                let span = max(available, a + b)
-                let minimum = max(0.02, min(0.98, a / span))
-                let maximum = max(minimum, min(0.98, 1 - b / span))
+                // If native windows cannot all fit, scale their captures. Locking
+                // the ratio to a/(a+b) would leave no room to move the divider.
+                let fallback = min(available * 0.25, down ? 115 : 235)
+                let crowded = a + b >= available
+                let minimum = max(0.02, (crowded ? fallback : a) / available)
+                let maximum = min(0.98, 1 - (crowded ? fallback : b) / available)
                 let ratio = max(minimum, min(maximum, liveRatio ?? node.ratio?.value ?? 0.5))
                 let first = (available * ratio).rounded()
                 let layout = down ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))

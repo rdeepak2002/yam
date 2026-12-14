@@ -60,6 +60,27 @@ enum Chrome {
         }
     }
 
+    // Whole-window attachments do not carry a Chrome tab ID. Only borrow
+    // the bounds API when exactly one browser window matches this frame.
+    static func windowNumber(matching source: WindowSource) -> Int? {
+        guard let frame = source.frame, let windows = try? run("""
+            set results to {}
+            repeat with win in windows
+                set end of results to {id of win as integer, bounds of win}
+            end repeat
+            return results
+            """), windows.numberOfItems > 0 else { return nil }
+        let matches = (1...windows.numberOfItems).compactMap { index -> Int? in
+            guard let row = windows.atIndex(index), let rect = row.atIndex(2),
+                  let number = row.atIndex(1)?.int32Value,
+                  abs(frame.minX - coordinate(rect, 1)) < 4, abs(frame.minY - coordinate(rect, 2)) < 4,
+                  abs(frame.maxX - coordinate(rect, 3)) < 4, abs(frame.maxY - coordinate(rect, 4)) < 4
+            else { return nil }
+            return Int(number)
+        }
+        return matches.count == 1 ? matches.first : nil
+    }
+
     private static func windowScript(_ window: Int, _ script: String) -> String {
         """
         set win to window id \(window)

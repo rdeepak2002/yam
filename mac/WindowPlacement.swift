@@ -27,7 +27,7 @@ final class WindowPlacement {
     private(set) var applied: CGRect?
     private var request: CGRect?
     private var parking: (target: AXUIElement, attribute: CFString)?
-    private(set) var minimum = CGSize.zero
+    let minimum: CGSize
     private var webArea: AXUIElement?
     private func attribute(_ name: String, of node: AXUIElement? = nil) -> String? {
         var item: CFTypeRef?
@@ -147,7 +147,18 @@ final class WindowPlacement {
         element = target
         original = frame
         id = source.window
-        chromeWindow = source.bundle == Permission.chromeID ? source.browserWindow : nil
+        // A temporary AX size mismatch is not a minimum. In particular, Chrome
+        // often reports its previous size while a native resize is in flight.
+        if source.bundle == Permission.chromeID {
+            chromeWindow = source.browserWindow ?? Chrome.windowNumber(matching: source)
+            minimum = CGSize(width: 500, height: 0)
+        } else {
+            chromeWindow = nil
+            var writable = DarwinBoolean(false)
+            let known = AXUIElementIsAttributeSettable(target, kAXSizeAttribute as CFString, &writable) == .success
+            minimum = (known && !writable.boolValue) || source.bundle == "com.apple.calculator"
+                ? frame.size : .zero
+        }
     }
 
     private static func frame(of element: AXUIElement) -> CGRect? {
@@ -248,10 +259,6 @@ final class WindowPlacement {
         }
         applied = Self.frame(of: element)
         if let rect = applied {
-            if chromeWindow == nil {
-                if abs(rect.width - target.width) > 1 { minimum.width = rect.width }
-                if abs(rect.height - target.height) > 1 { minimum.height = rect.height }
-            }
             // The pane may be at a screen edge or part of a nested split
             // whose aggregate minimum is larger than the workspace.
             let outer = CGRect(x: window.frame.minX, y: primary.frame.height - window.frame.maxY,

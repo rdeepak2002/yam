@@ -7,6 +7,9 @@ struct WorkspaceSnapshot: Decodable {
     var space: Space { spaces.first { $0.id == active } ?? spaces[0] }
     var tab: Tab { space.selected }
     var pane: Node { tab.selected }
+    var project: ProjectKey {
+        ProjectKey(pane, directory: pane.type == "selector" ? nil : space.directories?[pane.machine])
+    }
     var panes: [Node] { spaces.flatMap { $0.tabs.flatMap { $0.root.leaves } } }
     var attention: [Node] { panes.filter { !$0.message.isEmpty } }
 }
@@ -14,6 +17,7 @@ struct WorkspaceSnapshot: Decodable {
 struct Space: Decodable, Identifiable {
     let id, name, active: String
     let tabs: [Tab]
+    let directories: [String: String]?
     let comments: [ReviewComment]?
     var selected: Tab { tabs.first { $0.id == active } ?? tabs[0] }
 }
@@ -131,7 +135,6 @@ final class Workspace: ObservableObject {
 
     init() {
         if let layout = settings.layout {
-            minimums = layout.minimums
             sidebar = layout.sidebar == nil ? nil : "Spaces"
             sidebarWidth = min(440, max(160, layout.width))
             collapsed = layout.collapsed
@@ -152,7 +155,7 @@ final class Workspace: ObservableObject {
         guard state != nil, let window else { return }
         let frame = window.styleMask.contains(.fullScreen) ? settings.layout?.frame ?? "" : window.frameDescriptor
         let layout = WorkspaceLayout(frame: frame, sidebar: sidebar, width: sidebarWidth,
-                                     collapsed: collapsed, zoom: zoom, minimums: minimums)
+                                     collapsed: collapsed, zoom: zoom)
         if layout != settings.layout { settings.layout = layout }
     }
 
@@ -274,12 +277,13 @@ final class Workspace: ObservableObject {
                 updateBadge()
             }
             if oldValue.fitApps != settings.fitApps {
+                if !settings.fitApps { minimums.removeAll() }
                 for case let view as EmbeddedWindow in views.values { view.fit() }
             }
         }
     }
     @Published var connections = [String: Connection]()
-    @Published var minimums = [String: CGSize]() { didSet { scheduleLayoutSave() } }
+    @Published var minimums = [String: CGSize]()
     @Published var state: WorkspaceSnapshot?
     @Published var error: String?
     @Published var sidebar: String? = "Spaces" { didSet { scheduleLayoutSave() } }
@@ -451,7 +455,7 @@ final class Workspace: ObservableObject {
             // Chrome refuses widths below 500 pt on the current test machine.
             // Reserve that width before the first native frame arrives.
             for pane in panes where minimums[pane.id] != CGSize(width: 500, height: 0)
-                && (settings.browserEngine(pane.id) == .chrome || pane.appSource?.browserWindow != nil) {
+                && (settings.browserEngine(pane.id) == .chrome || pane.appSource?.bundle == Permission.chromeID) {
                 minimums[pane.id] = CGSize(width: 500, height: 0)
             }
         }

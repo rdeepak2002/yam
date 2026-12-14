@@ -2,7 +2,7 @@ use crate::review::{Comment, Feedback};
 use anyhow::{Context, Result, bail, ensure};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 use uuid::Uuid;
 
@@ -273,6 +273,10 @@ pub enum Action {
     Cwd {
         path: String,
     },
+    /// Pin a folder for new panels on the selected machine. Omit it to follow the active panel.
+    SpaceCwd {
+        path: Option<String>,
+    },
     Title {
         title: String,
     },
@@ -515,6 +519,8 @@ pub struct Space {
     work_title: String,
     pub active: String,
     pub tabs: Vec<Tab>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub directories: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub comments: Vec<Comment>,
 }
@@ -528,6 +534,7 @@ impl Space {
             work_title: String::new(),
             active: tab.id.clone(),
             tabs: vec![tab],
+            directories: BTreeMap::new(),
             comments: vec![],
         }
     }
@@ -969,6 +976,14 @@ impl Workspace {
                     .find(|space| space.id == self.active)
                     .unwrap();
 
+                // A selector already has its own resolved folder, including any
+                // one-off change. A new space starts without the previous pins.
+                if matches!(request.command, Action::Tab(_) | Action::Split(_))
+                    && preset.cwd.is_none()
+                    && let Some(path) = space.directories.get(&pane.host)
+                {
+                    pane.cwd.clone_from(path);
+                }
                 // Resolve duplicates here, while processing the request. Two rapid
                 // clicks and simultaneous agent requests may see the same UI snapshot.
                 if !matches!(request.command, Action::Space(_))
@@ -1079,6 +1094,32 @@ impl Workspace {
             Action::Cwd { path } => {
                 ensure!(!path.is_empty(), "Provide a folder");
                 self.pane_mut(&key)?.cwd.clone_from(path);
+            }
+            Action::SpaceCwd { path } => {
+                let pane = self.pane_mut(&key)?;
+                let host = pane.host.clone();
+                if let Some(path) = path {
+                    ensure!(
+                        path == "~" || path.starts_with("~/") || path.starts_with('/'),
+                        "Enter a full path or a path beginning with ~/"
+                    );
+                    if pane.kind == Kind::Selector {
+                        pane.cwd.clone_from(path);
+                    }
+                }
+                let space = self
+                    .spaces
+                    .iter_mut()
+                    .find(|s| s.tabs.iter().any(|t| t.root.pane(&key).is_some()))
+                    .context("Unknown space")?;
+                match path {
+                    Some(path) => {
+                        space.directories.insert(host, path.clone());
+                    }
+                    None => {
+                        space.directories.remove(&host);
+                    }
+                }
             }
             Action::Title { title } | Action::Caption { title } => {
                 let pane = self.pane_mut(&key)?;
@@ -1381,6 +1422,31 @@ mod tests {
         run(&mut state, &["--from", &remote, "preview", route])?;
         assert_eq!(state.selected().id, preview);
         assert!(run(&mut state, &["preview", "http://user:pass@host/"]).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn space_folders_survive_restore_and_respect_machine_and_panel_overrides() -> Result<()> {
+        let mut state = Workspace::new("/running");
+        let first = state.selected().id.clone();
+        run(&mut state, &["space-cwd", "/new folder"])?;
+        assert_eq!(state.selected().cwd, "/running");
+        run(&mut state, &["split", "shell", "--ssh", "build"])?;
+        assert_eq!(state.selected().cwd, "~");
+        run(&mut state, &["space-cwd", "~/work"])?;
+        state = serde_json::from_slice(&serde_json::to_vec(&state)?)?;
+        run(&mut state, &["tab", "selector"])?;
+        assert_eq!(state.selected().cwd, "~/work");
+        run(&mut state, &["cwd", "~/other"])?;
+        run(&mut state, &["choose", "shell"])?;
+        assert_eq!(state.selected().cwd, "~/other");
+        run(&mut state, &["tab", "shell", "--local"])?;
+        assert_eq!(state.selected().cwd, "/new folder");
+        run(&mut state, &["split", "shell", "--cwd", "/specific"])?;
+        assert_eq!(state.selected().cwd, "/specific");
+        run(&mut state, &["space-cwd"])?;
+        run(&mut state, &["--from", &first, "tab", "shell"])?;
+        assert_eq!(state.selected().cwd, "/running");
         Ok(())
     }
 
