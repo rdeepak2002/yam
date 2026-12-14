@@ -2,7 +2,6 @@
 """Portable tmux-side adapter. The same file runs on macOS and SSH hosts."""
 import json
 import os
-import select
 import shlex
 from pathlib import Path
 import shutil
@@ -11,6 +10,7 @@ import sys
 import time
 import uuid
 import recovery
+from controls import Controls
 from recovery import atomic
 
 root = Path(__file__).resolve().parents[1]
@@ -19,6 +19,7 @@ uuid.UUID(pane)
 tmux = ["tmux", "-L", "yam-" + pane]
 driver = root / "bin" / "yam"
 record = root / "conversation"
+controls = Controls(root)
 preset = json.loads((root / "preset.json").read_text())
 
 
@@ -26,14 +27,7 @@ def emit(args):
     if preset["local"]:
         executable = os.environ["YAM_EXECUTABLE"]
         os.execv(executable, [executable, "--from", pane, *args])
-    enqueue(args)
-
-
-def enqueue(args):
-    # Harness callbacks must not wait for an SSH round trip, or for the Mac
-    # to reopen. The observer drains these on its next connection.
-    event = root / ("event-%020d-%s" % (time.time_ns(), uuid.uuid4().hex))
-    atomic(event, json.dumps(args))
+    controls.enqueue(args)
 
 
 def attach():
@@ -96,8 +90,7 @@ def observe():
     previous_mouse = None
     check_identity = 0
     saved = None
-    parent = os.getppid()
-    while parent != 1 and os.getppid() == parent:
+    for _ in controls.samples(os.environ["YAM_GENERATION"]):
         info = subprocess.run([*tmux, "display-message", "-p", "-t", "main",
                                "#{pane_current_command}\t#{pane_tty}\t#{alternate_on}\t#{window_activity}:#{history_size}:"
                                "#{cursor_x}:#{cursor_y}\t#{mouse_any_flag}#{mouse_standard_flag}"
@@ -128,32 +121,6 @@ def observe():
             if previous is not None or preset["cwd"] == "~":
                 print(json.dumps(["cwd", cwd]), flush=True)
             previous = cwd
-        for event in sorted(root.glob("event-*-*")):
-            print(event.read_text(), flush=True)
-            event.unlink(missing_ok=True)
-        if select.select([sys.stdin], [], [], 1.2)[0]:
-            line = sys.stdin.readline()
-            if not line:
-                return
-            token, data = json.loads(line)
-            atomic(root / ("reply-" + str(uuid.UUID(token))), json.dumps(data))
-
-
-def remote_request(args):
-    token = str(uuid.uuid4())
-    reply = root / ("reply-" + token)
-    inspect = args == ["inspect"]
-    emit(["_inspect", token] if inspect else ["_request", token, *args])
-    for _ in range(150):
-        if reply.is_file():
-            data = json.loads(reply.read_text())
-            reply.unlink(missing_ok=True)
-            if "error" in data:
-                sys.exit(data["error"])
-            print(json.dumps(data) if inspect else data["pane"])
-            return
-        time.sleep(0.1)
-    sys.exit("YAM is offline. Reconnect the pane and retry.")
 
 
 def codex_event(event):
@@ -162,7 +129,7 @@ def codex_event(event):
     if thread:
         atomic(record, str(uuid.UUID(thread)))
     if event.get("type") == "agent-turn-complete":
-        enqueue(["notify", "--if-idle", "Codex finished its turn"])
+        controls.enqueue(["notify", "--if-idle", "Codex finished its turn"])
 
 
 def claude_hooks():
@@ -260,7 +227,11 @@ def main(args):
         import workspace_tools
         workspace_tools.serve(driver, preset["local"])
     elif args == ["inspect"] and not preset["local"]:
-        remote_request(args)
+        controls.request(args)
+    elif args == ["clear"] or (len(args) == 2 and args[0] == "notify" and not args[1].startswith("-")):
+        # A question should survive closing the UI, just like turn callbacks.
+        controls.enqueue(args)
+        print("Queued for this pane.")
     elif args and args[0] == "_codex":
         codex_event(json.loads(args[1]) if len(args) > 1 else json.load(sys.stdin))
     elif len(args) == 2 and args[0] == "_activity":
@@ -270,7 +241,7 @@ def main(args):
             "claude-input": ["notify", "Claude needs your input"],
             "pi-finished": ["notify", "--if-idle", "Pi finished its turn"],
         }
-        enqueue(actions[args[1]])
+        controls.enqueue(actions[args[1]])
     elif not args:
         print(preset["instructions"])
     else:
@@ -280,7 +251,7 @@ def main(args):
                 sys.exit("Directory unavailable on this machine. Create the folder first.")
             args[1] = str(folder.resolve(strict=True))
         if not preset["local"] and args[0] in ("cwd", "split", "tab", "space", "app", "preview", "browser", "title", "notify", "clear"):
-            remote_request(args)
+            controls.request(args)
         else:
             emit(args)
 

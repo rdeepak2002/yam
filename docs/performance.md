@@ -14,6 +14,25 @@ A divider drag used to decode a new copy of every space and publish the entire w
 
 One paired run on an Apple M1 Pro, macOS 26.5.2, 1300 × 810 pt at 2×. Release builds starting from `e607970`. The divider command took 15.2 → 15.0 ms at the median and 21.8 → 17.2 ms at the 95th percentile, including starting the CLI and receiving a reply. This measures command handling. Rendering, monitor latency and perceived typing speed require separate measurements. The CPU change during resize was about 34% relative. The small increase on restore is within the range that needs repeated runs before drawing conclusions.
 
+## SSH command latency
+
+A Linux agent ran eight sequential `yam inspect` commands while its pane was attached to the Mac. Each measurement includes starting the adapter, requesting workspace metadata, decoding the reply and checking the returned pane ID. The terminal was already connected. With periodic sampling alone the median was 1,283 ms (1,077–1,377 ms). Waking the observer on enqueue reduced the median to 180.5 ms (174–220 ms). These are two short runs over the same SSH route. Network and process startup times vary.
+
+To repeat, execute this inside a disposable YAM SSH terminal before and after a change.
+
+```sh
+python3 - <<'PY'
+import json, os, statistics, subprocess, time
+samples = []
+for _ in range(8):
+    start = time.monotonic()
+    state = json.loads(subprocess.check_output(["yam", "inspect"]))
+    assert state["your_pane"] == os.environ["YAM_PANE"]
+    samples.append(round(1000 * (time.monotonic() - start)))
+print(samples, "median", statistics.median(samples), "ms")
+PY
+```
+
 ## Repeat the comparison
 
 For a reattachment check, alternate between a fixed-size app pane and a selector tab 30 times. In a debug build on macOS 26.5.2 the host had 25 open file descriptors while attached both before and after the run. Samples every five cycles on the other tab all had 19. Attached resident memory changed from 128,224 to 132,752 KiB. The image returned after the last switch. These short samples check stream teardown and reconnection. Longer runs and multiple displays still need measurement.

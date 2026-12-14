@@ -63,6 +63,8 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ### Terminals, remote machines and recovery
 
+- [x] Reconnect agent controls independently while the terminal stays usable. Verified loss of the control process, reattachment to the original shell, hangup cleanup, and cold resume locally and on SSH. On SSH, checked concurrent inspections, expiry and cancellation during a disconnect, and delivery of a pending question on return. The packaged app showed and dismissed the reconnect indicator during live input.
+
 - [x] Persist individual shell history and scrollback without replaying commands. Exercise terminal Neovim sessions including files, splits, tabs, cursor, modified text and safe recovery after loss of process state.
 - [x] Restore the last WebKit page, including navigation from the original address, history and scroll where possible. Reopen Chrome by URL if the live tab is gone. Keep native panes alive while their YAM pane exists. Persist structured app launches including Blender project paths. Do not discard a pane when the app exits.
 

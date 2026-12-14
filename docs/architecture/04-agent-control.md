@@ -23,6 +23,16 @@ Codex and Claude also receive a private [stdio MCP server](https://modelcontextp
 
 Local commands inherit a pane ID. An SSH adapter writes individual requests to the private session directory. A second SSH process reads the queue and returns scoped inspection replies or a compact success or error for individual commands over its input stream. Only the caller’s pane ID or the newly selected destination ID is returned for a successful change. This avoids a second round of discovery. A remote caller cannot override the caller ID. Inspection excludes other spaces, terminal contents, executable arguments, window handles, URL credentials and URL queries. Titles, project paths and URL paths in the same space are visible. Use separate spaces for separate trust domains.
 
+### Delivery during a disconnect
+
+The host adapter keeps the event queue on the machine running the pane. Writing a byte to a private named pipe wakes the observer. Normal terminal status sampling still runs every 1.2 seconds and drains events if the pipe is unavailable. Each observer checks the deployment generation before draining work. The reply reader handles partial records and several responses arriving together.
+
+A remote CLI awaiting a response locks its private reply file. On a normal timeout it removes its queue entry. If it exits abruptly, the OS releases the lock and the observer discards the abandoned request. A command can already have reached the Mac before a response is lost. Check `yam inspect` before retrying. YAM makes no guarantee of exactly-once delivery across a disconnect.
+
+Turn callbacks, `yam notify "Question"` and `yam clear` are queued without waiting for a response. Reopening a workspace can surface a pending question. An automatic completion must leave an existing question in place. Closing the pane explicitly removes the queue with the session.
+
+### Application ownership
+
 A remote app request accepts only an installed app name or identifier. The local CLI additionally accepts a document or an HTTP(S) address. The native host uses Launch Services and attempts to start the app without activation. Window identity is ephemeral. Store the launch description independently of the active capture so a new source can be bound after a crash. Avoid guessing among multiple matches. Retry is bounded to prevent a crash loop. A missing or ambiguous document requires a new choice. Unsaved app state may require that application's recovery mechanism.
 
 The Mac QA run used a local Claude agent and a Codex agent on SSH. Each opened the requested web application from a natural-language prompt with an unrelated space active. Both received one-time tool approval. The pages rendered and responded to Check connection on Darwin and Linux respectively. Codex also [reported its active browser and hosts](../agent-inspection.png). A fresh local Codex session also opened the WebKit preview after one-time tool approval. Run `python3 tests/mcp.py` for negotiation and argument validation.

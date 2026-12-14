@@ -391,9 +391,10 @@ final class Workspace: ObservableObject {
                 if let error = event.error { self.error = error }
                 if let connection = event.connection {
                     connections[connection.id] = connection
-                    if connection.phase != "ready" {
+                    if connection.phase != "ready" && connection.phase != "controls" {
                         agents.removeValue(forKey: connection.id)
-                    } else if state?.panes.first(where: { $0.id == connection.id })?.message == TerminalView.exitMessage {
+                    } else if connection.phase == "ready",
+                              state?.panes.first(where: { $0.id == connection.id })?.message == TerminalView.exitMessage {
                         send(["--from", connection.id, "clear", "--if-message", TerminalView.exitMessage])
                     }
                 }

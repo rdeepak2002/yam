@@ -7,8 +7,10 @@ from pathlib import Path
 import pty
 import select
 import shlex
+import signal
 import subprocess
 import tempfile
+import threading
 import time
 
 executable = Path(os.environ.get("YAM_TEST_EXECUTABLE", "target/debug/yam")).resolve()
@@ -34,9 +36,18 @@ def cli(*args):
 @contextlib.contextmanager
 def server():
     child = subprocess.Popen([executable, "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    connections = []
+
+    def drain():
+        for line in child.stdout:
+            if status := json.loads(line).get("connection"):
+                connections.append(status["phase"])
+
     try:
         assert "state" in json.loads(child.stdout.readline())
-        yield
+        reader = threading.Thread(target=drain, daemon=True)
+        reader.start()
+        yield connections
     finally:
         child.stdin.close()
         assert child.wait(timeout=5) == 0
@@ -59,7 +70,7 @@ def attached(pane, marker=b"yam_probe_ready"):
 
     try:
         wait_for(ready, "test process")
-        yield
+        yield child
     finally:
         os.close(master)
         try:
@@ -67,6 +78,60 @@ def attached(pane, marker=b"yam_probe_ready"):
         except subprocess.TimeoutExpired:
             child.terminate()
             child.wait(timeout=5)
+
+
+def interrupt_controls(attachment, host):
+    # Signal only the observer that is a direct child of this test's
+    # attachment. Its interactive SSH sibling uses -tt, never -T.
+    pattern = r"ssh -T .*_observe" if host else r"/driver\.py yam _observe$"
+    matches = run("pgrep", "-P", str(attachment.pid), "-f", pattern).stdout.split()
+    assert len(matches) == 1
+    os.kill(int(matches[0]), signal.SIGTERM)
+
+
+def check_offline_requests(host, folder):
+    # Keep tmux alive with both Mac connections closed. One requester
+    # times out, another dies, and only the durable callback should arrive.
+    script = """
+import subprocess, sys, time
+from pathlib import Path
+root = Path(sys.argv[1])
+driver = root / "bin/yam"
+cancelled = subprocess.Popen([driver, "app", "Cancelled Probe"])
+try:
+    for _ in range(100):
+        if any(root.glob("event-*")):
+            break
+        time.sleep(0.05)
+    else:
+        raise AssertionError("No queued request")
+finally:
+    cancelled.terminate()
+    cancelled.wait(timeout=3)
+expired = subprocess.run([driver, "tab", "shell"], capture_output=True, timeout=20)
+assert expired.returncode and b"offline" in expired.stderr
+subprocess.run([driver, "notify", "Approve the test preview?"], timeout=3, check=True)
+subprocess.run([driver, "_activity", "claude-finished"], timeout=3, check=True)
+"""
+    subprocess.run(["ssh", "-oBatchMode=yes", "--", host, shlex.join(["python3", "-", folder])],
+                   text=True, input=script, timeout=36, check=True)
+
+
+def check_concurrent_requests(machine, folder, pane):
+    batch = """
+import json, subprocess, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+driver = root / "bin/yam"
+jobs = [subprocess.Popen([driver, "inspect"], stdout=subprocess.PIPE) for _ in range(6)]
+for job in jobs:
+    data, _ = job.communicate(timeout=10)
+    assert job.returncode == 0 and json.loads(data)["your_pane"] == sys.argv[2]
+assert not list(root.glob("reply-*"))
+"""
+    result = machine("python3", "-c", batch, folder, pane)
+    assert result.returncode == 0, result.stderr
+    print("Six simultaneous SSH inspections passed", flush=True)
 
 
 def exercise(host):
@@ -100,7 +165,7 @@ def exercise(host):
         session = ["tmux", "-L", "yam-" + pane]
         folder = ".yam-session-" + pane
         try:
-            with server(), attached(pane):
+            with server() as connections, attached(pane) as attachment:
                 if not host and executable.with_name("tmux").is_file():
                     external = subprocess.check_output(
                         [executable, "capture", pane], text=True, timeout=5,
@@ -111,6 +176,14 @@ def exercise(host):
                 cli("send", pane, "yam _activity started; yam _activity claude-finished", "--enter")
                 wait_for(lambda: alert() == "Claude finished its turn", "queued turn callback")
                 print("Agent control and queued notification passed", flush=True)
+                cli("--from", pane, "clear")
+                assert alert() == ""
+                interrupt_controls(attachment, host)
+                cli("send", pane, 'echo "still-$YAM_PROBE"; yam _activity pi-finished', "--enter")
+                wait_for(lambda: "still-alive" in capture(), "surviving interactive terminal")
+                wait_for(lambda: alert() == "Pi finished its turn", "independent control reconnect")
+                assert connections[-3:] == ["ready", "controls", "ready"], connections
+                print("Controls reconnected with the same shell still running", flush=True)
                 request = json.dumps({"id": 1, "jsonrpc": "2.0", "method": "tools/call",
                                       "params": {"name": "inspect"}})
                 verify = ('import json,sys,os; m=json.load(sys.stdin); '
@@ -179,10 +252,28 @@ def exercise(host):
                 assert browser["value"] == "https://example.org/demo?test=1#sheet"
                 cli("close", browser["id"])
                 print("Project root, editor placement, acknowledgement and reuse passed", flush=True)
+                if host:
+                    check_concurrent_requests(machine, folder, pane)
                 # Leave the readiness line in the viewport after the long tool calls.
                 cli("send", pane, "clear; echo yam_probe_''ready", "--enter")
                 wait_for(lambda: "yam_probe_ready" in capture(), "ready marker")
+                clients = run("pgrep", "-P", str(attachment.pid)).stdout.split()
+                assert len(clients) == 2
+                attachment.send_signal(signal.SIGHUP)
+                assert attachment.wait(timeout=4) == 0
+                for pid in clients:
+                    assert run("ps", "-p", pid, "-o", "pid=", check=False).stdout.strip() == ""
+            wait_for(lambda: machine(*session, "display-message", "-p", "-t", "main",
+                                     "#{session_attached}").stdout.strip() == "0", "detached session")
+            print("Hangup reaped both clients and left a detached session", flush=True)
+            if host:
+                check_offline_requests(host, folder)
             with server(), attached(pane):
+                if host:
+                    wait_for(lambda: alert() == "Approve the test preview?", "durable notification")
+                    assert json.loads(cli("list"))["spaces"][0]["tabs"][-1]["root"]["id"] == pane
+                    check_concurrent_requests(machine, folder, pane)
+                    print("Expired and cancelled requests skipped, durable callback delivered", flush=True)
                 cli("send", pane, 'echo "marker-$YAM_PROBE"', "--enter")
                 wait_for(lambda: "marker-alive" in capture(), "surviving shell")
                 print("Reattach after UI restart passed", flush=True)

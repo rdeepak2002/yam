@@ -1,16 +1,21 @@
 use crate::server;
 use crate::workspace::{Action, Pane, Workspace};
 use anyhow::{Context, Result, bail, ensure};
+use signal_hook::{
+    consts::{SIGCHLD, SIGHUP, SIGTERM},
+    iterator::Signals,
+};
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::thread;
 use std::time::Duration;
 
 const DRIVER: &str = include_str!("../runtime/driver.py");
+const CONTROLS: &str = include_str!("../runtime/controls.py");
 const RECOVERY: &str = include_str!("../runtime/recovery.py");
 const TOOLS: &str = include_str!("../runtime/workspace_tools.py");
 const NEOVIM: &str = include_str!("../runtime/nvim.lua");
@@ -139,6 +144,8 @@ printf %s {} > "$YAM_DIR/bin/workspace_tools.py.tmp"
 mv "$YAM_DIR/bin/workspace_tools.py.tmp" "$YAM_DIR/bin/workspace_tools.py"
 printf %s {} > "$YAM_DIR/bin/recovery.py.tmp"
 mv "$YAM_DIR/bin/recovery.py.tmp" "$YAM_DIR/bin/recovery.py"
+printf %s {} > "$YAM_DIR/bin/controls.py.tmp"
+mv "$YAM_DIR/bin/controls.py.tmp" "$YAM_DIR/bin/controls.py"
 printf %s {} > "$YAM_DIR/nvim.lua.tmp"
 mv "$YAM_DIR/nvim.lua.tmp" "$YAM_DIR/nvim.lua"
 printf %s {} > "$YAM_DIR/bin/pi.js.tmp"
@@ -159,6 +166,7 @@ export TERM=xterm-256color
 exec "$YAM_DIR/bin/yam" _attach"#,
         quote(TOOLS),
         quote(RECOVERY),
+        quote(CONTROLS),
         quote(NEOVIM),
         quote(PI_ACTIVITY),
         quote(DRIVER),
@@ -171,11 +179,23 @@ exec "$YAM_DIR/bin/yam" _attach"#,
     Ok(script)
 }
 
-fn observe(root: &Path, pane: &Pane, generation: uuid::Uuid) -> Result<std::process::Child> {
+// This guard owns only an attach client or its observer. The detached
+// tmux server and the programs running inside it have separate lifetimes.
+struct AttachmentProcess(Child);
+
+impl Drop for AttachmentProcess {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+fn observe(root: &Path, pane: &Pane, generation: uuid::Uuid) -> Result<AttachmentProcess> {
     // A reconnect can race with deployment if a previous driver is still on disk.
     let script = format!(
         r#"for attempt in {{1..80}}; do
     if test "$(cat "$YAM_DIR/generation" 2>/dev/null)" = '{generation}' && tmux -L "yam-$YAM_PANE" has-session -t main 2>/dev/null; then
+        export YAM_GENERATION='{generation}'
         exec "$YAM_DIR/bin/yam" _observe
     fi
     sleep 0.2
@@ -202,11 +222,10 @@ done"#
                 && op == "_inspect"
                 && uuid::Uuid::try_parse(token).is_ok()
             {
-                if let Ok(info) = server::inspect(&root, &id) {
-                    let reply = serde_json::json!([token, info]);
-                    if writeln!(input, "{reply}").is_err() {
-                        break;
-                    }
+                let info = server::inspect(&root, &id)
+                    .unwrap_or_else(|error| serde_json::json!({"error": error.to_string()}));
+                if writeln!(input, "{}", serde_json::json!([token, info])).is_err() {
+                    break;
                 }
                 continue;
             }
@@ -248,7 +267,51 @@ done"#
             }
         }
     });
-    Ok(child)
+    Ok(AttachmentProcess(child))
+}
+
+// A terminal and its event stream use independent SSH connections. Wait
+// without polling and keep the PTY alive if just the event stream drops.
+fn run_attached(
+    root: &Path,
+    pane: &Pane,
+    generation: uuid::Uuid,
+    mut client: AttachmentProcess,
+    signals: &mut Signals,
+    report: impl Fn(&str, u64),
+) -> Result<Option<ExitStatus>> {
+    let mut delay = 1;
+    loop {
+        let started = std::time::Instant::now();
+        if let Ok(mut observer) = observe(root, pane, generation) {
+            loop {
+                // Signals can coalesce. Always check both children.
+                if let Some(status) = client.0.try_wait()? {
+                    return Ok(Some(status));
+                }
+                if observer.0.try_wait()?.is_some() {
+                    break;
+                }
+                if signals.wait().any(|signal| signal != SIGCHLD) {
+                    return Ok(None);
+                }
+            }
+        }
+        if started.elapsed().as_secs() > 30 {
+            delay = 1;
+        }
+        report("controls", delay);
+        for _ in 0..delay * 5 {
+            if signals.pending().any(|signal| signal != SIGCHLD) {
+                return Ok(None);
+            }
+            if let Some(status) = client.0.try_wait()? {
+                return Ok(Some(status));
+            }
+            thread::sleep(Duration::from_millis(200));
+        }
+        delay = (delay * 2).min(8);
+    }
 }
 
 fn submit_event(root: &Path, id: &str, remote: bool, mut args: Vec<String>) -> Result<String> {
@@ -283,6 +346,7 @@ fn submit_event(root: &Path, id: &str, remote: bool, mut args: Vec<String>) -> R
 
 pub fn attach(root: &Path, pane: &Pane) -> Result<()> {
     ensure!(pane.kind.is_terminal(), "Expected a terminal pane");
+    let mut signals = Signals::new([SIGCHLD, SIGHUP, SIGTERM])?;
     let mut delay = 2;
     let report = |phase: &str, seconds: u64| {
         let _ = server::submit(
@@ -305,13 +369,11 @@ pub fn attach(root: &Path, pane: &Pane) -> Result<()> {
         let script = bootstrap(root, current, generation)?;
         report("connecting", 0);
         let started = std::time::Instant::now();
-        let mut client = shell(current, &script, true).spawn()?;
-        let mut observer = observe(root, current, generation).ok();
-        let status = client.wait()?;
-        if let Some(ref mut child) = observer {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
+        let client = AttachmentProcess(shell(current, &script, true).spawn()?);
+        let Some(status) = run_attached(root, current, generation, client, &mut signals, report)?
+        else {
+            return Ok(());
+        };
         if status.success() {
             report("ended", 0);
             return Ok(());
@@ -329,6 +391,9 @@ pub fn attach(root: &Path, pane: &Pane) -> Result<()> {
         );
         report("waiting", delay);
         for _ in 0..delay * 5 {
+            if signals.pending().any(|signal| signal != SIGCHLD) {
+                return Ok(());
+            }
             if fs::remove_file(&retry).is_ok() {
                 break;
             }

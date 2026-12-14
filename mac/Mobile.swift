@@ -34,7 +34,8 @@ final class MobileSharing {
                 guard selected.contains(node.id), node.isTerminal else { return nil }
                 let phase = workspace.connections[node.id]?.phase ?? "connecting"
                 return SharedPane(id: node.id, space: space.name, name: node.display,
-                    machine: node.machine, phase: phase, agent: workspace.agents[node.id],
+                    machine: node.machine, phase: phase == "controls" ? "Reconnecting agent controls" : phase,
+                    agent: workspace.agents[node.id],
                     alert: node.message.isEmpty ? nil : node.message, input: allowInput && phase == "ready",
                     spaceID: space.id, symbol: node.symbol)
             }

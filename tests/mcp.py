@@ -1,13 +1,41 @@
 """Protocol and argument boundaries. The real process path is exercised in sessions.py."""
+from contextlib import ExitStack
+import fcntl
 import io
 import json
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
+import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runtime"))
 import workspace_tools as mcp
+from controls import Controls
+
+
+class ControlReplies(unittest.TestCase):
+    def test_fragmented_utf8_and_batched_replies_skip_abandoned_caller(self):
+        with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
+            root = Path(directory)
+            controls = Controls(root)
+            first, stale, last = (str(uuid.uuid4()) for _ in range(3))
+            paths = [root / ("reply-" + token) for token in (first, stale, last)]
+            for path in (paths[0], paths[2]):
+                stream = stack.enter_context(path.open("x+b"))
+                fcntl.flock(stream, fcntl.LOCK_EX)
+            paths[1].touch()  # Process exited before collecting its reply.
+            records = [(first, {"title": "音楽"}), (stale, {}), (last, {"pane": "third"})]
+            wire = b"".join(json.dumps(record, ensure_ascii=False).encode() + b"\n"
+                            for record in records)
+            split = wire.index("音".encode()) + 1
+            controls._receive(wire[:split])
+            self.assertEqual(paths[0].read_bytes(), b"")
+            controls._receive(wire[split:])
+            self.assertEqual(json.loads(paths[0].read_bytes()), records[0][1])
+            self.assertFalse(paths[1].exists())
+            self.assertEqual(json.loads(paths[2].read_bytes()), records[2][1])
 
 
 class Tools(unittest.TestCase):

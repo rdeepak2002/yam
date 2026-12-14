@@ -12,6 +12,9 @@ struct ConnectionBanner: View {
                 if phase == "connecting" {
                     ProgressView().controlSize(.small)
                     Text(node.machine == "local" ? "Starting \(node.display)…" : "Connecting to \(node.machine)…")
+                } else if phase == "controls" {
+                    ProgressView().controlSize(.small)
+                    Text(node.machine == "local" ? "Reconnecting agent controls…" : "Reconnecting agent controls on \(node.machine)…")
                 } else if phase == "waiting", let connection {
                     Image(systemName: "network.slash").foregroundStyle(Ink.amber)
                     TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -30,7 +33,8 @@ struct ConnectionBanner: View {
             .font(.system(size: 12)).padding(.vertical, 9).padding(.horizontal, 12)
             .background(Ink.chrome, in: RoundedRectangle(cornerRadius: 7))
             .overlay(RoundedRectangle(cornerRadius: 7).stroke(Ink.border))
-            .padding(10).onChange(of: phase) { retried = false }
+            .padding(10).allowsHitTesting(phase != "controls")
+            .onChange(of: phase) { retried = false }
         }
     }
 }

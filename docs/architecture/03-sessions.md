@@ -46,7 +46,27 @@ flowchart LR
 
 A surviving tmux server preserves process memory through a UI restart. After host restart the adapter can only recover what each program records. Codex reports a thread ID on turn completion. Some versions report a backend ID that differs from the one accepted by resume. Prefer a single matching conversation UUID from the lock and rollout filenames open in the pane's foreground Codex process. No transcript contents are read and YAM never picks the newest thread in a directory. Claude and Pi use explicit session IDs. Custom presets accept separate launch and resume commands. Ordinary shell startup restores the folder and [per-pane history, output and compatible editor checkpoints](06-terminal-recovery.md). A terminal's generated adapter and preset live under `~/.yam-session-<uuid>` on its own machine until the pane is closed.
 
+### Separate terminal and control connections
+
+The interactive client and pane observer each use their own SSH connection. A dropped observer used to leave a live shell with no agent controls. The attachment process now waits for child exits or a hangup using `signal-hook`. A control failure gets its own banner and retry delays of 1, 2, 4 and then 8 seconds. The live terminal keeps its shell and scrollback. A terminal outage uses the existing machine retry path. A hangup or termination reaps both clients. Only an explicit pane close stops the private tmux server.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Connecting
+    Connecting --> Ready: Observer attached
+    Ready --> Controls: Control connection lost
+    Controls --> Ready: New observer attached
+    Controls --> Waiting: Terminal connection lost
+    Ready --> Waiting: Terminal connection lost
+    Waiting --> Connecting: Retry
+    Ready --> Detached: Quit YAM
+    Controls --> Detached: Quit YAM
+    Detached --> Connecting: Reopen YAM
+```
+
 ### Evidence and limits
+
+- `tests/sessions.py` interrupts the control child alone and checks the UI events, a shell variable, queued notification and agent inspection. On local macOS and Linux over SSH, hangup removed both clients and left a live tmux session with zero attached clients. Reopening recovered that same shell. The subsequent cold test ends only the test server.
 
 - `python3 tests/sessions.py` and its `--ssh` variant exercised a live shell variable across a controller restart and a custom resume command after terminating only the fixture's tmux server. Check a new deployment token before the observer starts. Otherwise an old adapter can win a race with bootstrap over SSH.
 - In the December 13 Mac test, three presets in one directory recalled three distinct phrases after closing the QA app, ending their isolated tmux servers and reopening YAM. Codex 0.177.3, Claude Code 2.0.72 and Pi 0.80.10 were exercised. The Mac stayed running.

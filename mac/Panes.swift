@@ -69,7 +69,7 @@ struct Pane: View {
             NativePane(pane: node, workspace: workspace).id(node.id)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
-                .overlay(alignment: .top) {
+                .overlay(alignment: workspace.connections[node.id]?.phase == "controls" ? .topTrailing : .top) {
                     if node.isTerminal {
                         ConnectionBanner(node: node, connection: workspace.connections[node.id])
                     }

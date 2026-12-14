@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 
-def exercise(driver, recovery):
+def exercise(driver, recovery, controls):
     import os
     import tempfile
     import uuid
@@ -19,6 +19,7 @@ def exercise(driver, recovery):
         entry = tools / "driver.py"
         entry.write_text(driver)
         (tools / "recovery.py").write_text(recovery)
+        (tools / "controls.py").write_text(controls)
         record = root / "conversation"
         probe = root / "argv"
         # No login profile, real agent, approval changes or shell expansion.
@@ -66,7 +67,7 @@ if __name__ == "__main__":
     parser.add_argument("--ssh")
     host = parser.parse_args().ssh
     runtime = Path(__file__).resolve().parents[1] / "runtime"
-    files = [(runtime / name).read_text() for name in ("driver.py", "recovery.py")]
+    files = [(runtime / name).read_text() for name in ("driver.py", "recovery.py", "controls.py")]
     if host:
         source = Path(__file__).read_text().split('if __name__ ==', 1)[0]
         subprocess.run(["ssh", "-oBatchMode=yes", "--", host, "python3 -"],
