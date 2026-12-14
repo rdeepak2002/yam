@@ -3,7 +3,12 @@ import AppKit
 let source = URL(fileURLWithPath: "docs/yam.svg")
 let folder = URL(fileURLWithPath: ".build/YAM.iconset", isDirectory: true)
 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-guard let image = NSImage(contentsOf: source) else { fatalError("Unable to read the YAM symbol") }
+let artwork = try String(contentsOf: source, encoding: .utf8)
+// iOS clips the corners itself. Extend the background beneath the Mac outline.
+let fullBleed = artwork.replacingOccurrences(of: #"(?m)^\s*<rect .*?/>$"#, with: "", options: .regularExpression)
+    .replacingOccurrences(of: "</defs>", with: #"</defs><rect width="128" height="128" fill="url(#bg)"/>"#)
+guard let image = NSImage(data: Data(artwork.utf8)),
+      let phone = NSImage(data: Data(fullBleed.utf8)) else { fatalError("Unable to read the YAM symbol") }
 
 func render(_ pixels: Int, padding: Bool) -> Data {
     let context = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8,
@@ -12,11 +17,7 @@ func render(_ pixels: Int, padding: Bool) -> Data {
     let margin = padding ? (CGFloat(pixels) * 0.095).rounded() : 0
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
-    if !padding {
-        NSColor(srgbRed: 0.09, green: 0.11, blue: 0.22, alpha: 1).setFill()
-        NSRect(x: 0, y: 0, width: pixels, height: pixels).fill()
-    }
-    image.draw(in: NSRect(x: 0, y: 0, width: pixels, height: pixels).insetBy(dx: margin, dy: margin))
+    (padding ? image : phone).draw(in: NSRect(x: 0, y: 0, width: pixels, height: pixels).insetBy(dx: margin, dy: margin))
     NSGraphicsContext.restoreGraphicsState()
     return NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!
 }
