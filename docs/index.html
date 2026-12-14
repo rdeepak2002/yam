@@ -71,55 +71,61 @@
             download
             >Download source <svg viewBox="0 0 24 24"><path d="M12 3v17m-7-7 7 7 7-7" /></svg
           ></a>
-          <a class="secondary" href="gallery/yam.mp4" id="watch" aria-haspopup="dialog">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path fill="currentColor" d="M6 4 20 12 6 20Z" />
-            </svg>
-            Watch the film <small>0:48</small>
-          </a>
+          <a class="build-note" href="#start">Apple silicon · Build instructions</a>
         </div>
-        <a class="build-note" href="#start">Apple silicon · Build instructions</a>
       </section>
       <figure id="showcase">
         <div class="stage">
-          <button class="expand" aria-label="Enlarge the Blender workspace">
-            <img
-              id="screen"
-              data-art="blender"
-              src="gallery/blender-light.png"
-              alt="The Soundstage space, with a Rust mixer in Ghostty beside its drum machine in Blender"
-              fetchpriority="high"
-              width="2048"
-              height="1277"
-            />
-          </button>
+          <div class="player">
+            <video
+              id="film"
+              aria-label="YAM in 80 seconds, from a live Blender workspace to YAM Mobile"
+              controls
+              playsinline
+              preload="metadata"
+              width="1920"
+              height="1080"
+              poster="gallery/blender-light.png"
+              src="gallery/yam.mp4"
+            >
+              <track kind="captions" srclang="en" label="English" src="gallery/yam.vtt" />
+            </video>
+            <button id="watch" aria-label="Play the YAM film, 80 seconds" aria-controls="film" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="currentColor" d="M6 4 20 12 6 20Z" />
+              </svg>
+            </button>
+          </div>
         </div>
         <figcaption>
-          Drag a pad in Blender. Click the terminal. Run the tests. Both stay live.
+          <strong>YAM in action</strong> · 1:20
+          <div class="film-links">
+            <button id="still" aria-haspopup="dialog" hidden>View Blender screenshot</button>
+            <a href="gallery/yam.mp4" download>Download video</a>
+          </div>
         </figcaption>
         <details class="tour">
           <summary>Read the film transcript</summary>
           <p>
-            An electronic beat starts. A laptop turns into view. In Soundstage, a drum machine rotates
-            in Blender next to four passing Rust tests.
+            Drums and a plucked synth come in. A drum machine turns in Blender next to four
+            passing Rust tests. In the Soundstage editor, a limiter controls the output level.
+            A line comment asks the agent to check negative peaks.
           </p>
           <p>
-            ⌘2 opens Interview Prep. An interactive attention lesson sits beside its Python code. ⌥2
-            opens the tab with the mask tests in Neovim. ⌘] moves focus back to the terminal.
+            ⌘2 opens Interview Prep. The attention mask fills in beside the Python that computes it.
+            ⌥2 brings up the tests in Neovim.
           </p>
           <p>
-            Back in the built-in editor, a limiter changes. A review comment asks the agent to test a
-            negative peak.
+            ⌘4 opens Field Notes. “Show me the trail guide.” After approval, the remote agent
+            opens a preview on the Mac. Saving a route produces a request in the Linux server log.
           </p>
           <p>
-            “Show me the trail guide next to this conversation.” After approval, a Linux agent opens the
-            Field Notes site on the Mac over SSH. In Studio Ops, an agent with Google Sheets access
-            estimates $3,600 for a fictional $4,000 recording session.
+            Back in Soundstage, Settings opens to show how to change themes. Choosing Whisker Quest
+            brings a party of cats to the meadow. Travel takes them to the lake.
           </p>
           <p>
-            Codex and Claude Code can resume saved conversations after a server reboot. Whisker Quest
-            animates above the mixer. The laptop closes. A phone opens wider to show the same terminal,
-            shared projects and an agent alert. The music resolves on the YAM icon.
+            YAM Mobile shows the same project on a folded phone and then on a wider screen.
+            A tap moves input from Audio engine to Mix review. The score resolves on the YAM icon.
           </p>
         </details>
       </figure>
@@ -266,15 +272,15 @@
                 data-art="whisker-quest"
                 src="gallery/whisker-quest-light.png"
                 loading="lazy"
-                alt="Pixel cats exploring Frost Ridge above Soundstage in Whisker Quest"
+                alt="Whisker Quest cats above the Soundstage mixer and Rust editor"
                 width="1220"
                 height="760"
               />
             </button>
             <h3>Give each agent a cat</h3>
             <p>
-              Choose an IntelliJ or VS Code look, or build an animated theme. In Whisker Quest, the cats
-              react when an agent needs your attention.
+              Choose IntelliJ, VS Code or an animated theme from GitHub. In Whisker Quest, your cats
+              battle as agents work, rest when idle and wake when a question needs you.
             </p>
             <button id="motion">Play animation</button>
             <a href="https://github.com/rdeepak2002/yam/blob/main/docs/themes.md"
@@ -289,10 +295,10 @@
           <h2>Take the session with you.</h2>
           <p>
             Share the terminals you choose. See a finished test run, answer an agent or watch in
-            read-only mode. On a wider screen, keep your spaces in view.
+            read-only mode. Pair by QR code over Wi-Fi or Tailscale. On a wider screen, follow two panels side by side.
           </p>
-          <a href="https://github.com/rdeepak2002/yam/blob/main/docs/architecture/10-mobile.md"
-            >Pair a phone <svg><use href="#arrow" /></svg
+          <a href="mobile.html#mobile-setup"
+            >Set up an iPhone or iPad <svg><use href="#arrow" /></svg
           ></a>
         </div>
         <figure>
@@ -300,13 +306,13 @@
             <img
               data-art="duo"
               src="gallery/duo-light.png"
-              alt="A folded and open device showing the same shared Soundstage terminal and alert"
+              alt="Folded phone with a mixer terminal and an open phone with Audio engine and Mix review side by side"
               width="1920"
               height="1080"
               loading="lazy"
             />
           </button>
-          <figcaption>Live simulator sessions shown in a rendered iPhone Duo model.</figcaption>
+          <figcaption>Simulator views with sample data in a rendered iPhone Duo frame.</figcaption>
         </figure>
       </section>
       <section id="start" class="block">
@@ -326,7 +332,7 @@ bash scripts/build.sh release
 bash scripts/package.sh</code></pre>
         <p>
           Open the disk image in <code>dist/</code> and drag YAM to Applications. Local builds use
-          ad-hoc signing. A notarized download is pending.
+          ad-hoc signing. There’s no notarized download yet.
         </p>
         <a href="https://github.com/rdeepak2002/yam#run-on-macos"
           >Setup and permissions <svg><use href="#arrow" /></svg
@@ -337,20 +343,13 @@ bash scripts/package.sh</code></pre>
       <a class="brand" href="index.html"><img src="yam.svg" width="28" height="28" alt="" />YAM</a
       ><a href="https://github.com/rdeepak2002/yam/tree/main/docs/architecture">Architecture</a
       ><a href="https://github.com/rdeepak2002/yam/blob/main/docs/themes.md">Theme guide</a
-      ><a href="https://github.com/rdeepak2002/yam">Source</a>
+      ><a href="mobile.html#mobile-privacy">Mobile privacy</a><a href="https://github.com/rdeepak2002/yam">Source</a>
     </footer>
     <dialog id="zoom" aria-label="Enlarged screenshot">
       <form method="dialog">
         <button aria-label="Close screenshot">×</button>
       </form>
       <img alt="" />
-    </dialog>
-    <dialog id="film" aria-label="YAM product film">
-      <form method="dialog"><button aria-label="Close film">×</button></form>
-      <video controls playsinline preload="none" width="1920" height="1080" src="gallery/yam.mp4">
-        <track kind="captions" srclang="en" label="English" src="gallery/yam.vtt" />
-      </video>
-      <a href="gallery/yam.mp4" download>Download the film</a>
     </dialog>
   </body>
 </html>

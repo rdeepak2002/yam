@@ -4,8 +4,9 @@ const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const modes = document.querySelectorAll("[data-mode]");
 const motion = document.querySelector("#motion");
 const zoom = document.querySelector("#zoom");
-const film = document.querySelector("#film");
-const player = film.querySelector("video");
+const player = document.querySelector("#film");
+const watch = document.querySelector("#watch");
+const still = document.querySelector("#still");
 let animate = !reduced.matches;
 let mode = "light";
 let enlarged;
@@ -23,8 +24,9 @@ function display() {
     const ext = name === "whisker-quest" && animate ? "gif" : "png";
     img.src = "gallery/" + name + "-" + theme + "." + ext;
   }
+  player.poster = "gallery/blender-" + theme + ".png";
   motion.textContent = animate ? "Pause animation" : "Play animation";
-  if (zoom.open) zoom.querySelector("img").src = enlarged.src;
+  if (zoom.open) zoom.querySelector("img").src = enlarged?.src ?? player.poster;
 }
 for (const button of modes) {
   button.onclick = () => {
@@ -44,25 +46,36 @@ reduced.addEventListener("change", () => {
   animate = !reduced.matches;
   display();
 });
-for (const button of document.querySelectorAll(".expand")) {
-  button.onclick = () => {
-    enlarged = button.querySelector("img");
-    const img = zoom.querySelector("img");
-    img.src = enlarged.src;
-    img.alt = enlarged.alt;
-    zoom.showModal();
-  };
+function enlarge(source) {
+  enlarged = source;
+  const img = zoom.querySelector("img");
+  img.src = source?.src ?? player.poster;
+  img.alt =
+    source?.alt ??
+    "A Rust mixer in Ghostty beside its drum machine in Blender, in the Soundstage space";
+  zoom.showModal();
 }
-document.querySelector("#watch").onclick = (event) => {
-  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-  event.preventDefault();
-  film.showModal();
+for (const button of document.querySelectorAll(".expand")) {
+  button.onclick = () => enlarge(button.querySelector("img"));
+}
+zoom.onclick = (event) => {
+  if (event.target === zoom) zoom.close();
+};
+still.hidden = false;
+still.onclick = () => enlarge();
+watch.hidden = false;
+watch.onclick = () => {
+  player.focus({ preventScroll: true });
   player.play().catch(() => player.focus());
 };
-film.onclose = () => player.pause();
-for (const dialog of [zoom, film]) {
-  dialog.onclick = (event) => {
-    if (event.target === dialog) dialog.close();
-  };
-}
+player.addEventListener("play", () => {
+  watch.hidden = true;
+  const frame = player.getBoundingClientRect();
+  if (frame.bottom > innerHeight || frame.top < 0) {
+    player.scrollIntoView({ block: "center", behavior: reduced.matches ? "instant" : "smooth" });
+  }
+});
+player.addEventListener("ended", () => {
+  watch.hidden = false;
+});
 display();

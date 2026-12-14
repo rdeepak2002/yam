@@ -22,6 +22,8 @@ Use expendable documents in an isolated YAM_HOME. Record macOS and app versions 
 
 To check browser focus, run `python3 tests/preview.py` and use its loopback origin with path `/menu`. Click Profile and then Settings. An activation change between clicks can dismiss the menu. Check for **open selected** in the event log and the URL ending in `/preferences?view=account#settings`. On the Chrome default this passed, including a quit and reopen at that URL. Command-L, paste, Return and typing `abcX` in the form also passed in this mode. This test does not access an actual account.
 
+With two terminals and an attached Chrome window in a nested split, dragging the vertical divider changed the saved ratio from 0.500 to 0.346. Dragging the horizontal divider changed it from 0.500 to 0.342. The site in the lower right pane reflowed on both drags. This checks the original stuck-divider report on one display. Mixed display scales still need hardware testing.
+
 The packaged build distinguished two identical Service monitor titles by their actual numbers, Tab 2 and Tab 3. Selecting the background Tab 2 opened the first route. After typing into that form, the third tab accepted Profile → Settings and reported **open selected**. A quit and reopen restored its selected state, query and fragment. Switching back to Tab 2 showed the unsaved form text. Closing the borrowed pane preserved both Chrome tabs.
 
 ## Geometry and lifetime

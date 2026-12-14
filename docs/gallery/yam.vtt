@@ -1,57 +1,63 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:05.000 line:7%
-[Electronic beat and plucked synth melody]
-Blender and a live terminal
+00:00:00.000 --> 00:00:04.000
+[Driving drums and bright synth notes]
+Four Rust tests pass in Soundstage.
 
-00:00:05.500 --> 00:00:08.700 line:7%
-[Keys click] Command 2 opens Interview Prep.
+00:00:04.000 --> 00:00:08.500
+A drag turns the drum machine
+in a live Blender panel.
+
+00:00:08.500 --> 00:00:14.000
+The built-in editor shows a limiter
+in the Rust mixer.
+
+00:00:14.000 --> 00:00:20.000
+An inline review asks for
+a negative peak test.
+
+00:00:20.000 --> 00:00:26.000
+Command 2 opens Interview Prep.
 A lesson runs beside its Python code.
 
-00:00:08.800 --> 00:00:12.000 line:7%
-Option 2 switches tabs. Command and right
-bracket moves to the next pane.
+00:00:26.000 --> 00:00:32.000
+Option 2 switches tabs.
+Neovim sits beside the test output.
 
-00:00:12.000 --> 00:00:15.200 line:7%
-Built-in editor or Neovim.
-A change appears in the split diff.
+00:00:32.000 --> 00:00:36.600
+[The beat softens]
+“Show me the trail guide.”
 
-00:00:15.300 --> 00:00:17.000 line:7%
-Leave a note your agent can read.
+00:00:36.600 --> 00:00:40.000
+The agent asks to open a preview.
+The user approves.
 
-00:00:17.000 --> 00:00:19.000
-[Beat drops out]
-Let your agent set up the space.
-
-00:00:19.000 --> 00:00:21.500
-“Show me the trail guide next to this conversation.”
-
-00:00:21.500 --> 00:00:23.000 line:7%
-Approve the preview.
-
-00:00:23.000 --> 00:00:27.950 line:7%
-[Beat returns] An agent on Linux.
-A browser on your Mac. Connected over SSH.
-
-00:00:28.000 --> 00:00:31.000 line:7%
-An agent with access to Sheets plans
-a recording session for $4,000.
-
-00:00:31.000 --> 00:00:33.500
-Server reboot? Pick up the thread.
-Tested with Codex and Claude Code over SSH.
-
-00:00:33.500 --> 00:00:36.000 line:8%
-Whisker Quest, an animated custom theme.
-
-00:00:36.000 --> 00:00:40.900
-[The laptop clicks shut]
-YAM Mobile. Your session, in your hand.
-
-00:00:41.000 --> 00:00:44.950 line:7%
-The phone unfolds.
-Share only the terminals you choose.
+00:00:40.000 --> 00:00:45.000
+[The drums return]
+A Linux agent opens a browser on the Mac.
 
 00:00:45.000 --> 00:00:48.000
+The user saves Mirror Lake Loop.
+
+00:00:48.000 --> 00:00:52.000
+The request appears in the server log.
+
+00:00:52.000 --> 00:00:58.000
+Command comma opens Settings.
+Under Appearance, choose Custom.
+
+00:00:58.000 --> 00:01:04.000
+Whisker Quest cats travel from
+the meadow to a lakeside town.
+
+00:01:04.000 --> 00:01:10.000
+Pair by QR code with YAM Mobile
+over Wi-Fi or Tailscale.
+
+00:01:10.000 --> 00:01:16.000
+On the wider display, a tap moves
+input from Audio engine to Mix review.
+
+00:01:16.000 --> 00:01:20.000
 [Music resolves] YAM. A workspace
 your agents can build around you.
