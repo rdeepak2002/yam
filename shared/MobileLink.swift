@@ -63,6 +63,8 @@ struct SharedPane: Codable, Identifiable, Sendable, Equatable {
     let id, space, name, machine, phase: String
     let agent, alert: String?
     let input: Bool
+    var spaceID: String?
+    var group: String { spaceID ?? space }
 }
 
 struct MobileRequest: Codable, Sendable {

@@ -38,8 +38,8 @@ final class MobileSession {
     private(set) var connected = false
     private(set) var sending = false
     private(set) var status = "Connecting…"
-    var selected: String?
-    var output = ""
+    private(set) var selected: String?
+    private(set) var output = ""
     var warning: String?
     var paired: Bool { pairing != nil }
 
@@ -84,10 +84,18 @@ final class MobileSession {
         warning = nil
     }
 
-    func send(_ action: MobileRequest.Action, text: String? = nil) {
-        guard connected, !sending, let id = selected, panes.contains(where: { $0.id == id && $0.input }) else { return }
+    func select(_ id: String) {
+        guard selected != id, panes.contains(where: { $0.id == id }) else { return }
+        output = ""
+        selected = id
+    }
+
+    @discardableResult
+    func send(_ action: MobileRequest.Action, to id: String, text: String? = nil) -> Bool {
+        guard connected, !sending, selected == id, panes.contains(where: { $0.id == id && $0.input }) else { return false }
         pending = MobileRequest(action: action, pane: id, text: text)
         sending = true
+        return true
     }
 
     func reconnect() {
@@ -114,7 +122,6 @@ final class MobileSession {
                     link = nil
                     output = ""
                     panes = []
-                    selected = nil
                     if sending { warning = "Delivery is uncertain. Check the terminal before sending again." }
                     sending = false
                     pending = nil
@@ -142,7 +149,10 @@ final class MobileSession {
                 self.selected = nil
                 output = ""
             }
-            if answer.pane == selected, let body = answer.output, output != body { output = body }
+            if selected == nil {
+                selected = (panes.first { $0.alert != nil } ?? panes.first)?.id
+            }
+            if let selected, answer.pane == selected, let body = answer.output, output != body { output = body }
             if let error = answer.error { warning = error }
             if request.action != .refresh { sending = false }
             for _ in 0..<(selected == nil ? 16 : 8) {

@@ -33,8 +33,22 @@ The [Network framework](https://developer.apple.com/documentation/network/buildi
 
 The client polls in the foreground, with one outstanding request at a time. Reconnect never replays a command. Terminal text is a plain-text view of the most recent 32 KiB of the viewport. No screenshots, browser or editor contents are shared. Alerts are visible while connected. There is no cloud relay or background push service.
 
+## One selection across widths
+
+The Mac shares stable space IDs with each authorized pane. A single project mark component supplies colors and initials on both platforms. On older hosts the phone groups by name. The selected ID lives in the session and drafts stay in memory by pane ID. The transport discards late output for a different selection. It checks the input target at enqueue time, and the Mac checks it again before typing and before sending Return.
+
+| Available width | Workspace |
+| --- | --- |
+| Under 520 pt | The selected terminal fills the display. Open Spaces for alerts and other terminals. |
+| 520–747 pt | A horizontal terminal strip appears when height permits and several terminals are shared. |
+| 748 pt or wider | Keep the grouped Spaces list visible alongside the terminal. Large accessibility text retains the single-column view. |
+
+An initial connection selects the first pane requesting attention, or the first shared terminal. A new alert cannot move input focus. If the connection drops, remove terminal text and show retry status. Retain only the selection ID until a fresh response confirms access. The sender never silently targets a different pane.
+
 ## Verification
 
 In iOS 26.5 Simulator, Vision decoded a real QA pairing image locally. Only the selected terminal appeared. Switching on input exposed the keyboard controls. A test command entered on the phone echoed back from the Mac's tmux session. After reinstalling the app the Keychain restored the connection. A new alert showed up in both appearances. Stop Sharing cleared the output and switched to a retry screen. The separate transport tests cover wrong credentials, multi-record Unicode replies and a revoked connection. Physical camera scanning and Wi-Fi are unverified.
+
+Also tested adaptive layout with a synthetic loopback listener on iOS 26.5. Checked iPhone 17 Pro and rendered the native views in 466 × 678, 626 × 890 and 890 × 626 point frames on an iPad simulator. A draft remained in its own pane after switching to a view-only terminal and back. Submitting it echoed the expected ID on the listener. Stopping the server cleared content and showed retry time. The size checks cannot verify a physical [iPhone Duo layout transition](https://developer.apple.com/iphone-duo/prepare/) or camera cutouts. Retest with the current device SDK and hardware before shipping.
 
 Run the loopback tests in the root README. To check the app, select an iPhone in Xcode and use **This Mac · iOS Simulator** in the desktop settings. The simulator has no camera. In debug simulator builds only, an automated test can substitute a decoded loopback QR payload in the app container's temporary file `test-pairing`. The app removes it on startup. Never put a real pairing in source control.

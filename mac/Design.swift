@@ -1,12 +1,5 @@
 import SwiftUI
 
-extension Color {
-    init(hex: Int) {
-        self.init(.sRGB, red: Double((hex >> 16) & 255) / 255,
-                  green: Double((hex >> 8) & 255) / 255, blue: Double(hex & 255) / 255)
-    }
-}
-
 @MainActor
 enum Ink {
     static var codeStyle: Bool { ThemeStore.shared.style == .vscode }
@@ -22,7 +15,6 @@ enum Ink {
     static var muted: Color { Color(hex: palette.muted) }
     static var green: Color { Color(hex: palette.green) }
     static var amber: Color { Color(hex: palette.amber) }
-    static let icons = [0x8767CA, 0x32788B, 0x4674B6, 0xA26059, 0x667F3F]
 }
 
 struct ToolButton: View {
@@ -52,18 +44,8 @@ struct ToolButton: View {
     }
 }
 
-struct ProjectMark: View {
-    let space: Space
-    var body: some View {
-        let parts = space.name.split { !$0.isLetter && !$0.isNumber }
-        let letters = parts.count > 1 ? parts.prefix(2).compactMap(\.first).map(String.init).joined() : String(space.name.prefix(1))
-        let index = Int(space.id.prefix(2), radix: 16) ?? 0
-        let tint = Color(hex: Ink.icons[index % Ink.icons.count])
-        Text(letters.uppercased()).font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(.white).frame(width: 23, height: 23)
-            .background(LinearGradient(colors: [tint, tint.opacity(0.74)], startPoint: .topLeading, endPoint: .bottomTrailing),
-                        in: RoundedRectangle(cornerRadius: 5))
-    }
+extension ProjectMark {
+    init(space: Space) { self.init(id: space.id, name: space.name) }
 }
 
 struct DragRegion: NSViewRepresentable {

@@ -35,7 +35,8 @@ final class MobileSharing {
                 let phase = workspace.connections[node.id]?.phase ?? "connecting"
                 return SharedPane(id: node.id, space: space.name, name: node.display,
                     machine: node.machine, phase: phase, agent: workspace.agents[node.id],
-                    alert: node.message.isEmpty ? nil : node.message, input: allowInput && phase == "ready")
+                    alert: node.message.isEmpty ? nil : node.message, input: allowInput && phase == "ready",
+                    spaceID: space.id)
             }
         }
         var result = MobileReply(panes: panes)
