@@ -64,6 +64,18 @@ class Tools(unittest.TestCase):
                 self.assertEqual(mcp.panel({"kind": kind, "placement": where}), [where, kind])
 
     def test_only_scoped_requests(self):
+        pane = str(uuid.uuid4())
+        for name, args in [
+            ("screenshot", {"pane": pane, "from": "another"}),
+            ("screenshot", {"pane": "../../other"}),
+            ("control", {"pane": pane, "action": "eval", "text": "1+1"}),
+            ("control", {"pane": pane, "action": "key", "key": "Command-Q"}),
+            ("control", {"pane": pane, "action": "click", "x": -1, "y": 2}),
+            ("control", {"pane": pane, "action": "click", "x": True, "y": 2}),
+            ("control", {"pane": pane, "action": "type", "text": "x" * 4097}),
+        ]:
+            with self.assertRaises(ValueError):
+                mcp.visual_command(name, args)
         cases = [("inspect", {"from": "another"}), ("send", {}), ("app", {"name": "--from"}),
                  ("preview", {"url": "file:///etc/hosts"}), ("preview", {"url": "https://example.org/"}),
                  ("preview", {"url": "http://secret@localhost/"}), ("cwd", {"path": "."}),

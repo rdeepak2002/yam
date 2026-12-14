@@ -18,6 +18,7 @@ struct Settings: Codable {
     var confirmClose: Bool?
     var agentArguments: [String: String]?
     var resumeTerminalAgents: Bool?
+    var agentPanelAccess: AgentPanelAccess?
     var onboardingComplete: Bool?
     var disabledPermissions: Set<Permission>?
     var reviewPermissions: Bool?
@@ -81,8 +82,9 @@ struct Settings: Codable {
 
     func forwardsKeys(_ id: String) -> Bool { overrides[id] ?? appShortcuts }
     static func load() -> Self {
+        guard FileManager.default.fileExists(atPath: url.path) else { return Settings() }
         guard let data = try? Data(contentsOf: url), let result = try? JSONDecoder().decode(Self.self, from: data)
-        else { return Settings() }
+        else { return Settings(agentPanelAccess: .off) }
         return result
     }
     static func startPage(_ home: String) -> String? {

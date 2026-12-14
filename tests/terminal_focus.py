@@ -11,14 +11,14 @@ from window_lifecycle import wait_for
 
 
 @contextmanager
-def desktop(app, root):
+def desktop(app, root, **settings):
     env = dict(os.environ, YAM_HOME=str(root), YAM_CWD=str(root))
     for key in ("YAM_PANE", "YAM_PRINT_WINDOW"):
         env.pop(key, None)
     root.mkdir(mode=0o700)
     (root / "settings.json").write_text(json.dumps(dict(
         onboardingComplete=True, disabledPermissions=["chrome", "screen", "accessibility"],
-        defaultPanel="selector", appShortcuts=True, fitApps=True, overrides={})))
+        defaultPanel="selector", appShortcuts=True, fitApps=True, overrides={}, **settings)))
     # Accept the current OS for this isolated process only, including on CI
     # runners with a different patch release. No persistent defaults change.
     version = subprocess.check_output(["sw_vers", "-productVersion"], text=True).strip()

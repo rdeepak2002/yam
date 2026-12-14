@@ -11,7 +11,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tempfile::NamedTempFile;
 
 pub fn load(root: &Path) -> Result<Workspace> {
@@ -201,6 +201,71 @@ fn accept(socket: UnixListener, sender: mpsc::Sender<Message>) {
     }
 }
 
+// A live frame belongs to one outstanding caller. Never put it in a layout
+// snapshot, publish it to another client, or wait on WebKit in the edit loop.
+#[derive(Default)]
+struct PanelRequests(HashMap<String, (Instant, UnixStream)>);
+
+impl PanelRequests {
+    fn start(&mut self, state: &Workspace, line: &str, stream: UnixStream) -> Result<()> {
+        self.0.retain(|_, (when, _)| when.elapsed().as_secs() < 10);
+        let args = serde_json::from_str::<Vec<String>>(line)?;
+        let result = panel_event(state, &args).and_then(|event| {
+            ensure!(self.0.len() < 8, "Too many pending panel requests");
+            Ok(event)
+        });
+        match result {
+            Ok(mut event) => {
+                let token = uuid::Uuid::new_v4().to_string();
+                event["token"] = json!(token);
+                event["expires"] =
+                    json!(SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs_f64() + 8.);
+                publish(&json!({"panelRequest":event}))?;
+                self.0.insert(token, (Instant::now(), stream));
+            }
+            Err(error) => {
+                let _ = serde_json::to_writer(stream, &json!({"error":error.to_string()}));
+            }
+        }
+        Ok(())
+    }
+
+    fn finish(&mut self, line: &str) {
+        if let Ok([_, token, reply]) = serde_json::from_str::<[String; 3]>(line)
+            && let Some((when, mut stream)) = self.0.remove(&token)
+            && when.elapsed().as_secs() < 10
+        {
+            thread::spawn(move || {
+                let _ = stream.write_all(reply.as_bytes());
+            });
+        }
+    }
+}
+
+fn panel_event(state: &Workspace, args: &[String]) -> Result<Value> {
+    let [_, source, op, target, rest @ ..] = args else {
+        bail!("Specify a panel ID from yam inspect");
+    };
+    ensure!(
+        (op == "screenshot" && rest.is_empty())
+            || (op == "control"
+                && (2..=3).contains(&rest.len())
+                && rest.iter().all(|s| s.len() <= 4096)),
+        "Invalid panel action"
+    );
+    ensure!(
+        state.spaces.iter().any(|space| {
+            space
+                .tabs
+                .iter()
+                .any(|t| t.root.pane(source).is_some_and(|p| p.kind.is_terminal()))
+                && space.tabs.iter().any(|t| t.root.pane(target).is_some())
+        }),
+        "Choose an open panel in your own space"
+    );
+    Ok(json!({"source":source,"target":target,"operation":op,"args":rest}))
+}
+
 pub fn serve(root: PathBuf) -> Result<()> {
     fs::DirBuilder::new()
         .recursive(true)
@@ -241,6 +306,7 @@ pub fn serve(root: PathBuf) -> Result<()> {
     });
     publish(&json!({"state":state}))?;
     let mut closures = SessionClosures::default();
+    let mut panels = PanelRequests::default();
     closures.start(&state, &sender);
     loop {
         let (line, client) = match receiver.recv() {
@@ -260,6 +326,17 @@ pub fn serve(root: PathBuf) -> Result<()> {
             }
             Ok(Message::Quit) | Err(_) => break,
         };
+        if client.is_none() && line.starts_with("[\"_panelReply\",") {
+            panels.finish(&line);
+            continue;
+        }
+        if line.starts_with("[\"_panel\",")
+            && let Some(stream) = client
+        {
+            // Malformed requests close their own socket, never the workspace.
+            let _ = panels.start(&state, &line, stream);
+            continue;
+        }
         let pending = state.closing.len();
         let change = event_for(&root, &mut state, &line, client.is_none());
         if state.closing.len() > pending {
@@ -287,6 +364,9 @@ pub fn serve(root: PathBuf) -> Result<()> {
 
 pub fn submit(root: &Path, args: &[String]) -> Result<Value> {
     let mut stream = UnixStream::connect(root.join("yam.sock")).context("Open YAM first")?;
+    if args.first().is_some_and(|s| s == "_panel") {
+        stream.set_read_timeout(Some(Duration::from_secs(10)))?;
+    }
     serde_json::to_writer(&mut stream, args)?;
     writeln!(stream)?;
     let response: Value = serde_json::from_reader(stream)?;
@@ -302,6 +382,48 @@ mod tests {
 
     fn apply(root: &Path, state: &mut Workspace, line: &str) -> Result<Option<Value>> {
         event_for(root, state, line, false)
+    }
+
+    #[test]
+    fn agent_frames_follow_the_attachment_across_tabs_and_ignore_the_foreground() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let mut state = initialize(root)?;
+        apply(root, &mut state, r#"["tab","shell","--ssh","builder"]"#)?;
+        let source = state.selected().id.clone();
+        apply(root, &mut state, r#"["tab","browser"]"#)?;
+        let browser = state.selected().id.clone();
+        apply(root, &mut state, r#"["space","shell"]"#)?;
+        let other = state.selected().id.clone();
+        let capture = |id: &str, target: &str| {
+            panel_event(
+                &state,
+                &[
+                    "_panel".into(),
+                    id.into(),
+                    "screenshot".into(),
+                    target.into(),
+                ],
+            )
+        };
+        assert_eq!(capture(&source, &browser)?["target"], browser);
+        assert!(capture(&source, &other).is_err());
+        assert!(capture(&browser, &source).is_err());
+        assert!(capture("closed", &browser).is_err());
+        for (mode, view, control) in [
+            ("off", false, false),
+            ("view", true, false),
+            ("control", true, true),
+        ] {
+            fs::write(
+                root.join("settings.json"),
+                json!({"agentPanelAccess":mode}).to_string(),
+            )?;
+            let info = inspect(root, &source)?;
+            assert_eq!(info["capabilities"]["panel_screenshots"], view);
+            assert_eq!(info["capabilities"]["webkit_control"], control);
+        }
+        Ok(())
     }
 
     #[test]

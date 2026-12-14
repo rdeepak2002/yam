@@ -34,6 +34,16 @@ struct AgentPreferences: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            Picker("Panels in the same space", selection: Binding(
+                get: { workspace.settings.agentPanelAccess ?? .control },
+                set: { workspace.settings.agentPanelAccess = $0 })) {
+                Text("Off").tag(AgentPanelAccess.off)
+                Text("Screenshots only").tag(AgentPanelAccess.view)
+                Text("Screenshots and browser control").tag(AgentPanelAccess.control)
+            }
+            Text("Local and SSH sessions can request images of open panels across tabs in their space. Browser control lets them click, type and submit forms in WebKit. Keep sensitive work in a separate space.")
+                .font(.callout).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
+            Divider()
             Toggle("Resume agents started in Terminal", isOn: Binding(
                 get: { workspace.settings.resumeTerminalAgents ?? true },
                 set: { workspace.settings.resumeTerminalAgents = $0 }))

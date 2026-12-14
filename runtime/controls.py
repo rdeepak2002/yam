@@ -56,6 +56,8 @@ class Controls:
                         data = json.loads(line)
                         if "error" in data:
                             sys.exit(data["error"])
+                        if args[0] in ("screenshot", "control"):
+                            return data
                         print(json.dumps(data) if inspect else data["pane"])
                         return
                     time.sleep(0.05)

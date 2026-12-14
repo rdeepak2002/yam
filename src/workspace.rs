@@ -77,6 +77,7 @@ pub(crate) struct PanelSettings {
     #[serde(default)]
     agent_arguments: std::collections::HashMap<String, String>,
     pub resume_terminal_agents: Option<bool>,
+    agent_panel_access: Option<String>,
     default_panel: Option<String>,
     #[serde(rename = "browserURL")]
     browser_url: Option<String>,
@@ -93,6 +94,7 @@ impl PanelSettings {
                 .and_then(|data| serde_json::from_slice(&data).ok())
                 .unwrap_or_else(|| Self {
                     disabled_permissions: HashSet::from(["screen".into()]),
+                    agent_panel_access: Some("off".into()),
                     ..Self::default()
                 }),
         }
@@ -108,7 +110,12 @@ impl PanelSettings {
     }
 
     pub fn capabilities(&self) -> serde_json::Value {
-        serde_json::json!({"native_windows": self.windows(), "chrome_automation": self.chrome(), "webkit": true})
+        let access = self.agent_panel_access.as_deref().unwrap_or("control");
+        serde_json::json!({
+            "native_windows": self.windows(), "chrome_automation": self.chrome(), "webkit": true,
+            "panel_screenshots": matches!(access, "view" | "control"),
+            "webkit_control": access == "control"
+        })
     }
 
     fn arguments(&self, kind: Kind) -> &str {

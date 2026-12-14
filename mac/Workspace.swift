@@ -307,6 +307,7 @@ final class Workspace: ObservableObject {
 
     @Published var settings = Settings.load() {
         didSet {
+            if oldValue.agentPanelAccess != settings.agentPanelAccess { panelTools.reset() }
             do { try settings.save() } catch { self.error = error.localizedDescription }
             if oldValue.theme != settings.theme { applyAppearance() }
             if oldValue.notifications != settings.notifications {
@@ -339,6 +340,7 @@ final class Workspace: ObservableObject {
     var showTreeForFile: (String, String, String)?
     @Published var projectSearch: SearchMode?
     var views: [String: NSView] = [:]
+    let panelTools = AgentPanelTools()
     var pendingNativeLaunches = 0
     private(set) var editors: [String: EditorModel] = [:]
     func editor(for pane: Node) -> EditorModel? {
@@ -379,6 +381,7 @@ final class Workspace: ObservableObject {
     private var buffer = Data()
     private var stopping = false
     private struct Event: Decodable {
+        let panelRequest: AgentPanelRequest?
         struct Agent: Decodable { let id, name: String }
         struct Mouse: Decodable { let id: String; let captured: Bool }
         struct Resize: Decodable { let id: String; let ratio: Double }
@@ -424,6 +427,9 @@ final class Workspace: ObservableObject {
             buffer.removeSubrange(...index)
             do {
                 let event = try JSONDecoder().decode(Event.self, from: line)
+                if let request = event.panelRequest {
+                    Task { await panelTools.respond(to: request, in: self) }
+                }
                 if let error = event.error { self.error = error }
                 if let closed = event.closed { state?.closing?.removeValue(forKey: closed) }
                 if let connection = event.connection {

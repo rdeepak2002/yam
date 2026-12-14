@@ -250,6 +250,22 @@ done"#
                 let _ = server::submit(&root, &[kind.clone(), id.clone(), name.clone()]);
                 continue;
             }
+            // Bind both local and SSH tools to this attachment. The caller
+            // supplies only the target, never a source or a reply address.
+            if let [op, token, verb, ..] = args.as_slice()
+                && op == "_request"
+                && uuid::Uuid::try_parse(token).is_ok()
+                && matches!(verb.as_str(), "screenshot" | "control")
+            {
+                let mut request = vec!["_panel".into(), id.clone()];
+                request.extend_from_slice(&args[2..]);
+                let data = server::submit(&root, &request)
+                    .unwrap_or_else(|error| serde_json::json!({"error":error.to_string()}));
+                if writeln!(input, "{}", serde_json::json!([token, data])).is_err() {
+                    break;
+                }
+                continue;
+            }
             let token = if remote
                 && args.len() > 2
                 && args[0] == "_request"

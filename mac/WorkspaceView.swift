@@ -145,6 +145,7 @@ struct WorkspaceView: View {
             ToolButton("sidebar.left", "Toggle Spaces  ⌥⌘B", size: 30, selected: workspace.sidebar == "Spaces") {
                 workspace.toggleSpaces()
             }
+            PanelActivity(tools: workspace.panelTools, workspace: workspace)
             Spacer(minLength: 0)
             paneMenu(state)
             ToolButton("magnifyingglass", "Search Spaces and Panes  ⌘P", size: 30) { workspace.searching = true }

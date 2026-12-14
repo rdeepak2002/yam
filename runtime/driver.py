@@ -229,6 +229,9 @@ def main(args):
     elif args == ["_mcp"]:
         import workspace_tools
         workspace_tools.serve(driver, preset["local"])
+    elif args and args[0] in ("screenshot", "control"):
+        import workspace_tools
+        workspace_tools.panel_cli(controls, args)
     elif args == ["inspect"] and not preset["local"]:
         controls.request(args)
     elif args == ["clear"] or (len(args) == 2 and args[0] == "notify" and not args[1].startswith("-")):

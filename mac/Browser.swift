@@ -4,6 +4,7 @@ import WebKit
 @MainActor
 final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, NSTextFieldDelegate {
     let web = WKWebView()
+    private(set) var documentID = UUID()
     private let address = NSTextField()
     private let status = NSTextField(labelWithString: "")
     private let pane: Node
@@ -148,6 +149,9 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, NSTextField
             persistedURL = value
             workspace?.send(["--from", pane.id, "navigate", value])
         }
+    }
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        documentID = UUID()
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         status.stringValue = ""
