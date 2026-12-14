@@ -43,7 +43,7 @@ The Mac shares stable space IDs with each authorized pane. A single project mark
 | --- | --- |
 | Under 520 pt | The selected panel fills the display. Open Spaces for alerts and other terminals. |
 | 520–747 pt | A horizontal terminal strip appears when height permits and several terminals are shared. |
-| 748 pt or wider | Two shared panels in the same space can appear side by side. The grouped Spaces sidebar remains visible for a single panel or at widths of at least 1080 pt. Large accessibility text retains the single-column view. |
+| 748 pt or wider | Two shared panels in the same space can appear side by side. The grouped Spaces sidebar opens alongside a single panel, and alongside two panels from 810 pt. Tap the sidebar button to hide or restore it. The collapsible Agents list stays at the bottom. Large accessibility text retains the single-column view. |
 
 The foreground client alternates two read requests on the same authenticated connection when comparing panels. Only the selected panel accepts input. Both IDs are checked against the current authorized list and revoked text is removed. When a panel leaves the layout its output is dropped. Drafts remain separate by panel ID.
 

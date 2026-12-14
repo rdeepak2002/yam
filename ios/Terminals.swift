@@ -13,6 +13,7 @@ struct Terminals: View {
     @Environment(\.palette) private var palette
     @State private var browsing = false
     @State private var search = ""
+    @State private var sidebarHidden = false
     @State private var showAgents = true
     @State private var alertsOnly = false
     @State private var collapsed = Set<String>()
@@ -47,18 +48,19 @@ struct Terminals: View {
             let siblings = session.panes.filter { $0.group == selected?.group }
             let canCompare = wide && siblings.count > 1
             let pair = canCompare && !single
-            let sidebar = wide && (!pair || area.size.width >= 1080)
+            let canPin = wide && (!pair || area.size.width >= 810)
+            let sidebar = canPin && !sidebarHidden
             let tabs = !sidebar && !type.isAccessibilitySize && area.size.height > 420 && siblings.count > (pair ? 2 : 1)
             let visible = panels(in: siblings, paired: pair)
             let second = visible.first { $0.id != session.selected }?.id
             HStack(spacing: 0) {
                 if sidebar {
-                    library.frame(width: min(312, area.size.width * 0.28))
+                    library.frame(width: min(312, area.size.width * 0.275))
                     Divider()
                 }
                 VStack(spacing: 0) {
                     if let selected {
-                        header(selected, showLibrary: !sidebar, tabs: tabs || pair,
+                        header(selected, canPin: canPin, tabs: tabs || pair,
                                showMark: !sidebar && area.size.width >= 520, canCompare: canCompare)
                         if tabs { shortcuts(siblings) }
                         HStack(spacing: 0) {
@@ -134,9 +136,13 @@ struct Terminals: View {
         }
     }
 
-    private func header(_ pane: SharedPane, showLibrary: Bool, tabs: Bool, showMark: Bool, canCompare: Bool) -> some View {
+    private func header(_ pane: SharedPane, canPin: Bool, tabs: Bool, showMark: Bool, canCompare: Bool) -> some View {
         HStack(spacing: 12) {
-            if showLibrary {
+            if canPin {
+                Button { sidebarHidden.toggle() } label: {
+                    Image(systemName: "sidebar.left").font(.title3).frame(width: 44, height: 44)
+                }.accessibilityLabel(sidebarHidden ? "Show Spaces" : "Hide Spaces")
+            } else {
                 Button { browsing = true } label: {
                     Image(systemName: "sidebar.left").font(.title3).frame(width: 44, height: 44)
                         .background(Color(hex: palette.selected), in: RoundedRectangle(cornerRadius: 12))
@@ -224,7 +230,7 @@ struct Terminals: View {
                 HStack {
                     HStack {
                         Image(systemName: "magnifyingglass")
-                        TextField("Find a panel", text: $search).autocorrectionDisabled()
+                        TextField("Search", text: $search).autocorrectionDisabled()
                         if !search.isEmpty {
                             Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }
                                 .accessibilityLabel("Clear search")
@@ -235,7 +241,7 @@ struct Terminals: View {
                             Label("\(alerts)", systemImage: alertsOnly ? "bell.fill" : "bell")
                                 .font(.subheadline.weight(.medium)).frame(minWidth: 48, minHeight: 44)
                                 .background(alertsOnly ? Color(hex: palette.selected) : .clear, in: RoundedRectangle(cornerRadius: 10))
-                        }.accessibilityLabel("Show only terminals with alerts")
+                        }.accessibilityLabel("Show only panels with alerts")
                             .accessibilityAddTraits(alertsOnly ? .isSelected : [])
                     }
                 }
@@ -262,10 +268,16 @@ struct Terminals: View {
                         ForEach(group.panes) { pane in row(pane) }
                     }
                 }
-                agentList(groups.flatMap(\.panes))
+                if browsing || type.isAccessibilitySize { agentList(groups.flatMap(\.panes)) }
             }.padding(.horizontal, 16)
                 .padding(.top, browsing ? 24 : 38).padding(.bottom, 24)
         }.scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !browsing && !type.isAccessibilitySize {
+                    agentList(groups.flatMap(\.panes))
+                        .padding(.horizontal, 14).background(Color(hex: palette.chrome))
+                }
+            }
             .frame(maxWidth: .infinity).foregroundStyle(Color(hex: palette.text))
             .background(Color(hex: palette.chrome).ignoresSafeArea())
     }
@@ -276,30 +288,38 @@ struct Terminals: View {
             (order.firstIndex(of: $0.stateLabel) ?? 4) < (order.firstIndex(of: $1.stateLabel) ?? 4)
         }
         if !agents.isEmpty {
-            Divider().padding(.top, 12)
-            DisclosureGroup(isExpanded: $showAgents) {
-                ForEach(agents) { pane in
-                    Button {
-                        session.select(pane.id)
-                        browsing = false
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Text(pane.agent ?? pane.name).fontWeight(.semibold).lineLimit(1)
-                                Spacer(minLength: 4)
-                                Text(pane.stateLabel).font(.caption.weight(.medium))
-                                    .foregroundStyle(Color(hex: activityColor(pane.stateLabel)))
-                            }
-                            Text([pane.space, pane.name].joined(separator: " · ")).lineLimit(1)
-                                .font(.caption).foregroundStyle(Color(hex: palette.muted))
-                        }.padding(10).contentShape(Rectangle())
-                            .background(pane.id == session.selected ? Color(hex: palette.selected) : .clear, in: RoundedRectangle(cornerRadius: 12))
-                    }.buttonStyle(.plain)
+            VStack(spacing: 0) {
+                Divider()
+                DisclosureGroup(isExpanded: $showAgents) {
+                    ScrollView {
+                        LazyVStack(spacing: 3) {
+                            ForEach(agents) { pane in agentRow(pane) }
+                        }
+                    }.frame(height: min(158, CGFloat(agents.count) * 72))
+                } label: {
+                    Text("Agents  \(agents.count)").font(.headline).frame(minHeight: 40)
                 }
-            } label: {
-                Text("Agents  \(agents.count)").font(.headline).frame(minHeight: 40)
             }
         }
+    }
+
+    private func agentRow(_ pane: SharedPane) -> some View {
+        Button {
+            session.select(pane.id)
+            browsing = false
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(pane.agent ?? pane.name).fontWeight(.semibold).lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(pane.stateLabel).font(.caption.weight(.medium))
+                        .foregroundStyle(Color(hex: activityColor(pane.stateLabel)))
+                }
+                Text([pane.space, pane.name].joined(separator: " · ")).lineLimit(1)
+                    .font(.caption).foregroundStyle(Color(hex: palette.muted))
+            }.padding(10).contentShape(Rectangle())
+                .background(pane.id == session.selected ? Color(hex: palette.selected) : .clear, in: RoundedRectangle(cornerRadius: 12))
+        }.buttonStyle(.plain)
     }
 
     private func activityColor(_ state: String) -> Int {
@@ -521,7 +541,7 @@ private struct PanelImage: View {
             ScrollView([.horizontal, .vertical]) {
                 if let image = frame {
                     Image(uiImage: image).resizable().scaledToFit()
-                        .frame(width: area.size.width * scale, height: area.size.height * scale)
+                        .frame(width: area.size.width * scale, height: area.size.height * scale, alignment: .topLeading)
                         .accessibilityLabel("Live preview of \(label)")
                         .onTapGesture(count: 2) { zoom = zoom == 1 ? 2 : 1 }
                 }
