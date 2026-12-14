@@ -34,8 +34,14 @@ struct AgentPreferences: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            Toggle("Resume agents started in Terminal", isOn: Binding(
+                get: { workspace.settings.resumeTerminalAgents ?? true },
+                set: { workspace.settings.resumeTerminalAgents = $0 }))
+            Text("In new Bash and Zsh sessions, typing codex, claude or pi connects the agent to YAM and enables recovery. Aliases and commands with arguments keep their usual behavior. Use command codex to skip YAM for one launch.")
+                .font(.callout).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
+            Divider()
             Text("Launch arguments").fontWeight(.semibold)
-            Text("Add flags for new sessions on this Mac and over SSH. Quote values that contain spaces. Running sessions keep their current options.")
+            Text("These flags apply to agent presets on this Mac and over SSH. Quote values that contain spaces. Terminal commands use their own options.")
                 .fixedSize(horizontal: false, vertical: true)
             ForEach(PanelOption.agents.filter { workspace.knownAgents.contains($0.rawValue) }, id: \.self) { option in
                 VStack(alignment: .leading, spacing: 6) {

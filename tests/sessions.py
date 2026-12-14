@@ -62,14 +62,17 @@ def stop_session(machine, command):
 
 
 @contextlib.contextmanager
-def server(env=None):
+def server(env=None, agents=None):
     child = subprocess.Popen([executable, "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env)
     connections = []
 
     def drain():
         for line in child.stdout:
-            if status := json.loads(line).get("connection"):
+            event = json.loads(line)
+            if status := event.get("connection"):
                 connections.append(status["phase"])
+            if agents is not None and (agent := event.get("agent")):
+                agents[agent["id"]] = agent["name"]
 
     try:
         assert "state" in json.loads(child.stdout.readline())

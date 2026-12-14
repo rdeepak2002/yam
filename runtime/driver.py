@@ -9,6 +9,7 @@ import subprocess
 import sys
 import time
 import uuid
+import harness
 import recovery
 from controls import Controls
 from recovery import atomic
@@ -48,6 +49,7 @@ unbind-key -a -T prefix
 set -g mouse on
 set -g focus-events on
 set -s extended-keys on
+set -sq extended-keys-format csi-u
 set -g set-titles on
 set -g set-titles-string '#{pane_title}'
 set -g history-limit 50000
@@ -89,6 +91,7 @@ def observe():
     previous_agent = None
     previous_mouse = None
     check_identity = 0
+    previous_pid = None
     saved = None
     for _ in controls.samples(os.environ["YAM_GENERATION"]):
         info = subprocess.run([*tmux, "display-message", "-p", "-t", "main",
@@ -109,11 +112,16 @@ def observe():
             except OSError as error:
                 print(f"Could not save terminal output: {error}", file=sys.stderr)
         agent, pid = foreground_agent(name, tty)
-        if agent == "Codex" and preset["kind"] == "codex" and time.monotonic() >= check_identity:
-            session = recovery.codex_identity(pid)
-            if session and (not record.exists() or record.read_text().strip() != session):
+        if agent == "Codex" and (pid != previous_pid or time.monotonic() >= check_identity):
+            running = harness.active(root) if preset["kind"] == "shell" else None
+            session = recovery.codex_identity(pid) if running or preset["kind"] == "codex" else None
+            if session and running:
+                if harness.saved_session(root, running) != session:
+                    harness.remember_codex(root, running["id"], session)
+            elif session and (not record.exists() or record.read_text().strip() != session):
                 atomic(record, session)
             check_identity = time.monotonic() + (30 if session else 4)
+        previous_pid = pid
         if agent != previous_agent:
             print(json.dumps(["_agent", agent]), flush=True)
             previous_agent = agent
@@ -123,25 +131,18 @@ def observe():
             previous = cwd
 
 
-def codex_event(event):
+def codex_event(event, identifier):
     # Some releases report a different backend thread UUID in notify.
     thread = recovery.codex_identity(os.getppid()) or event.get("thread-id") or event.get("session_id")
     if thread:
-        atomic(record, str(uuid.UUID(thread)))
+        session = str(uuid.UUID(thread))
+        if preset["kind"] == "shell":
+            if not harness.remember_codex(root, identifier, session):
+                return
+        else:
+            atomic(record, session)
     if event.get("type") == "agent-turn-complete":
         controls.enqueue(["notify", "--if-idle", "Codex finished its turn"])
-
-
-def claude_hooks():
-    def hook(event, matcher=""):
-        command = shlex.join([str(driver), "_activity", event])
-        return [{"matcher": matcher, "hooks": [{"type": "command", "command": command, "timeout": 3}]}]
-
-    return json.dumps({"hooks": {
-        "UserPromptSubmit": hook("started"),
-        "Stop": hook("claude-finished"),
-        "Notification": hook("claude-input", "permission_prompt|elicitation_dialog|agent_needs_input"),
-    }})
 
 
 def launch():
@@ -156,24 +157,8 @@ def launch():
     if (root / "nvim.json").is_file() and shutil.which("nvim"):
         command = [str(root / "bin" / "nvim")]
         os.environ["YAM_NVIM_RESUME"] = "1"
-    elif kind == "codex":
-        hook = json.dumps([str(driver), "_codex"])
-        command = ["codex", "-c", "developer_instructions=" + json.dumps(instructions),
-                   "-c", "notify=" + hook, "-c", "check_for_update_on_startup=false",
-                   "-c", "mcp_servers.yam.command=" + json.dumps(str(driver)),
-                   "-c", 'mcp_servers.yam.args=["_mcp"]',
-                   "-c", 'mcp_servers.yam.env_vars=["YAM_HOME","YAM_EXECUTABLE"]']
-        if session:
-            command.extend(["resume", session])
-    elif kind in ("claude", "pi"):
-        identifier = session or pane
-        flag = "--resume" if kind == "claude" and session else "--session-id"
-        command = [kind, flag, identifier, "--append-system-prompt", instructions]
-        if kind == "claude":
-            config = {"mcpServers": {"yam": {"command": str(driver), "args": ["_mcp"]}}}
-            command.extend(["--mcp-config", json.dumps(config), "--settings", claude_hooks()])
-        else:
-            command.extend(["-e", str(driver.with_name("pi.js"))])
+    elif kind in harness.KINDS:
+        command = harness.command(driver, kind, instructions, pane, session)
     elif kind == "tool":
         try:
             spec = json.loads(preset["command"])
@@ -193,7 +178,7 @@ def launch():
         atomic(record, pane)
     else:
         command = []
-    if command and command[0] in ("codex", "claude", "pi"):
+    if command and kind in harness.KINDS:
         try:
             # Parse quoting once, but never evaluate a command or expand variables.
             command[1:1] = shlex.split(preset.get("agent_arguments", ""))
@@ -211,7 +196,8 @@ def launch():
             print(f"Unable to launch {command[0]}. Check your login PATH. {error}")
     os.environ.pop("YAM_NVIM_RESUME", None)
     sys.stdout.flush()
-    recovery.interactive_shell(root, shell)
+    managed = kind == "shell" and preset.get("resume_terminal_agents", True)
+    recovery.interactive_shell(root, shell, harness.shell_setup() if managed else "")
 
 
 def main(args):
@@ -221,6 +207,8 @@ def main(args):
         attach()
     elif args == ["_launch"]:
         launch()
+    elif len(args) == 2 and args[0] == "_interactive":
+        harness.interactive(root, driver, preset, args[1])
     elif args == ["_observe"]:
         observe()
     elif args == ["_mcp"]:
@@ -233,7 +221,10 @@ def main(args):
         controls.enqueue(args)
         print("Queued for this pane.")
     elif args and args[0] == "_codex":
-        codex_event(json.loads(args[1]) if len(args) > 1 else json.load(sys.stdin))
+        # Live presets started before this adapter update omitted the launch ID.
+        payload = args[1:]
+        identifier = payload.pop(0) if payload and not payload[0].lstrip().startswith("{") else pane
+        codex_event(json.loads(payload[0]) if payload else json.load(sys.stdin), identifier)
     elif len(args) == 2 and args[0] == "_activity":
         actions = {
             "started": ["clear"],

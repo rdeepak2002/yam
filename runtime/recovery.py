@@ -72,7 +72,7 @@ def restore_output(root):
         print("\033[2m── Restored output · new process ──\033[0m", flush=True)
 
 
-def interactive_shell(root, shell):
+def interactive_shell(root, shell, setup=""):
     """Keep normal login setup. Load this pane's history after user startup files."""
     name = Path(shell).name
     if name == "zsh":
@@ -91,7 +91,7 @@ export PATH="$YAM_DIR/bin:$PATH"
 fc -p "$YAM_DIR/history" 50000 50000
 unsetopt SHARE_HISTORY INC_APPEND_HISTORY_TIME
 setopt INC_APPEND_HISTORY EXTENDED_HISTORY
-"""
+""" + setup
             else:
                 entry += 'YAM_DOT="${ZDOTDIR:-$HOME}"\nZDOTDIR="$YAM_DIR"\n'
             atomic(root / filename, entry)
@@ -115,7 +115,7 @@ if [[ $(declare -p PROMPT_COMMAND 2>/dev/null) == "declare -a"* ]]; then
 else
     PROMPT_COMMAND="history -a${PROMPT_COMMAND:+; $PROMPT_COMMAND}"
 fi
-""")
+""" + setup)
         os.execvp(shell, [shell, "--rcfile", str(rc), "-i"])
     os.execvp(shell, [shell, "-il"])
 

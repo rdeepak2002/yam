@@ -1,17 +1,138 @@
 """Launch the actual driver with isolated harness stand-ins, including on SSH."""
 import argparse
 import json
+import os
 from pathlib import Path
+import shlex
+import shutil
 import subprocess
 import sys
+import time
 
 
-def exercise(driver, recovery, controls):
-    import os
+def terminal_agents(root, shell):
+    """Drive the real shell startup files and simulate host loss in a private tmux."""
+    home = root.parent
+    folder = home / "project with spaces"
+    folder.mkdir(exist_ok=True)
+    tools = root / "bin"
+    driver = tools / "yam"
+    driver.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} -EsB "$YAM_DIR/bin/driver.py" yam "$@"\n')
+    driver.chmod(0o700)
+    for name in ("codex", "claude", "pi"):
+        fake = tools / name
+        fake.write_text(f"#!{sys.executable}\n" + """
+import json, os, subprocess, sys
+from pathlib import Path
+args = sys.argv[1:]
+root = Path(os.environ["YAM_DIR"])
+if "-c" in args:
+    hook = next(a for a in args if a.startswith("notify="))
+    data = {"type": "agent-turn-complete", "thread-id": root.name[-36:]}
+    subprocess.run([*json.loads(hook[7:]), json.dumps(data)], check=True)
+if args == ["--version"] or not sys.stdout.isatty():
+    print("direct", *args)
+    sys.exit()
+pending = root / "seen.tmp"
+pending.write_text(json.dumps([os.getcwd(), args]))
+pending.replace(root / "seen")
+input()
+""")
+        fake.chmod(0o700)
+
+    seen = root / "seen"
+    checkpoint = root / "interactive.json"
+    socket = home / "test.sock"
+
+    def tmux(*args, check=True):
+        result = subprocess.run(["tmux", "-S", str(socket), "-f", "/dev/null", *args],
+                                text=True, capture_output=True, check=check, timeout=5)
+        return result.stdout
+
+    def start(enabled=True):
+        (root / "preset.json").write_text(json.dumps({
+            "kind": "shell", "instructions": "fixture", "resume_terminal_agents": enabled,
+            "agent_arguments": "--preset-only",
+        }))
+        tmux("new-session", "-d", "-c", str(home), "env", "HOME=" + str(home),
+             "SHELL=" + shell, "YAM_DIR=" + str(root), "ZDOTDIR=" + str(home),
+             "PATH=" + str(tools) + os.pathsep + os.environ["PATH"], str(driver), "_launch")
+
+    def stop():
+        pid = tmux("display-message", "-p", "#{pane_pid}", check=False).strip()
+        if pid:
+            tmux("kill-server")
+            # The shell can still be writing history when tmux returns.
+            wait(lambda: subprocess.run(["ps", "-p", pid, "-o", "stat="], text=True,
+                                        capture_output=True).stdout.strip()[:1] in ("", "Z"))
+
+    def send(command):
+        tmux("send-keys", "-l", command)
+        tmux("send-keys", "Enter")
+
+    def wait(predicate):
+        deadline = time.monotonic() + 7
+        while not predicate():
+            if time.monotonic() > deadline:
+                raise AssertionError(tmux("capture-pane", "-p", check=False)[-600:])
+            time.sleep(0.05)
+
+    # Distinct server sockets avoid reattaching to an exiting process.
+    startup = home / (".zlogin" if shell.endswith("zsh") else ".bash_profile")
+    try:
+        for name, flag in (("codex", "resume"), ("claude", "--resume"), ("pi", "--session-id")):
+            start()
+            send("cd 'project with spaces' && " + name)
+            wait(seen.exists)
+            cwd, args = json.loads(seen.read_text())
+            assert Path(cwd).samefile(folder) and "--preset-only" not in args
+            session = root.name[-36:] if name == "codex" else args[args.index("--session-id") + 1]
+            assert checkpoint.is_file() and session
+            stop()
+            seen.unlink()
+            socket = home / (name + ".sock")
+            start()
+            wait(seen.exists)
+            cwd, args = json.loads(seen.read_text())
+            assert Path(cwd).samefile(folder) and args[args.index(flag) + 1] == session
+            assert "--preset-only" not in args
+            send("")
+            wait(lambda: not checkpoint.exists())
+            (home / "redirected").unlink(missing_ok=True)
+            send("codex --version > version; pi > redirected")
+            wait(lambda: (home / "redirected").exists() and (home / "redirected").stat().st_size)
+            version = (home / "version").read_text().strip()
+            assert version == "direct --version", version[:80]
+            assert (home / "redirected").read_text().strip() == "direct"
+            assert not checkpoint.exists()
+            seen.unlink()
+            stop()
+            socket = home / (name + "-next.sock")
+        startup.write_text("alias codex='echo my-alias'\nfunction claude { echo my-function; }\n")
+        start()
+        send("codex > a; claude > b")
+        wait(lambda: (home / "b").exists())
+        assert (home / "a").read_text().strip() == "my-alias"
+        assert (home / "b").read_text().strip() == "my-function"
+        stop()
+        startup.unlink()
+        socket = home / "disabled.sock"
+        start(enabled=False)
+        send("pi")
+        wait(seen.exists)
+        assert not checkpoint.exists() and json.loads(seen.read_text())[1] == []
+        seen.unlink()
+        print(f"{shell}: three interactive restores, clean exits, flags, redirects, aliases and opt-out passed")
+    finally:
+        stop()
+        startup.unlink(missing_ok=True)
+
+
+def exercise(driver, recovery, controls, harness):
     import tempfile
     import uuid
 
-    with tempfile.TemporaryDirectory() as temp:
+    with tempfile.TemporaryDirectory(prefix="yam-args-", dir="/tmp") as temp:
         pane = str(uuid.uuid4())
         root = Path(temp) / (".yam-session-" + pane)
         tools = root / "bin"
@@ -20,9 +141,10 @@ def exercise(driver, recovery, controls):
         entry.write_text(driver)
         (tools / "recovery.py").write_text(recovery)
         (tools / "controls.py").write_text(controls)
+        (tools / "harness.py").write_text(harness)
         record = root / "conversation"
         probe = root / "argv"
-        # No login profile, real agent, approval changes or shell expansion.
+        # The stand-ins record argv without running a real agent or changing approval settings.
         env = dict(os.environ, SHELL="/usr/bin/true", HOME=temp, PATH=str(tools))
         if not Path(env["SHELL"]).exists():
             env["SHELL"] = "/bin/true"
@@ -60,6 +182,9 @@ def exercise(driver, recovery, controls):
             assert "Unable to launch" in launch(kind, "")
             assert not record.exists()
         print("Launch options, resume IDs, malformed quoting and missing harnesses passed")
+        for shell in ("bash", "zsh"):
+            if path := shutil.which(shell):
+                terminal_agents(root, path)
 
 
 if __name__ == "__main__":
@@ -67,7 +192,7 @@ if __name__ == "__main__":
     parser.add_argument("--ssh")
     host = parser.parse_args().ssh
     runtime = Path(__file__).resolve().parents[1] / "runtime"
-    files = [(runtime / name).read_text() for name in ("driver.py", "recovery.py", "controls.py")]
+    files = [(runtime / name).read_text() for name in ("driver.py", "recovery.py", "controls.py", "harness.py")]
     if host:
         source = Path(__file__).read_text().split('if __name__ ==', 1)[0]
         subprocess.run(["ssh", "-oBatchMode=yes", "--", host, "python3 -"],

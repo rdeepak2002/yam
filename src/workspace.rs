@@ -76,6 +76,7 @@ pub(crate) struct PanelSettings {
     disabled_permissions: HashSet<String>,
     #[serde(default)]
     agent_arguments: std::collections::HashMap<String, String>,
+    pub resume_terminal_agents: Option<bool>,
     default_panel: Option<String>,
     #[serde(rename = "browserURL")]
     browser_url: Option<String>,

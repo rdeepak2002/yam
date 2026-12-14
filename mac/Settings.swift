@@ -17,6 +17,7 @@ struct Settings: Codable {
     var confirmSpaceClose: Bool?
     var confirmClose: Bool?
     var agentArguments: [String: String]?
+    var resumeTerminalAgents: Bool?
     var onboardingComplete: Bool?
     var disabledPermissions: Set<Permission>?
     var reviewPermissions: Bool?

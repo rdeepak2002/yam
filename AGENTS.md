@@ -10,6 +10,10 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ### Current release checks
 
+- [x] Checked Settings → Agents in the running release with a temporary profile. Terminal recovery started on, switching it off persisted across quit, and a fresh disabled shell resolved Codex, Claude and Pi to the ordinary commands. The test app exited normally.
+
+- [x] Run `tests/agent_recovery.py` for Codex, Claude and Pi with the packaged helper. All three restored the first reply after loss of both the terminal server and controller, appeared in the agent list and sent completion callbacks on both turns. The test uses a temporary profile and a loopback model. Wait for the replacement process and its new prompt before sending input, since a restored screen may already contain the old prompt.
+
 - [x] Native launch and cleanup. `python3 tests/window_lifecycle.py dist/YAM.app` compares the borrowed window’s own position and size before attachment and after release, then exercises immediate panel close, normal close and quit while launching. Use an already authorized build. Separately verified that a newly opened sibling stayed at its original frame when the YAM panel closed. Confirm the temporary app and test profile are gone after each run.
 
 - [x] Verified overlap refusal, reconnect, moved-document recovery text, fixed-size margins, drag release outside the image, shortcut precedence and nested split restoration. Local and SSH shells each opened a real test app through the agent bridge twice and received one local pane. See [window checks](docs/window-tests.md) and [reattachment measurements](docs/performance.md).
@@ -62,6 +66,8 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [x] Notify when an agent needs a response. Show which agents need attention across all spaces and navigate directly to them.
 
 ### Terminals, remote machines and recovery
+
+- [x] Extend restart recovery to bare interactive Codex, Claude and Pi commands in YAM Terminal. Preserve the launch directory and conversation ID, leave preset flags out, and respect aliases, shell functions, redirection and opt-out. Check Bash and Zsh locally and Bash on SSH with `tests/arguments.py`. Keep stand-in evidence separate from real harness conversations.
 
 - [x] Persist explicit terminal closes across unavailable hosts and controller restarts. Check the layout and shutdown list together, including a last-space close. Tests must check the fixture's own tmux with the same client as the application. A protocol or SSH failure is inconclusive. See [terminal shutdown](docs/architecture/06-terminal-recovery.md#closing-a-terminal).
 

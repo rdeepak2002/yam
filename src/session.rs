@@ -16,6 +16,7 @@ use std::time::Duration;
 
 const DRIVER: &str = include_str!("../runtime/driver.py");
 const CONTROLS: &str = include_str!("../runtime/controls.py");
+const HARNESS: &str = include_str!("../runtime/harness.py");
 const RECOVERY: &str = include_str!("../runtime/recovery.py");
 const TOOLS: &str = include_str!("../runtime/workspace_tools.py");
 const NEOVIM: &str = include_str!("../runtime/nvim.lua");
@@ -136,6 +137,7 @@ fn bootstrap(root: &Path, pane: &Pane, generation: uuid::Uuid) -> Result<String>
     );
     let config = serde_json::json!({
         "agent_arguments": pane.agent_arguments,
+        "resume_terminal_agents": options.resume_terminal_agents.unwrap_or(true),
         "kind": pane.kind, "cwd": pane.cwd, "command": pane.value, "resume": pane.resume,
         "instructions": instructions, "local": pane.host == "local"
     });
@@ -149,6 +151,8 @@ printf %s {} > "$YAM_DIR/bin/recovery.py.tmp"
 mv "$YAM_DIR/bin/recovery.py.tmp" "$YAM_DIR/bin/recovery.py"
 printf %s {} > "$YAM_DIR/bin/controls.py.tmp"
 mv "$YAM_DIR/bin/controls.py.tmp" "$YAM_DIR/bin/controls.py"
+printf %s {} > "$YAM_DIR/bin/harness.py.tmp"
+mv "$YAM_DIR/bin/harness.py.tmp" "$YAM_DIR/bin/harness.py"
 printf %s {} > "$YAM_DIR/nvim.lua.tmp"
 mv "$YAM_DIR/nvim.lua.tmp" "$YAM_DIR/nvim.lua"
 printf %s {} > "$YAM_DIR/bin/pi.js.tmp"
@@ -170,6 +174,7 @@ exec "$YAM_DIR/bin/yam" _attach"#,
         quote(TOOLS),
         quote(RECOVERY),
         quote(CONTROLS),
+        quote(HARNESS),
         quote(NEOVIM),
         quote(PI_ACTIVITY),
         quote(DRIVER),
