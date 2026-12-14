@@ -1,5 +1,7 @@
 # 05 · macOS startup permissions
 
+Name the untested macOS version in the warning itself. Explain the possible effects on embedded windows, typing and session recovery. After acceptance, replace the warning with a neutral acknowledgement while the user finishes setup.
+
 Run a minimal native setup view before starting the workspace service. Request permissions using macOS APIs, explain what the app needs and how to change a denial. A permission check is the authority for opening a workspace. Opening a system prompt alone is insufficient.
 
 ```mermaid

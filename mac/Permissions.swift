@@ -20,7 +20,9 @@ struct PermissionGate: View {
                         Text("Setup preview · Simulated system and permissions").foregroundStyle(Ink.amber)
                         #endif
                         Text("Set up YAM").font(.system(size: 24, weight: .semibold))
-                        Text("Allow access in macOS to start the workspace. YAM checks again automatically.")
+                        Text(system.ready
+                             ? "Allow the permissions below to open your workspace. YAM checks again automatically."
+                             : "Review macOS compatibility before opening your workspace.")
                             .foregroundStyle(Ink.muted)
                         compatibility
                         ForEach(plan.required) { permission in
@@ -90,19 +92,19 @@ struct PermissionGate: View {
     private var compatibility: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Label("macOS \(system.version) · Apple silicon", systemImage: "desktopcomputer")
+                Label(system.ready ? "macOS \(system.version) · Apple silicon" : "macOS compatibility", systemImage: "desktopcomputer")
                     .fontWeight(.medium)
                 Spacer()
                 if system.tested {
                     Label("Tested with YAM", systemImage: "checkmark.circle.fill").foregroundStyle(Ink.green)
+                } else if system.acknowledged {
+                    Text("Risk acknowledged").foregroundStyle(Ink.muted)
                 }
             }
-            if !system.tested {
-                Label("YAM hasn’t been tested on this macOS version.", systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(Ink.amber).fontWeight(.medium)
-            }
             if !system.ready {
-                Text("YAM has been tested on macOS \(SystemCheck.verified.joined(separator: ", ")). On this version, embedded windows, keyboard input or session restore may behave unexpectedly.")
+                Label("YAM hasn’t been tested on macOS \(system.version).", systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(Ink.amber).fontWeight(.medium)
+                Text("Embedded windows, keyboard input and session restore may behave differently on your Mac. YAM has been tested on macOS \(SystemCheck.verified.joined(separator: ", ")).")
                     .foregroundStyle(Ink.text).fixedSize(horizontal: false, vertical: true)
                 Toggle("Don’t warn me again for macOS \(system.version)", isOn: $rememberVersion)
                 Button {
