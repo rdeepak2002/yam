@@ -52,6 +52,20 @@ final class CodeTextView: NSTextView {
     weak var model: EditorModel?
     private let history = UndoManager()
     override var undoManager: UndoManager? { history }
+    override func keyDown(with event: NSEvent) {
+        if let model, model.tools.action != nil {
+            if event.keyCode == 53 { model.dismissResults(); return }
+            if !model.tools.items.isEmpty {
+                switch event.keyCode {
+                case 125: model.stepResult(1); return
+                case 126: model.stepResult(-1); return
+                case 36: model.pickResult(model.tools.index); return
+                default: break
+                }
+            }
+        }
+        super.keyDown(with: event)
+    }
     override func insertTab(_ sender: Any?) {
         if selectedRange().length > 0 { indent(outdent: false) }
         else { insertText("    ", replacementRange: selectedRange()) }
@@ -153,6 +167,8 @@ final class LineNumbers: NSRulerView {
 struct SourceView: NSViewRepresentable {
     let model: EditorModel
     func makeNSView(context: Context) -> NSScrollView {
+        defer { DispatchQueue.main.async { model.focusEditor() } }
+        if let scroll = model.sourceScroll { return scroll }
         let scroll = NSScrollView()
         scroll.hasVerticalScroller = true
         scroll.hasHorizontalScroller = true
@@ -178,6 +194,7 @@ struct SourceView: NSViewRepresentable {
         view.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
         view.updateTheme()
         view.string = model.text
+        view.setSelectedRange(NSRange(location: 0, length: 0))
         view.delegate = model
         view.model = model
         scroll.documentView = view
@@ -187,11 +204,14 @@ struct SourceView: NSViewRepresentable {
         scroll.verticalRulerView = ruler
         scroll.hasVerticalRuler = true
         scroll.rulersVisible = true
-        model.editor = view
+        model.sourceScroll = scroll
         model.colorize()
-        DispatchQueue.main.async { [weak view] in
-            if let line = model.takeJump() { view?.jump(line: line) }
-            else if let view, model.isSelected { view.window?.makeFirstResponder(view) }
+        if let saved = model.workspace?.settings.selections?[model.pane.id] {
+            let length = (model.text as NSString).length
+            if saved.location >= 0, saved.location <= length, saved.length >= 0, saved.length <= length - saved.location {
+                view.setSelectedRange(saved)
+                DispatchQueue.main.async { view.scrollRangeToVisible(view.selectedRange()) }
+            }
         }
         return scroll
     }

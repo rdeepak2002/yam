@@ -6,7 +6,10 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
         let path, host, folder, text, hash: String
     }
     weak var workspace: Workspace?
-    weak var editor: CodeTextView?
+    // Keep the AppKit document, its selection and undo manager together
+    // when SwiftUI removes a hidden tab from the window.
+    var sourceScroll: NSScrollView?
+    var editor: CodeTextView? { sourceScroll?.documentView as? CodeTextView }
     let pane: Node
     let project: ProjectService
     var text = ""
@@ -14,6 +17,8 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
     private var baseHash = ""
     private var tintTask: Task<Void, Never>?
     private var draftTask: Task<Void, Never>?
+    @Published var tools = CodeResults()
+    var lookup: Task<Void, Never>?
     @Published var ready = false
     @Published var issue: String?
     @Published var dirty = false
@@ -28,7 +33,12 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
         self.workspace = workspace
         project = ProjectService(ProjectKey(pane))
     }
-    func takeJump() -> Int? { workspace?.jumps.removeValue(forKey: pane.id) }
+    func takeJump() -> SourceLocation? { workspace?.jumps.removeValue(forKey: pane.id) }
+    func focusEditor() {
+        guard isSelected, let editor, let window = editor.window else { return }
+        if let point = takeJump() { editor.jump(line: point.line, column: point.column) }
+        else { window.makeFirstResponder(editor) }
+    }
 
     func load(discard: Bool = false) async {
         guard !saving else { return }
@@ -53,7 +63,7 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
             if !dirty { try? FileManager.default.removeItem(at: draftURL) }
             if let editor {
                 editor.string = text
-                editor.undoManager?.removeAllActions(withTarget: editor)
+                editor.undoManager?.removeAllActions()
                 colorize()
             }
             ready = true
@@ -100,6 +110,7 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
 
     func textDidChange(_ notification: Notification) {
         guard let editor else { return }
+        dismissResults()
         text = editor.string
         dirty = !text.utf8.elementsEqual(original.utf8)
         editor.enclosingScrollView?.verticalRulerView?.needsDisplay = true
@@ -173,6 +184,7 @@ struct EditorView: View {
                         Text(model.position).foregroundStyle(Ink.muted).monospacedDigit()
                         if model.saving { ProgressView().controlSize(.mini) }
                         else if model.dirty { Circle().fill(Ink.amber).frame(width: 7, height: 7).help("Unsaved edits") }
+                        CodeMenu(model: model)
                         ToolButton("magnifyingglass", "Find  ⌘F") { model.find() }
                         ToolButton("arrow.clockwise", "Reload from Disk") { Task { await model.load(discard: true) } }
                             .disabled(model.saving)
@@ -183,9 +195,10 @@ struct EditorView: View {
                         Text(issue).foregroundStyle(Ink.amber).textSelection(.enabled).padding(8)
                     }
                     SourceView(model: model)
+                    if model.tools.action != nil { CodePanel(model: model) }
                 }
                 .onChange(of: workspace.jumps[model.pane.id]) {
-                    if let line = model.takeJump() { model.editor?.jump(line: line) }
+                    model.focusEditor()
                 }
             } else {
                 ProjectNotice(error: model.issue, loading: "Opening \(model.pane.display) on \(model.project.key.label)…") { attempt += 1 }

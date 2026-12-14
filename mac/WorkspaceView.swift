@@ -129,7 +129,7 @@ struct WorkspaceView: View {
 
     private func titleBar(_ state: WorkspaceSnapshot) -> some View {
         HStack(spacing: 7) {
-            ToolButton("sidebar.left", "Toggle Spaces  ⌘B", size: 30, selected: workspace.sidebar == "Spaces") {
+            ToolButton("sidebar.left", "Toggle Spaces  ⌥⌘B", size: 30, selected: workspace.sidebar == "Spaces") {
                 workspace.toggle("Spaces")
             }
             ProjectMark(space: state.space, index: state.spaces.firstIndex { $0.id == state.active } ?? 0)
@@ -343,13 +343,17 @@ struct WorkspaceView: View {
     private var shortcuts: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Keyboard Shortcuts").font(.headline)
-            ForEach(["⌘1–9   Switch space", "⌥1–9   Switch tab", "⌘[  /  ⌘]   Previous / next pane", "⌘N   New space",
+            ScrollView {
+                VStack(alignment: .leading, spacing: 9) {
+                    ForEach(["⌘1–9   Switch space", "⌥1–9   Switch tab", "⌘[  /  ⌘]   Previous / next pane", "⌘N   New space",
                      "⌘T   New tab", "⌘D   Split right", "⇧⌘D   Split down", "⌥ + creation shortcut   Choose preset",
-                     "⌘↩   Zoom pane", "⌘P   Search spaces and panes", "⌘W   Close pane", "⌘B   Toggle sidebar",
+                     "⌘↩   Zoom pane", "⌘P   Search spaces and panes", "⌘W   Close pane", "⌥⌘B   Toggle Spaces",
                      "⌘⇧E   Files", "⌘⇧G   Changes", "⌘S   Save file", "⌘F   Find in editor",
-                     "⌘⇧F   Find in Files", "⌘⇧O   Go to File", "⇧Tab   Unindent"], id: \.self) {
-                Text($0)
-            }
+                     "⌘⇧F   Find in Files", "⌘⇧O   Go to File", "⇧Tab   Unindent", "⌘B   Go to Declaration",
+                     "⌥F7   Find Usages", "⌃Space   Code Completion", "⌃J   Quick Documentation",
+                     "⌘Z   Undo", "⇧⌘Z   Redo"], id: \.self) { Text($0) }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }.frame(height: 350)
             Button("Done") { showHelp = false }.keyboardShortcut(.defaultAction)
         }.frame(width: 300, alignment: .leading).padding(24)
     }

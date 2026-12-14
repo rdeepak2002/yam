@@ -10,3 +10,4 @@ These records describe the tradeoffs behind YAM's features. The [acceptance chec
 - [06 · Shell history and editor recovery](06-terminal-recovery.md)
 - [07 · Files and Git on the active machine](07-projects.md)
 - [08 · Live appearance](08-appearance.md)
+- [09 · Language tools on the project host](09-language-tools.md)

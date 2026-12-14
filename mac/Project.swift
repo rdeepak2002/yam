@@ -11,9 +11,15 @@ struct ProjectKey: Hashable, Sendable {
     var name: String { (directory as NSString).lastPathComponent }
 }
 
+struct SourceLocation: Equatable, Sendable {
+    let line, column: Int
+}
+
 struct FileItem: Decodable, Identifiable, Equatable, Sendable {
     let path: String
-    var line: Int?
+    var line, column, end, severity: Int?
+    var insert: String?
+    var location: SourceLocation? { line.map { SourceLocation(line: $0, column: column ?? 0) } }
     var folder: Bool?
     var snippet, layer, code, old: String?
     var id: String { "\(layer ?? ""):\(line ?? 0):\(path)" }
@@ -44,19 +50,23 @@ struct ProjectError: LocalizedError {
 /// main thread and Swift's cooperative executor. EOF retires the worker.
 final class ProjectService: @unchecked Sendable {
     let key: ProjectKey
+    private let workerName: String
     private let queue = DispatchQueue(label: "dev.yam.project", qos: .userInitiated)
     private var worker: Process?
     private var stdin: FileHandle?
     private var stdout: FileHandle?
 
-    init(_ key: ProjectKey) { self.key = key }
+    init(_ key: ProjectKey, language: Bool = false) {
+        self.key = key
+        workerName = language ? "language" : "project"
+    }
     deinit { try? stdin?.close() }
 
     private func connect() throws {
         if worker?.isRunning == true { return }
         let process = Process(), input = Pipe(), output = Pipe()
         process.executableURL = Paths.executable
-        process.arguments = ["project", key.pane, key.directory, key.host]
+        process.arguments = [workerName, key.pane, key.directory, key.host]
         process.standardInput = input
         process.standardOutput = output
         process.standardError = FileHandle.standardError
@@ -182,11 +192,11 @@ extension Workspace {
         if let existing = state?.space.tabs.flatMap({ $0.root.leaves }).first(where: {
             $0.type == "editor" && $0.machine == key.host && $0.directory == key.directory && $0.source == path
         }) {
-            if let line = item?.line { jumps[existing.id] = line }
+            if let point = item?.location { jumps[existing.id] = point }
             focus(existing.id)
             return
         }
-        if let line = item?.line { pendingJump = (key.host, key.directory, path, line) }
+        if let point = item?.location { pendingJump = (key.host, key.directory, path, point) }
         send(["--from", key.pane, "tab", "editor", "--value", path])
     }
 

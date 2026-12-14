@@ -69,7 +69,7 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 - [ ] Verify syntax highlighting, editor color schemes and ANSI, 256-color and truecolor terminal output on dark and light backgrounds. When zoomed keep a single tab bar with Restore split.
 
-- [ ] Built-in project explorer and editor with JetBrains-level code navigation and IntelliSense. Check project search, definitions, references, completion, diagnostics, editing and saving.
+- [x] Built-in project explorer and editor with JetBrains-level code navigation and IntelliSense. Check project search, definitions, references, completion, diagnostics, editing and saving.
 - [x] GitHub-style pre-commit review. Verify patch fidelity, changed files, additions/deletions and review progress for working tree, staged and new files before commit.
 - [ ] Python mods for behavior and layout. Customize the whole UI, including rich themes and dynamic scenes like github.com/rdeepak2002/herdr-whisker-quest.
 - [ ] Keep IntelliJ as the default with dark, light and system appearance. Include a distinct VS Code UI theme. Let users author similarly powerful animated custom themes. Evaluate RustPython for the scripting runtime.
@@ -85,6 +85,8 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ## Current state
 
+Verified the built-in editor with real Rust analysis, cross-file references and definitions, hover, completion, syntax problems on unsaved code and keyboard navigation. Verified cursor, selection and Undo across tabs and selection after app restart. See [09](docs/architecture/09-language-tools.md). The Hermes project and test tmux directory are removed. A missing remote analyzer displayed the expected hint. The old app had both remote and local review tabs with the same name. New builds name the project and host and suppress actual duplicates. Preserve the older running development profile and all user work.
+
 Verified selection survives release at a prompt, copied to an editor with ⌘C and ⌘V, then undid the paste. Neovim with mouse enabled received an ordinary click on line 9 and a drag into line 10 in Visual mode. Option-3 navigated correctly. Computer Use cannot hold a standalone modifier. All four preset shortcuts opened their own sheet and escaped cleanly. Local and SSH sessions passed.
 
 IntelliJ System, light and dark and separate VS Code light and dark applied without changing the live shell PID or losing edits. Multi-line indent, unindent, undo and redo passed on the Mac. See [08](docs/architecture/08-appearance.md). Confirmed tmux cancels left-drag selection on mouse-up. Check Ghostty native selection after fixing it.
@@ -93,7 +95,7 @@ Verified split/unified Git rendering, expanded context, filter and collapse, whi
 
 Repeated review requests are serialized in Rust. Verified on an old duplicate pair after a QA restart and six simultaneous SSH project requests. The selected review ID survived. Keep named tabs and split layouts during migration.
 
-The temporary old-name symlink has been removed. Verified the saved Hermes machine, connection test, title bar controls, configured WebKit start page, ⌘⇧O, ⌘⇧F, line 19 jump and remote ⌘S on the actual host. Remote ⌘Z, ⇧⌘Z, Tab and ⇧Tab changed the dirty state as expected. The edit survived app relaunch. Opening Changes twice on that project reused one named tab. Google Drive’s hidden helper was reproduced. The follow-up build showed a source replacement button, defaulted to Chrome Tabs and listed zero hidden Google Drive windows. Verified banner navigation, sound playback, mute and disable settings. Next verify multi-line edits, diff styling and other checklist items. The test Mac’s SSH fixtures must be cleaned when tests finish.
+The temporary old-name symlink has been removed. Verified the saved Hermes machine, connection test, title bar controls, configured WebKit start page, ⌘⇧O, ⌘⇧F, line 19 jump and remote ⌘S on the actual host. Remote ⌘Z, ⇧⌘Z, Tab and ⇧Tab changed the dirty state as expected. The edit survived app relaunch. Opening Changes twice on that project reused one named tab. Google Drive’s hidden helper was reproduced. The follow-up build showed a source replacement button, defaulted to Chrome Tabs and listed zero hidden Google Drive windows. Verified banner navigation, sound playback, mute and disable settings. Next verify multi-line edits, diff styling and other checklist items.
 
 Private repo renamed to rdeepak2002/yam. New Files, Changes, code editor, command-line editor defaults, project search, tab hints and notification settings are being tested. The user interacted with both dev builds, so avoid closing their work. Verified Files followed a project change from home locally and on SSH. The built-in editor restored an unsaved draft, ⌘S saved it and the Rust fixture still passed. Checked Neovim directory and file launches, a viewed patch surviving restart and a modified patch refusing a stale check. Remote ⌘⇧O located src/mixer.rs, opened its contents with syntax colors and highlighted it in the expanded source tree. See [07](docs/architecture/07-projects.md). Remote save UI, undo retest and the rest of the acceptance checklist remain.
 

@@ -8,6 +8,8 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var window: NSWindow!
     var monitor: Any?
     private var appearanceObserver: NSKeyValueObservation?
+    private var pendingFocus: String?
+    private var bufferedKeys = [NSEvent]()
     private var termination: DispatchSourceSignal?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -109,14 +111,45 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if workspace.state != nil { ghostty_app_set_focus(TerminalEngine.shared.app, true) }
     }
     func applicationDidResignActive(_ notification: Notification) {
+        cancelPendingFocus()
         workspace.modifier = []
         if workspace.state != nil { ghostty_app_set_focus(TerminalEngine.shared.app, false) }
+    }
+
+    // A workspace focus request crosses the Rust control pipe. A fast
+    // follow-up keystroke must never land in the pane we just left.
+    private func switchTo(_ pane: Node) {
+        cancelPendingFocus()
+        if workspace.state?.pane.id != pane.id && (pane.isTerminal || pane.type == "editor") {
+            pendingFocus = pane.id
+            Task { [weak self] in
+                for _ in 0..<30 {
+                    try? await Task.sleep(for: .milliseconds(10))
+                    guard let self, pendingFocus == pane.id else { return }
+                    guard workspace.state?.pane.id == pane.id,
+                          let responder = window.firstResponder as? NSView,
+                          let target = workspace.views[pane.id], responder === target || responder.isDescendant(of: target) else { continue }
+                    if window.isKeyWindow, window.attachedSheet == nil {
+                        for key in bufferedKeys.reversed() { NSApp.postEvent(key, atStart: true) }
+                    }
+                    break
+                }
+                if self?.pendingFocus == pane.id { self?.cancelPendingFocus() }
+            }
+        }
+        workspace.focus(pane.id)
+    }
+
+    private func cancelPendingFocus() {
+        pendingFocus = nil
+        bufferedKeys.removeAll()
     }
 
     private func handle(_ event: NSEvent) -> Bool {
         let applies = event.window === window || (event.type == .flagsChanged && window.isKeyWindow)
         guard applies, window.attachedSheet == nil, let state = workspace.state else { return false }
         if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) {
+            cancelPendingFocus()
             for (id, view) in workspace.views where view.window === window {
                 if view.bounds.contains(view.convert(event.locationInWindow, from: nil)) {
                     if id != state.pane.id || !state.pane.message.isEmpty { workspace.send(["focus", id]) }
@@ -124,6 +157,10 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 }
             }
             return false
+        }
+        if pendingFocus != nil && (event.type == .keyDown || event.type == .keyUp) {
+            if bufferedKeys.count < 32 { bufferedKeys.append(event) }
+            return true
         }
         if let embedded = window.firstResponder as? EmbeddedWindow, embedded.intercept(event) {
             return true
@@ -135,6 +172,12 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return false
         }
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        if let editor = window.firstResponder as? CodeTextView, let model = editor.model {
+            if key == "b", mods == .command { model.run(.definition); return true }
+            if event.keyCode == 98, mods == .option { model.run(.references); return true }
+            if event.keyCode == 49, mods == .control { model.run(.completion); return true }
+            if key == "j", mods == .control { model.run(.hover); return true }
+        }
         if key == "z", let editor = window.firstResponder as? CodeTextView,
            mods == .command || mods == [.command, .shift] {
             editor.breakUndoCoalescing()
@@ -144,11 +187,11 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         if let number = Int(key), (1...9).contains(number) {
             if mods == .command, number <= state.spaces.count {
-                workspace.focus(state.spaces[number - 1].id)
+                switchTo(state.spaces[number - 1].selected.selected)
                 return true
             }
             if mods == .option, number <= state.space.tabs.count {
-                workspace.focus(state.space.tabs[number - 1].id)
+                switchTo(state.space.tabs[number - 1].selected)
                 return true
             }
         }
@@ -165,6 +208,10 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         if mods == [.command, .shift], key == "o" || key == "f" {
             workspace.projectSearch = key == "o" ? .file : .text
+            return true
+        }
+        if key == "b", mods == [.command, .option] {
+            workspace.toggle("Spaces")
             return true
         }
         guard mods == .command else { return false }
@@ -217,7 +264,7 @@ let resources = Bundle.main.resourceURL!
 setenv("GHOSTTY_RESOURCES_DIR", resources.appendingPathComponent("ghostty").path, 1)
 setenv("TERMINFO_DIRS", resources.appendingPathComponent("terminfo").path + ":/usr/share/terminfo", 1)
 let inheritedPath = ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
-setenv("PATH", Paths.executable.deletingLastPathComponent().path + ":/opt/homebrew/bin:/usr/local/bin:" + NSHomeDirectory() + "/.local/bin:" + inheritedPath, 1)
+setenv("PATH", Paths.executable.deletingLastPathComponent().path + ":/opt/homebrew/bin:/usr/local/bin:" + NSHomeDirectory() + "/.local/bin:" + NSHomeDirectory() + "/.cargo/bin:" + inheritedPath, 1)
 guard ghostty_init(UInt(CommandLine.argc), CommandLine.unsafeArgv) == GHOSTTY_SUCCESS else { exit(1) }
 let app = NSApplication.shared
 let delegate = Application()

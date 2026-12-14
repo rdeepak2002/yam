@@ -221,8 +221,10 @@ final class Workspace: ObservableObject {
     @Published var projectSearch: SearchMode?
     var views: [String: NSView] = [:]
     var editors: [String: EditorModel] = [:]
-    @Published var jumps: [String: Int] = [:]
-    var pendingJump: (host: String, directory: String, path: String, line: Int)?
+    var languageWorkers = [LanguageKey: ProjectService]()
+    var trustedProjects = Set<ProjectFolder>()
+    @Published var jumps: [String: SourceLocation] = [:]
+    var pendingJump: (host: String, directory: String, path: String, point: SourceLocation)?
 
     func source(for node: Node) -> WindowSource? {
         node.appSource ?? settings.browsers?[node.id]?.source
@@ -336,6 +338,9 @@ final class Workspace: ObservableObject {
         if settings.overrides.keys.contains(where: { !ids.contains($0) }) {
             settings.overrides = settings.overrides.filter { ids.contains($0.key) }
         }
+        if let selections = settings.selections, selections.keys.contains(where: { !ids.contains($0) }) {
+            settings.selections = selections.filter { ids.contains($0.key) }
+        }
         if let reviews = settings.reviews, reviews.keys.contains(where: { !ids.contains($0) }) {
             settings.reviews = reviews.filter { ids.contains($0.key) }
         }
@@ -349,10 +354,11 @@ final class Workspace: ObservableObject {
             settings.leases = leases.filter { ids.contains($0.key) }
         }
         views = views.filter { ids.contains($0.key) }
+        retireLanguageWorkers(keeping: ids)
         editors = editors.filter { ids.contains($0.key) }
         if let jump = pendingJump, next.pane.type == "editor", next.pane.machine == jump.host,
            next.pane.directory == jump.directory, next.pane.source == jump.path {
-            jumps[next.pane.id] = jump.line
+            jumps[next.pane.id] = jump.point
             pendingJump = nil
         }
         if jumps.keys.contains(where: { !ids.contains($0) }) { jumps = jumps.filter { ids.contains($0.key) } }
@@ -422,7 +428,7 @@ final class Workspace: ObservableObject {
         DispatchQueue.main.async { [weak self] in
             guard self?.state?.pane.id == id, let view = self?.views[id], let window = view.window else { return }
             if let terminal = view as? TerminalView { window.makeFirstResponder(terminal) }
-            else if let editor = self?.editors[id]?.editor { window.makeFirstResponder(editor) }
+            else if let editor = self?.editors[id] { editor.focusEditor() }
             else if let browser = view as? BrowserView { window.makeFirstResponder(browser.web) }
             else if let embedded = view as? EmbeddedWindow { window.makeFirstResponder(embedded) }
         }
@@ -510,7 +516,13 @@ final class Workspace: ObservableObject {
         stopping = true
         saveLayoutTask?.cancel()
         saveLayout()
-        for editor in editors.values { editor.flush() }
+        var selections = settings.selections ?? [:]
+        for editor in editors.values {
+            editor.flush()
+            if let view = editor.editor { selections[editor.pane.id] = view.selectedRange() }
+        }
+        settings.selections = selections
+        languageWorkers.removeAll()
         for view in views.values { release(view) }
         if let state {
             for pane in state.panes where views[pane.id] == nil { settings.leases?[pane.id]?.close() }

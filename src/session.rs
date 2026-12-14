@@ -18,10 +18,15 @@ const INSTRUCTIONS: &str = include_str!("../runtime/AGENTS.md");
 
 /// Reuse the terminal's SSH identity and login environment. Keep requests
 /// on stdin, including drafts and filenames that may contain shell syntax.
-pub fn project(pane: &Pane) -> Result<()> {
+pub fn project(pane: &Pane, language: bool) -> Result<()> {
+    let worker = if language {
+        include_str!("../runtime/language.py")
+    } else {
+        include_str!("../runtime/project.py")
+    };
     let script = format!(
         "exec python3 -I -u -c {} {}",
-        quote(include_str!("../runtime/project.py")),
+        quote(worker),
         quote(&pane.cwd)
     );
     Err(shell(pane, &script, false).exec().into())

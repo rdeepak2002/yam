@@ -22,6 +22,7 @@ struct Settings: Codable {
     var browserURL: String?
     var machines: [MachineProfile]?
     var editor: EditorPreference?
+    var selections: [String: NSRange]?
     var reviews: [String: [String: String]]?
     var expandedFolders: [String: Set<String>]?
     var notifications: Bool?
