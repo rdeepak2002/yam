@@ -18,6 +18,7 @@ struct Terminals: View {
     @State private var alertsOnly = false
     @State private var collapsed = Set<String>()
     @State private var confirm = false
+    @State private var replacingCode = false
     @AppStorage("completedIntroduction") private var introduced = false
     @AppStorage("appearance") private var mode: MobileMode = .system
     @State private var single = false
@@ -49,7 +50,7 @@ struct Terminals: View {
             let canCompare = wide && siblings.count > 1
             let pair = canCompare && !single
             let canPin = wide && (!pair || area.size.width >= 810)
-            let sidebar = canPin && !sidebarHidden
+            let sidebar = canPin && !sidebarHidden && selected != nil
             let tabs = !sidebar && !type.isAccessibilitySize && area.size.height > 420 && siblings.count > (pair ? 2 : 1)
             let visible = panels(in: siblings, paired: pair)
             let second = visible.first { $0.id != session.selected }?.id
@@ -85,6 +86,12 @@ struct Terminals: View {
         .background(Color(hex: palette.chrome).ignoresSafeArea())
         .sheet(isPresented: $browsing) {
             library.presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+        }
+        .onChange(of: session.connected) { _, connected in
+            if !connected { browsing = false }
+        }
+        .sheet(isPresented: $replacingCode) {
+            NavigationStack { PairDevice(session: session, replay: nil) }
         }
         .confirmationDialog("Unpair this Mac?", isPresented: $confirm, titleVisibility: .visible) {
             Button("Unpair", role: .destructive) { _ = session.unpair() }
@@ -128,10 +135,27 @@ struct Terminals: View {
         ContentUnavailableView {
             Label(session.connected ? "No shared panels" : session.status, systemImage: "macbook.and.iphone")
         } description: {
-            Text("Check Settings → Mobile on your Mac. If sharing was restarted, pair again with the new code.")
+            if session.connected {
+                Text("Open a panel or change the selection in YAM → Settings → Mobile on your Mac. New shared panels appear here automatically.")
+            } else {
+                VStack(spacing: 10) {
+                    if let seconds = session.retryIn {
+                        Text("Attempt \(session.attempt) · Retrying in \(seconds)s").monospacedDigit()
+                    } else {
+                        ProgressView()
+                    }
+                    if !session.connectionHint.isEmpty { Text(session.connectionHint) }
+                    Text("If YAM restarted, the old code expired. On the Mac, open Settings → Mobile, start sharing and show the new pairing code.")
+                }.frame(maxWidth: 400)
+            }
         } actions: {
+            if !session.connected {
+                Button("Use New Pairing Code") { replacingCode = true }
+                    .buttonStyle(.borderedProminent).foregroundStyle(.background)
+                Button(session.retryIn == nil ? "Connecting…" : "Retry Now") { session.reconnect() }
+                    .disabled(session.retryIn == nil)
+            }
             Link("Setup Guide", destination: Guide.setup)
-            Button("Retry Now") { session.reconnect() }.buttonStyle(.borderedProminent)
             Button("Unpair Mac…", role: .destructive) { confirm = true }
         }
     }

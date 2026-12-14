@@ -19,7 +19,7 @@ swift_test() {
 for module in ChromeGroup WindowProjection Access Vim Patch AgentActivity; do
     swift_test "$module" "mac/$module.swift"
 done
-swift_test MobileLink shared/Palette.swift shared/MobileLink.swift mac/MobileServer.swift
+swift_test MobileLink shared/Palette.swift shared/MobileLink.swift mac/MobileServer.swift ios/MobileSession.swift ios/DemoWorkspace.swift
 
 # The test project runs outside this checkout. Keep rust-analyzer on this toolchain.
 export RUSTUP_TOOLCHAIN

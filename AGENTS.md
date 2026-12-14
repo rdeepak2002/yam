@@ -17,7 +17,10 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [x] Reinstalled the iOS 27.1 SDK build on the physical Duo. Enabled wireless connections. Verified automatic membership, custom sharing, input defaults and encrypted transfer with 101 panels including a maximum-size preview in the transport tests.
 - [x] User verified that the physical Duo now shows a connected landscape workspace. The first terminal output wrapped and omitted colors. The new build mirrors the terminal’s own Metal layer and adds selectable text mode, a programming key row, space above Spaces and a separate Agents list.
 - [x] Verified truecolor and ANSI terminal output in Simulator, Shift-Tab, Ctrl+C and arrows on an isolated PTY, and a hidden tab updated after a command. A loopback client saw new browser tabs, decoded the WebKit page and could not type into it. Run 49246736905 passed all jobs.
-- [ ] Deliver the expanded sidebar build on the Duo. Verify wireless installation, Unpair and Reset, continuous folding, camera pairing and the two-panel mobile layout. Update the film with the expanded sidebar and check both positions of the physical phone.
+- [x] Installed build 5 on the physical Duo and read the version back over USB. Verified the orange Claude logo and yellow status line in the Simulator using a live Mac terminal.
+- [x] Test visible retry progress, replacing an expired pairing without unpairing first, interruption, revocation and locked credential handling over loopback. Include these tests in CI.
+- [ ] Deploy the reconnect fix. Check wireless installation, Reset, continuous folding, camera pairing and the two-panel layout on physical hardware.
+- [ ] Update the film with an agent coding and testing a change, the expanded sidebar and revised Duo hardware. Check both positions against the physical phone.
 - [x] Reproduced the startup error with redirected standard input on the installed build. Verified the PTY fix in both CLI and packaged sessions. Reopened the signed app with the same workspace and a live shell.
 - [x] Rebuilt the Agents footer with explicit status and ordering. Verify action jumps and a multi-agent space with the latest gallery refresh.
 - [x] Tested terminal search, same-name spaces and alert filters with 100 shared terminals.

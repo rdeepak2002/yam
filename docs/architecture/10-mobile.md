@@ -35,6 +35,10 @@ The client polls in the foreground, with one outstanding request at a time. Reco
 
 The editor sends up to 32 KiB of its buffer, including unsaved changes. Review sends a text excerpt of the active patch. A requested browser preview uses WebKit’s per-view snapshot. An attached app provides its latest displayed frame while visible. The Mac scales app and browser previews to at most 1,280 pixels on the longer edge and limits each JPEG to 104 KiB. No other desktop pixels are captured for the phone. These panels are view-only. If a preview is unavailable, bring the panel into view on the Mac. Alerts are visible while connected. There is no cloud relay or background push service.
 
+## Recovering the connection
+
+A temporary interruption starts a visible countdown between attempts. **Retry Now** cancels the wait and opens a fresh connection with the saved code. A new sharing session on the Mac always requires a new code. Choose **Use New Pairing Code** on the phone to replace it directly. Changing pairings clears drafts and selection. The phone updates its Keychain item after authentication succeeds. Unpair deletes the item. An interrupted input request is never replayed.
+
 ## One selection across widths
 
 The Mac shares stable space IDs with each authorized pane. A single project mark component supplies colors and initials on both platforms. On older hosts the phone groups by name. The selected ID lives in the session and drafts stay in memory by pane ID. The transport discards late output for a different selection. It checks the input target at enqueue time, and the Mac checks it again before typing and before sending Return.

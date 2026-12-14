@@ -1,14 +1,21 @@
 import Foundation
 import Observation
+import Network
 import Security
 
-private enum Credential {
-    static var query: [String: Any] {
+@MainActor protocol PairingStore {
+    func load() -> Pairing?
+    func save(_ pairing: Pairing) -> Bool
+    func clear() -> Bool
+}
+
+struct KeychainPairing: PairingStore {
+    private var query: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "dev.yam.mobile",
          kSecAttrAccount as String: "desktop"]
     }
 
-    static func load() -> Pairing? {
+    func load() -> Pairing? {
         var fields = query
         fields[kSecReturnData as String] = true
         var item: CFTypeRef?
@@ -17,15 +24,17 @@ private enum Credential {
         return Pairing(code: String(decoding: data, as: UTF8.self))
     }
 
-    static func save(_ pairing: Pairing) -> Bool {
-        guard clear() else { return false }
-        var fields = query
-        fields[kSecValueData as String] = Data(pairing.code.utf8)
-        fields[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        return SecItemAdd(fields as CFDictionary, nil) == errSecSuccess
+    func save(_ pairing: Pairing) -> Bool {
+        let change: [String: Any] = [
+            kSecValueData as String: Data(pairing.code.utf8),
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        ]
+        let result = SecItemUpdate(query as CFDictionary, change as CFDictionary)
+        if result != errSecItemNotFound { return result == errSecSuccess }
+        return SecItemAdd(query.merging(change) { _, new in new } as CFDictionary, nil) == errSecSuccess
     }
 
-    static func clear() -> Bool {
+    func clear() -> Bool {
         let result = SecItemDelete(query as CFDictionary)
         return result == errSecSuccess || result == errSecItemNotFound
     }
@@ -33,7 +42,12 @@ private enum Credential {
 
 @MainActor @Observable
 final class MobileSession {
-    private var pairing = Credential.load()
+    private let credentials: any PairingStore
+    private var pairing: Pairing?
+    private(set) var retryIn: Int?
+    private(set) var connectionHint = ""
+    private(set) var attempt = 0
+    private(set) var pairingRevision = 0
     private var link: MobileLink?
     private var worker: Task<Void, Never>?
     private var pending: MobileRequest?
@@ -88,22 +102,31 @@ final class MobileSession {
         connected = false
     }
 
-    #if DEBUG && targetEnvironment(simulator)
-    // A simulator has no camera. Tests can supply a loopback-only QR payload
-    // inside the app's private temporary directory instead of using a clipboard.
-    init() {
+    init(credentials: any PairingStore = KeychainPairing()) {
+        self.credentials = credentials
+        pairing = credentials.load()
+        #if DEBUG && targetEnvironment(simulator)
+        // A simulator has no camera. Tests can supply a loopback-only QR payload
+        // inside the app's private temporary directory instead of using a clipboard.
         let path = FileManager.default.temporaryDirectory.appendingPathComponent("test-pairing")
         guard let code = try? String(contentsOf: path, encoding: .utf8) else { return }
         try? FileManager.default.removeItem(at: path)
         if let local = Pairing(code: code), local.address == "127.0.0.1" { pairing = local }
+        #endif
     }
-    #endif
 
     func pair(_ code: String) {
         guard !demonstrating else { return }
         guard let value = Pairing(code: code) else {
             warning = "Scan a YAM code from Settings → Mobile or paste the full code."
             return
+        }
+        warning = nil
+        if value.code != pairing?.code {
+            selected = nil
+            companion = nil
+            pairingRevision += 1
+            attempt = 0
         }
         pairing = value
         reconnect()
@@ -114,6 +137,7 @@ final class MobileSession {
         panes = []
         output.removeAll()
         previews.removeAll()
+        retryIn = nil
         worker?.cancel()
         worker = nil
         link?.close()
@@ -126,12 +150,14 @@ final class MobileSession {
 
     func unpair() -> Bool {
         guard !demonstrating else { return false }
-        guard Credential.clear() else {
+        guard credentials.clear() else {
             warning = "Can’t remove the saved pairing. Unlock your device and try again."
             return false
         }
         suspend()
         pairing = nil
+        attempt = 0
+        connectionHint = ""
         appearance = .initial
         selected = nil
         companion = nil
@@ -166,23 +192,27 @@ final class MobileSession {
     func reconnect() {
         suspend()
         guard let pairing else { return }
+        status = "Connecting to Mac…"
+        connectionHint = ""
         worker = Task {
-            var delay = 1
+            var delay = 2
             while !Task.isCancelled {
                 let current = MobileLink(pairing.connect())
+                attempt += 1
+                retryIn = nil
                 link = current
                 status = "Connecting to Mac…"
                 do {
                     try await current.start()
                     try Task.checkCancellation()
-                    if Credential.load()?.secret != pairing.secret && !Credential.save(pairing) {
+                    if credentials.load()?.code != pairing.code && !credentials.save(pairing) {
                         warning = "Your phone couldn’t save this pairing. Scan again after relaunch."
                     }
-                    delay = 1
                     try await listen(current)
                 } catch {
                     current.close()
                     guard !Task.isCancelled else { return }
+                    if connected { delay = 2 }
                     connected = false
                     link = nil
                     output.removeAll()
@@ -191,11 +221,28 @@ final class MobileSession {
                     if sending { warning = "Delivery is uncertain. Check the terminal before sending again." }
                     sending = false
                     pending = nil
-                    status = "Mac unavailable · Retrying in \(delay)s"
-                    try? await Task.sleep(for: .seconds(delay))
+                    status = "Mac unavailable"
+                    connectionHint = Self.hint(for: error)
+                    for remaining in (1...delay).reversed() {
+                        retryIn = remaining
+                        do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                    }
                     delay = min(delay * 2, 15)
                 }
             }
+        }
+    }
+
+    private static func hint(for error: Error) -> String {
+        switch error {
+        case NWError.posix(.ECONNREFUSED):
+            "The Mac refused the connection. Check that sharing is still on."
+        case NWError.tls, LinkError.authentication:
+            "The Mac couldn’t verify this pairing. Check the current code."
+        case NWError.posix(.ENETDOWN), NWError.posix(.ENETUNREACH), NWError.posix(.EHOSTUNREACH):
+            "Check Wi-Fi or Tailscale and allow Local Network access for YAM Mobile in Settings."
+        default:
+            "Wake the Mac and check that both devices are on the same Wi-Fi or Tailscale network."
         }
     }
 
@@ -214,6 +261,8 @@ final class MobileSession {
             let answer = try await current.receive(MobileReply.self)
             try Task.checkCancellation()
             connected = true
+            attempt = 0
+            connectionHint = ""
             status = "Connected"
             let next = answer.appearance ?? .initial
             if appearance != next { appearance = next }

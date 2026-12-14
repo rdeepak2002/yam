@@ -1,7 +1,28 @@
 import Foundation
 
+@MainActor
+private final class TestStore: PairingStore {
+    var pairing: Pairing?
+    var locked = false
+    func load() -> Pairing? { pairing }
+    func save(_ value: Pairing) -> Bool { pairing = value; return true }
+    func clear() -> Bool {
+        guard !locked else { return false }
+        pairing = nil
+        return true
+    }
+}
+
 @main @MainActor
 struct LinkTests {
+    static func wait(until ready: () -> Bool) async throws {
+        for _ in 0..<800 {
+            if ready() { return }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        fatalError("Timed out waiting for mobile connection state")
+    }
+
     static func main() async throws {
         var access = MobileAccess()
         precondition(access.all && access.allowInput && access.contains("shell"))
@@ -101,6 +122,45 @@ struct LinkTests {
             fatalError("Revoked link accepted a command")
         } catch { live.close() }
         precondition(requests == 3 && server.paired == 0)
+        // A quit Mac invalidates the saved invitation. Retry cancels the
+        // backoff immediately, and a new code works without deleting the old
+        // credential until the replacement has authenticated.
+        let saved = TestStore()
+        saved.pairing = invitation
+        let phone = MobileSession(credentials: saved)
+        phone.reconnect()
+        try await wait { phone.retryIn != nil }
+        let first = phone.attempt
+        phone.reconnect()
+        precondition(phone.retryIn == nil)
+        try await wait { phone.attempt > first && phone.retryIn != nil }
+        precondition(!phone.connected && !phone.connectionHint.isEmpty)
+        phone.pair("invalid")
+        precondition(saved.load()?.code == invitation.code && phone.warning != nil)
+        phone.warning = nil
+        var inputs = 0
+        server.start(address: "127.0.0.1") { request in
+            if request.action != .refresh { inputs += 1 }
+            return MobileReply(panes: [pane], pane: request.pane, output: "New connection")
+        }
+        try await wait { server.invitation != nil }
+        guard let next = server.invitation else { fatalError() }
+        phone.pair(next.code)
+        try await wait { phone.connected && phone.text(for: pane.id) == "New connection" }
+        precondition(saved.load()?.code == next.code && phone.attempt == 0 && phone.retryIn == nil)
+        phone.suspend()
+        precondition(phone.panes.isEmpty && phone.text(for: pane.id).isEmpty)
+        phone.reconnect()
+        try await wait { phone.connected }
+        saved.locked = true
+        precondition(!phone.unpair() && phone.paired)
+        saved.locked = false
+        precondition(phone.unpair() && !phone.paired && !phone.connected)
+        precondition(!MobileSession(credentials: saved).paired && phone.selected == nil)
+        try await wait { server.paired == 0 }
+        precondition(inputs == 0)
+        server.stop()
+        print("Retry, replace pairing, background recovery and unpair passed.")
         print("Mobile TLS pairing, wrong-key rejection, framing, reconnect and revocation passed.")
     }
 }

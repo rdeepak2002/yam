@@ -38,7 +38,7 @@ private struct MobileRoot: View {
         let dark = mode == .system ? system == .dark : mode == .dark
         let palette = Palette.builtIn(session.appearance.style, dark: dark)
         Group {
-            if session.paired { Terminals(session: session) }
+            if session.paired { Terminals(session: session).id(session.pairingRevision) }
             else if !introduced {
                 Introduction(start: { introduced = true }, demo: { session.tryDemo() })
             } else { NavigationStack { PairDevice(session: session, replay: { introduced = false }) } }
@@ -65,9 +65,10 @@ enum Guide {
     static let privacy = URL(string: "https://rdeepak2002.github.io/yam/mobile.html#mobile-privacy")!
 }
 
-private struct PairDevice: View {
+struct PairDevice: View {
     let session: MobileSession
-    let replay: () -> Void
+    let replay: (() -> Void)?
+    @Environment(\.dismiss) private var dismiss
     @State private var code = ""
     @State private var scanning = false
     @Environment(\.dynamicTypeSize) private var type
@@ -98,7 +99,10 @@ private struct PairDevice: View {
             .background(Color(uiColor: .systemGroupedBackground))
         }.navigationTitle("YAM Mobile").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                Menu { ModePicker() } label: { Label("Appearance", systemImage: "circle.lefthalf.filled") }
+                if replay == nil { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+                ToolbarItem(placement: .primaryAction) {
+                    Menu { ModePicker() } label: { Label("Appearance", systemImage: "circle.lefthalf.filled") }
+                }
             }
             .sheet(isPresented: $scanning) {
                 NavigationStack {
@@ -130,8 +134,10 @@ private struct PairDevice: View {
         VStack(spacing: 16) {
             pairingControls
             Divider()
-            Button("Try Offline Demo") { session.tryDemo() }.buttonStyle(.bordered)
-            Button("Replay introduction", action: replay)
+            if let replay {
+                Button("Try Offline Demo") { session.tryDemo() }.buttonStyle(.bordered)
+                Button("Replay introduction", action: replay)
+            }
             Link("Setup guide ↗", destination: Guide.setup)
             Link("Mobile privacy", destination: Guide.privacy).font(.footnote)
         }.frame(maxWidth: .infinity)
@@ -153,6 +159,7 @@ private struct PairDevice: View {
     }
 
     private func connect(_ value: String) {
+        if replay == nil { dismiss() }
         session.pair(value)
         code = ""
     }
