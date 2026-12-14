@@ -7,8 +7,6 @@ const zoom = document.querySelector("dialog");
 const captions = {
   blender:
     "Move a control in Blender, then click back into the terminal to run tests.",
-  skyport:
-    "Make a space your own with an animated custom theme written in Python.",
   mobile:
     "Pair an iPhone to see alerts and interact with the terminals you choose.",
 };
@@ -31,8 +29,7 @@ function display() {
   );
   for (const img of document.querySelectorAll("img[data-art]")) {
     const name = img.dataset.art;
-    const ext = name === "skyport" ? "gif" : "png";
-    img.src = "gallery/" + name + "-" + theme + "." + ext;
+    img.src = "gallery/" + name + "-" + theme + ".png";
   }
   if (zoom.open) zoom.querySelector("img").src = shot.src;
 }

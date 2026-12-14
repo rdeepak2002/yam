@@ -1,23 +1,25 @@
-# Python themes
+# Custom themes
 
-**Settings → Appearance → Skyport** runs the [included example](../themes/skyport.py). Click **Express train** to change its speed. Each space has its own landscape. An empty space gets a sightseeing balloon. With agents running, up to eight balloons represent individual agents. An exclamation mark signals an attention request.
+Choose **Settings → Appearance → Whisker Quest** to try the [cat theme](https://github.com/rdeepak2002/yam-whisker-quest). Travel changes the landscape. Camp swaps the monster for a campfire. Up to five cats follow agents in the active space. An alert changes the corresponding cat’s pose. **Off** returns to your base palette.
 
-**Choose Script…** runs a local Python file as your account. Only use code you trust. Scripts can read files, start commands, use the network and invoke `yam`. YAM checks the selected script's SHA-256 digest at startup. Choose it again to accept a change. The check does not cover imported modules or provide a sandbox. **Off** returns to your base theme. Choose an IntelliJ or VS Code card to reset a script and change the base.
+**Choose Theme…** accepts a local `.py` file or a signed `.yam` package. Local scripts are pinned by SHA-256. Select a changed file again. Packages include a publisher key. Confirm the key with the author before subscribing. The key proves continuity of authorship after that first choice. It cannot vouch for the quality of a theme.
 
 ## A complete example
 
 Save this as `signal.py` and choose it in Appearance. The bar follows the active space. The button changes speed without restarting the script.
 
 ```python
-from yam_theme import Sprite, layer, scene
-
-speed = 12
+from yam_theme import Sprite, layer, scene, recall, remember
 
 def render(state):
-    global speed
+    speed = recall("speed", 12)
     if state.get("action") == "toggle":
         speed = 4 if speed == 12 else 12
-    waiting = any(agent["attention"] for agent in state["agents"])
+        remember("speed", speed)
+    waiting = False
+    for agent in state["agents"]:
+        if agent["attention"]:
+            waiting = True
     color = "e99b41" if waiting else "358be8"
     tile = Sprite(32, 8)
     tile.rect(0, 3, 12, 2, color)
@@ -35,6 +37,19 @@ def render(state):
 - Pass one or more equal-size frames to `layer(*frames, x=0, y=0, anchor=0, speed=0, bob=0, period=3, fps=5, tile=False)`. Anchor is a fraction of the available width. Offsets, vertical amplitude and horizontal speed use sprite pixels and seconds. Tile for continuous horizontal motion. Layers draw back to front.
 - `scene(*layers, height=96, scale=2, placement="top", colors={}, syntax=[], ansi=[], buttons=[], label="")` sets the height in points, scale, top or bottom placement, controls and accessible name. Use height zero for a palette only. Honor the Mac's Reduce Motion preference by relying on native animation.
 - Override any of `base chrome border hover selected blue accent text muted green amber`. Supply six syntax colors in comment, string, keyword, number, type and callable order. Supply 16 ANSI colors in terminal index order. Explicit Ghostty configuration takes precedence.
-- Keep the script under 1 MiB and its serialized scene under 2 MiB. Limit scenes to 64 layers, 48 frames per layer, five buttons and 200 points of height. The worker stops after five seconds without a reply. Errors appear under Appearance. Use the built-in theme to recover.
+- Keep the script under 64 KiB and its serialized scene under 6 MiB. Limit scenes to 64 layers, 48 frames per layer, five buttons and 200 points of height. The worker stops after five seconds without a reply. Errors appear under Appearance. Use the built-in theme to recover.
 
-The Python process receives no terminal output, environment dumps, clipboard samples or screen captures in its event payload. The app runs trusted scripts under the same permissions as its user. See [the architecture decision](architecture/08-appearance.md).
+## Language and isolation
+
+Write a small subset of Python. Use plain assignments, lists, dictionaries, indexing, comparisons, arithmetic, `if`, and bounded `for` loops. Helpers include `len`, `range`, `min`, `max`, `abs`, `int`, `round`, `sin`, `cos`, `seed(text)`, list append and dictionary get. Store numbers, booleans and short strings between events with `remember(key, value)` and `recall(key, default)`. Each event gets 20,000 operations and loops can visit up to 256 items.
+
+YAM parses Python syntax. Only supported drawing operations are evaluated. The language has no filesystem, network, process or arbitrary import functions. The host also enters a deny-by-default macOS sandbox before parsing source. Theme event data excludes command lines, terminal output, project paths and screen captures. Errors appear under Appearance. Choose Off to recover.
+
+## Publish a theme
+
+1. Copy [pack.py and Sign.swift](https://github.com/rdeepak2002/yam-whisker-quest) into a new project. Write `theme.py` and test it locally.
+2. Optionally include frame strips in `.build/art`. The name `mochi-160-64-76.rgba` means 76 consecutive 160 × 64 premultiplied RGBA frames, with rows ordered from top to bottom. Use `sheet("mochi", 0, 4, fps=3)` just like a layer to loop the first four frames. The [example exporter](https://github.com/rdeepak2002/yam-whisker-quest/blob/main/Export.swift) illustrates the format.
+3. Run `python3 pack.py owner/repository 1` on macOS. Back up your signing key outside Git. The signing tool keeps it under `~/Library/Application Support/YAM Theme Publisher`. Share the public key through a trusted channel.
+4. Publish `theme.yam` in the repository root on GitHub’s main branch. Use a public repository with a name containing letters, digits, underscores or hyphens. Increase the integer release for each update. Import the package in Appearance to subscribe.
+
+When a subscribed theme starts, the Mac app checks GitHub for a newer release. GitHub receives a request for that repository. No theme state is sent. The app verifies the repository, schema, signature, key and increasing release number, then accepts the new cache only after a scene renders successfully. The bundled Whisker Quest package or an imported local copy can start offline. Turn the theme off to stop future checks. [Read the architecture decision](architecture/08-appearance.md).

@@ -124,9 +124,9 @@ struct ThemePreferences: View {
                 Spacer()
                 Button("Off") { theme.wrappedValue.script = nil }
                     .disabled(theme.wrappedValue.script == nil)
-                Button("Skyport") { theme.wrappedValue.script = .skyport }
-                    .disabled(theme.wrappedValue.script == .skyport)
-                Button("Choose Script…") {
+                Button("Whisker Quest") { theme.wrappedValue.script = .whisker }
+                    .disabled(theme.wrappedValue.script == .whisker)
+                Button("Choose Theme…") {
                     do { if let script = try ThemeScript.choose() { theme.wrappedValue.script = script } }
                     catch { workspace.error = error.localizedDescription }
                 }
@@ -137,7 +137,10 @@ struct ThemePreferences: View {
             if let issue = workspace.themeRunner.issue, theme.wrappedValue.script != nil {
                 Text(issue).foregroundStyle(Ink.amber).fixedSize(horizontal: false, vertical: true)
             } else if let script = theme.wrappedValue.script {
-                Label(script.name, systemImage: "sparkles").help(script.path)
+                HStack {
+                    Label(script.name, systemImage: "sparkles").help(script.publisher?.repository ?? script.path)
+                    if let status = workspace.themeRunner.status { Text(status).foregroundStyle(Ink.muted) }
+                }
             }
             Text("System follows your Mac. Changes apply to YAM, the built-in editor and running terminals. Embedded apps keep their own appearance.")
                 .foregroundStyle(Ink.muted).font(.callout).fixedSize(horizontal: false, vertical: true)

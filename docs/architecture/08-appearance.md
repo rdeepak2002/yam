@@ -22,12 +22,12 @@ On the QA Mac, switching between IntelliJ and VS Code in both light and dark mod
 
 ## Scripted scenes
 
-The [theme API](../themes.md) uses a long-lived CPython process in isolated mode. We evaluated [embedding RustPython](https://docs.rs/rustpython/latest/rustpython/). The project already needs Python for session recovery and project workers. Reusing the same interpreter avoids shipping a second Python implementation and lets a stalled theme terminate independently of AppKit, Ghostty and workspace persistence. Isolated mode suppresses user startup imports. It does not restrict filesystem or network access.
+The [theme API](../themes.md) uses a long-lived CPython process in isolated mode. We evaluated [embedding RustPython](https://docs.rs/rustpython/latest/rustpython/). The project already needs Python for session recovery and project workers. Reusing the same interpreter avoids shipping a second Python implementation and lets a stalled theme terminate independently of AppKit, Ghostty and workspace persistence. Interpreter choice alone provides no security boundary. The child opens the pinned bytes, verifies the digest, enters a deny-by-default macOS sandbox, then interprets an allowlist of drawing expressions. If the sandbox fails, rendering stops. The application owns GitHub access.
 
 ```mermaid
 sequenceDiagram
     participant App as Workspace
-    participant Python as Trusted script
+    participant Python as Isolated drawing host
     participant Native as SwiftUI Canvas
     App->>Python: Change in space, agents, appearance or action
     Python-->>App: Palette, pixel layers and controls
@@ -38,4 +38,21 @@ sequenceDiagram
     Native->>App: Click a theme action
 ```
 
-The runner coalesces state changes while a reply is outstanding. It checks a 2 MiB message limit, sprite dimensions and response time. Animated scenes suspend while the window is occluded. Reduce Motion freezes animation. The bundled Skyport script draws the rail line, balloon, sky, buildings and train in code. Run `python3 tests/themes.py` to check frame buffers, action state, a palette-only theme and script replacement after selection.
+The runner coalesces state changes while a reply is outstanding. It checks a 6 MiB message limit, sprite dimensions and response time. Animated scenes suspend while the window is occluded. Reduce Motion freezes animation. The theme host evaluates only allowed syntax. Arbitrary Python scripts from early previews need porting.
+
+```mermaid
+flowchart LR
+    Bundle[Bundled or imported package] --> Check
+    Cache[Last working update] --> Check
+    Check{Pinned signature and repository} --> Active[Start best valid version]
+    Active --> Fetch[Ephemeral GitHub request]
+    Fetch --> New{Valid and newer?}
+    New -->|Yes| Render[Try first scene]
+    Render -->|Success| Cache
+    Render -->|Failure| Active
+    New -->|No| Keep[Keep current version]
+```
+
+Whisker Quest pins the author’s public key in the binary. Other publishers require explicit first-use acceptance. Verify exactly the payload bytes passed to the worker. Restrict the URL to the public raw GitHub host, disallow redirects, cap the response and keep the last working version during outages. Publisher signatures address authenticity. A malicious theme can still draw deceptive colors or imagery. Use only authors you trust.
+
+Run `python3 tests/themes.py` after building. It exercises signatures, activation of multiple agent sprites, camp and travel, script replacement, and separate language and OS denials. Add `--online` to compare the GitHub package to the test input and check repeat downloads. Set `YAM_TEST_THEME` to an updated signed package when the publisher advances main.

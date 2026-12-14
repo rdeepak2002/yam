@@ -46,7 +46,8 @@ struct AnimatedScene {
 
     init(_ data: SceneData) throws {
         guard (0...200).contains(data.height), (1...6).contains(data.scale),
-              data.layers.count <= 64, data.buttons.count <= 5 else { throw ProjectError("Invalid theme dimensions.") }
+              data.layers.count <= 64, data.buttons.count <= 5,
+              Set(data.buttons.map(\.id)).count == data.buttons.count else { throw ProjectError("Invalid theme dimensions.") }
         self.data = data
         strips = try data.layers.map { item in
             guard (1...2048).contains(item.width), (1...320).contains(item.height),
@@ -59,7 +60,7 @@ struct AnimatedScene {
                       let provider = CGDataProvider(data: bytes as CFData),
                       let image = CGImage(width: item.width, height: item.height, bitsPerComponent: 8,
                         bitsPerPixel: 32, bytesPerRow: item.width * 4, space: CGColorSpaceCreateDeviceRGB(),
-                        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue),
+                        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
                         provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
                 else { throw ProjectError("Invalid theme frame.") }
                 return Image(decorative: image, scale: 1).interpolation(.none)
