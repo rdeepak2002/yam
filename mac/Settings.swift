@@ -1,9 +1,5 @@
 import SwiftUI
 
-enum BrowserEngine: String, Codable {
-    case webKit, chrome
-}
-
 struct BrowserChoice: Codable {
     let engine: BrowserEngine
     var source: WindowSource?
@@ -23,14 +19,15 @@ struct Settings: Codable {
     var leases: [String: SourceLease]?
     var browser: BrowserEngine?
     var browsers: [String: BrowserChoice]?
-    func usesChrome(_ id: String) -> Bool { browsers?[id]?.engine == .chrome }
+    func browserEngine(_ id: String) -> BrowserEngine { browsers?[id]?.engine ?? .webKit }
+    func embedded(_ node: Node) -> Bool { node.type == "window" || browserEngine(node.id) != .webKit }
 
     var appShortcuts = true
     var fitApps = true
     var overrides: [String: Bool] = [:]
     var compatibility: [String: Bool]?
     func needsFocus(_ source: WindowSource) -> Bool {
-        compatibility?[source.bundle] ?? ["org.blenderfoundation.blender", "com.google.Chrome"].contains(source.bundle)
+        compatibility?[source.bundle] ?? (source.bundle == "org.blenderfoundation.blender" || BrowserEngine.matching(source.bundle) != nil)
     }
     private static let url = Paths.root.appendingPathComponent("settings.json")
 
@@ -56,10 +53,12 @@ struct SettingsSheet: View {
                     get: { workspace.settings.browser ?? .webKit },
                     set: { workspace.settings.browser = $0 }
                 )) {
-                    Text("Built-in WebKit").tag(BrowserEngine.webKit)
-                    Text("Google Chrome").tag(BrowserEngine.chrome).disabled(!Chrome.installed)
+                    ForEach(BrowserEngine.allCases, id: \.self) { engine in
+                        Text(engine.installed ? engine.label : "\(engine.label) (not installed)")
+                            .tag(engine).disabled(!engine.installed)
+                    }
                 }
-                Text("New browser panes and agent previews use this choice. Google Chrome opens a dedicated window in your installed browser.")
+                Text("Applies to new browser panes and agent previews. Installed browsers use your profile. Chrome restores individual tabs. Other browsers attach a window.")
                     .foregroundStyle(Ink.muted).font(.callout).fixedSize(horizontal: false, vertical: true)
             }
             Divider()

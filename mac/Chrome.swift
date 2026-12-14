@@ -2,8 +2,6 @@ import AppKit
 
 @MainActor
 enum Chrome {
-    static var installed: Bool { NSWorkspace.shared.urlForApplication(withBundleIdentifier: Permission.chromeID) != nil }
-
     private static func run(_ code: String) throws -> NSAppleEventDescriptor {
         guard !NSRunningApplication.runningApplications(withBundleIdentifier: Permission.chromeID).isEmpty else {
             throw AttachError(reason: "Open Google Chrome to select a tab.")

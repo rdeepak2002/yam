@@ -29,6 +29,10 @@ For new panes and agent previews, choose **Settings → Browser**. The default i
 
 ![WebSocket live reload in the installed Google Chrome browser with a Linux terminal](docs/chrome-ssh.png)
 
+Safari and Firefox can also serve as the default browser. Both reopened the navigated route after YAM restarted and returned a successful server response when clicked. Arc uses the same installed-window path when available. It was absent from the test Mac. Native window support depends on each browser’s accessibility information and handling of external URLs. Chrome has separate tab-level support.
+
+![Installed Safari and Firefox after a restart with Ghostty showing a local test run](docs/safari-firefox.png)
+
 ## Run on macOS
 
 ```sh

@@ -27,10 +27,67 @@ final class WindowPlacement {
     private var request: CGRect?
     private var minimizedByUs = false
     private(set) var minimum = CGSize.zero
-    var document: String? {
+    private var webArea: AXUIElement?
+    private func attribute(_ name: String, of node: AXUIElement? = nil) -> String? {
         var item: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXDocumentAttribute as CFString, &item) == .success,
-              let path = item as? String, let url = URL(string: path), url.isFileURL else { return nil }
+        guard AXUIElementCopyAttributeValue(node ?? element, name as CFString, &item) == .success else { return nil }
+        return item as? String ?? (item as? URL)?.absoluteString
+    }
+    var title: String? { attribute(kAXTitleAttribute) }
+    private func children(_ node: AXUIElement) -> [AXUIElement] {
+        var value: CFArray?
+        guard AXUIElementCopyAttributeValues(node, kAXChildrenAttribute as CFString, 0, 24, &value) == .success
+        else { return [] }
+        return value as? [AXUIElement] ?? []
+    }
+
+    // A browser can acquire extra tabs after launch. Leave those windows
+    // intact if the native tab strip reports more than one tab.
+    var hasMultipleTabs: Bool {
+        var queue = [element]
+        var index = 0
+        while index < min(queue.count, 72) {
+            let node = queue[index]
+            index += 1
+            let role = attribute(kAXRoleAttribute, of: node)
+            if role == "AXTabGroup" {
+                let tabs = children(node).filter {
+                    attribute(kAXSubroleAttribute, of: $0) == "AXTabButton" ||
+                        attribute(kAXRoleAttribute, of: $0) == "AXRadioButton"
+                }
+                if tabs.count > 1 { return true }
+            } else if ["AXWindow", "AXGroup", "AXToolbar", "AXSplitGroup", "AXScrollArea"].contains(role) {
+                queue.append(contentsOf: children(node))
+            }
+        }
+        return false
+    }
+    private func webAreaURL() -> String? {
+        if let webArea, let address = attribute(kAXURLAttribute, of: webArea) { return address }
+        // Firefox exposes the committed URL on the web area instead of the
+        // window. Stop at the outer page and never read form or toolbar text.
+        var nodes = [element]
+        var index = 0
+        while index < nodes.count && index < 72 {
+            let node = nodes[index]
+            index += 1
+            let role = attribute(kAXRoleAttribute, of: node)
+            if role == "AXWebArea" {
+                webArea = node
+                return attribute(kAXURLAttribute, of: node)
+            }
+            guard ["AXWindow", "AXGroup", "AXScrollArea", "AXSplitGroup", "AXTabGroup", "AXLayoutArea"].contains(role) else { continue }
+            nodes.append(contentsOf: children(node))
+        }
+        return nil
+    }
+    var page: String? {
+        guard let value = attribute(kAXDocumentAttribute) ?? attribute(kAXURLAttribute) ?? webAreaURL(),
+              let url = ChromeGroup.safeAddress(value), !url.isEmpty else { return nil }
+        return url
+    }
+    var document: String? {
+        guard let path = attribute(kAXDocumentAttribute), let url = URL(string: path), url.isFileURL else { return nil }
         return url.absoluteString
     }
 

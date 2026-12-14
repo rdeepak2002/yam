@@ -62,10 +62,13 @@ final class EmbeddedWindow: NSView {
     private let route: PreviewRoute?
     private var routeStarted = false
     private var needsNavigation = false
+    private var lastCaption: String?
+    private var pageAddress: String
     private weak var workspace: Workspace?
 
     init(_ pane: Node, workspace: Workspace) {
         self.pane = pane
+        pageAddress = pane.source
         self.workspace = workspace
         route = pane.type == "browser" ? PreviewRoute(pane) : nil
         chrome = ChromePane(pane, workspace: workspace, route: route)
@@ -202,13 +205,23 @@ final class EmbeddedWindow: NSView {
         operation = Task { [weak self] in
             guard let self else { return }
             do {
-                if try needsSource() {
+                let engine = workspace?.settings.browserEngine(pane.id) ?? .webKit
+                if try needsSource() || (needsNavigation && engine != .chrome) {
                     let old = source
                     let requested = old?.requested ?? (pane.source.hasPrefix("app:") ? String(pane.source.dropFirst(4)) : nil)
                     let name = requested ?? old?.application ?? pane.display
                     show("Opening \(name)…", canRetry: false)
                     let currentSource: WindowSource
-                    if route != nil || old?.tabID != nil ||
+                    let installed = route == nil ? BrowserEngine.matching(name) : engine
+                    if let installed, installed != .webKit, installed != .chrome, let workspace {
+                        let address = route != nil ? pageAddress : old?.page ?? pane.launch?.url ?? ""
+                        let target = route?.target(address) ?? URL(string: address)
+                        guard address.isEmpty || target.flatMap({ ChromeGroup.safeAddress($0.absoluteString) }) != nil
+                        else { throw AttachError(reason: "Enter an HTTP or HTTPS address without credentials.") }
+                        currentSource = try await BrowserWindow.open(installed, target: address.isEmpty ? nil : target,
+                                                                     parent: window, workspace: workspace, pane: pane)
+                        needsNavigation = false
+                    } else if route != nil || old?.tabID != nil ||
                         ["google chrome", "com.google.chrome"].contains(name.lowercased()) {
                         let address = route != nil ? pane.source : old?.page ?? pane.launch?.url ?? (old == nil ? "" : nil)
                         currentSource = try await chrome.open(address, in: self)
@@ -244,7 +257,7 @@ final class EmbeddedWindow: NSView {
                 if placement == nil { placement = WindowPlacement(source) }
                 workspace?.updateOrder()
                 updateDocument()
-                workspace?.send(["--from", pane.id, "caption", source.display])
+                if lastCaption == nil && source.tabID == nil { updateCaption(source.display) }
                 fit()
                 sourceRect = windowFrame(source.window) ?? target.frame
                 let filter = SCContentFilter(desktopIndependentWindow: target)
@@ -295,11 +308,33 @@ final class EmbeddedWindow: NSView {
         guard let source, windowFrame(source.window) != nil,
               NSRunningApplication(processIdentifier: source.pid)?.bundleIdentifier == source.bundle else { return true }
         if source.tabID != nil { return try !chrome.isLive(source) }
+        if let lease = workspace?.settings.leases?[pane.id], lease.owner == nil { return true }
         return false
     }
 
+    private func updateCaption(_ title: String) {
+        guard !title.isEmpty, title != lastCaption else { return }
+        lastCaption = title
+        workspace?.send(["--from", pane.id, "caption", String(title.prefix(160))])
+    }
+
     private func updateDocument() {
-        guard var source, source.tabID == nil, let doc = placement?.document, doc != source.document else { return }
+        guard var source, source.tabID == nil, let placement else { return }
+        if let title = placement.title { updateCaption(title) }
+        if BrowserEngine.matching(source.bundle) != nil {
+            guard let page = placement.page else { return }
+            if let route {
+                if let logical = route.logical(page), logical != pageAddress {
+                    pageAddress = logical
+                    workspace?.send(["--from", pane.id, "navigate", logical])
+                }
+            } else if source.page != page {
+                source.page = page
+                persist(source)
+            }
+            return
+        }
+        guard let doc = placement.document, doc != source.document else { return }
         source.document = doc
         persist(source)
     }

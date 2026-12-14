@@ -43,6 +43,10 @@ struct SourceLease: Codable, Equatable {
                                   title: "", bundle: bundle, tabID: nil, browserWindow: nil)
         let existing = attached?.matches(window) == true ? attached : nil
         guard let placement = existing ?? WindowPlacement(source) else { return }
+        if BrowserEngine.matching(bundle) != nil && placement.hasMultipleTabs {
+            placement.restore()
+            return
+        }
         if launchedApp && placement.isOnlyWindow {
             _ = app.terminate()
         } else {

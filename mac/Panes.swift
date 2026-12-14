@@ -7,7 +7,7 @@ struct NativePane: NSViewRepresentable {
         if let cached = workspace.views[pane.id] { return cached }
         let view: NSView
         if pane.isTerminal { view = TerminalView(pane, workspace: workspace) }
-        else if pane.type == "window" || workspace.settings.usesChrome(pane.id) { view = EmbeddedWindow(pane, workspace: workspace) }
+        else if workspace.settings.embedded(pane) { view = EmbeddedWindow(pane, workspace: workspace) }
         else if pane.type == "browser" { view = BrowserView(pane, workspace: workspace) }
         else { view = NSTextField(labelWithString: "Unsupported panel type: \(pane.type)") }
         workspace.views[pane.id] = view
@@ -35,7 +35,7 @@ struct SplitControls: View {
     @ObservedObject var workspace: Workspace
     var body: some View {
         HStack(spacing: 4) {
-            if node.type == "window" || workspace.settings.usesChrome(node.id) { InputMenu(id: node.id, workspace: workspace) }
+            if workspace.settings.embedded(node) { InputMenu(id: node.id, workspace: workspace) }
             ToolButton("rectangle.split.2x1", "Split Right  ⌘D", size: 22) {
                 workspace.send(["--from", node.id, "split"])
             }
@@ -77,7 +77,7 @@ struct Pane: View {
                 Spacer(minLength: 0)
                 MachineLabel(node: node)
                 if compact {
-                    if node.type == "window" || workspace.settings.usesChrome(node.id) { InputMenu(id: node.id, workspace: workspace) }
+                    if workspace.settings.embedded(node) { InputMenu(id: node.id, workspace: workspace) }
                     Menu {
                         Button("Split Right") { workspace.send(["--from", node.id, "split"]) }
                         Button("Split Down") { workspace.send(["--from", node.id, "split", "--down"]) }

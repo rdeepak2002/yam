@@ -296,7 +296,7 @@ final class Workspace: ObservableObject {
             // Chrome refuses widths below 500 pt on the current test machine.
             // Reserve that width before the first native frame arrives.
             for pane in next.panes where minimums[pane.id] == nil
-                && (settings.usesChrome(pane.id) || pane.appSource?.bundle == Permission.chromeID) {
+                && (settings.browserEngine(pane.id) == .chrome || pane.appSource?.bundle == Permission.chromeID) {
                 minimums[pane.id] = CGSize(width: 500, height: 0)
             }
         }

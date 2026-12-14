@@ -31,6 +31,14 @@ The picker matches an ordinary Chrome window to ScreenCaptureKit by geometry and
 
 An opaque window over Chrome caused page content to stop updating while the tab title still changed. A near-opaque host allows Chrome to keep rendering. In a two-tab test the background tab retained its ID, unsaved note and connection count. The next click advanced that count from two to three. Release returned to the sibling New Tab. Closing the source tab reopened its saved URL under the same YAM pane ID.
 
+### Safari, Firefox and Arc
+
+The browser preference is captured when a pane is created. For an installed browser outside Chrome, Launch Services opens the URL. YAM matches a new window or a single existing window reporting the requested URL. It excludes windows already used by other panes. Multiple candidates require manual selection. The address comes from the selected window’s Accessibility document URL, or the outer web area when the window itself exposes no address. This traversal is bounded and stops before the page content. A browser may block inspection or prefer an existing tab. Use Attach Window if there is no separate source. When a browser does not expose the current URL, only the last known launch URL can be recovered.
+
+The browser keeps control of native tabs. Only the Chrome adapter has individual tab IDs. Other adapters leave a window in place if Accessibility reports additional tabs when closing. Native save or close prompts may still occur. Tab grouping and private windows vary by browser. Never treat opening a browser as proof of full tab recovery.
+
+On macOS 26.5.2, Safari 26.5.2 and Firefox 131.0.3 both navigated from separate local URLs to the exact metrics route with its query and fragment. After YAM quit, both source windows closed. After restart both had new window numbers and the same pane IDs. Both returned Connected when clicked. Firefox kept the last width it accepted during some sidebar resizes. Arc was unavailable for testing.
+
 ### Who closes each window
 
 Only the Mac launcher can create an ownership record. It checks the process, launch date, bundle ID and window number before closing. Chrome records the IDs returned by its tab creation commands. A new tab created manually stays open when YAM closes, even if it shares the same window. YAM reuses surviving IDs when possible. A cold reopen recreates saved HTTP(S) pages in tab order and restores the selected page. The preview route translates each tunneled address to the new local listener. This restores URLs and selection. It cannot reconstruct unsaved form state after a tab is destroyed.
