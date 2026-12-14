@@ -35,8 +35,8 @@ struct Terminals: View {
     @State private var ratios = [String: CGFloat]()
     @State private var drafts = [String: String]()
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.verticalSizeClass) private var verticalSize
 
-    private var selected: SharedPane? { session.panes.first { $0.id == session.selected } }
     private var alerts: Int { session.panes.filter { $0.alert != nil }.count }
 
     var body: some View {
@@ -57,13 +57,15 @@ struct Terminals: View {
     private var layout: some View {
         GeometryReader { area in
             let wide = area.size.width >= 748 && !type.isAccessibilitySize
-            let siblings = session.panes.filter { $0.group == selected?.group }
+            let selection = PanelSelection(session.panes, selected: session.selected)
+            let selected = selection.active
+            let siblings = selection.siblings
             let canCompare = wide && siblings.count > 1
             let pair = canCompare && !single
             let canPin = wide && (!pair || area.size.width >= 810)
             let sidebar = canPin && !sidebarHidden && selected != nil
             let tabs = !sidebar && !type.isAccessibilitySize && area.size.height > 420 && siblings.count > (pair ? 2 : 1)
-            let visible = panels(in: siblings, paired: pair)
+            let visible = selection.visible(paired: pair, companion: session.companion)
             let sidebarWidth = sidebar ? min(312, area.size.width * 0.275) : 0
             let stacked = pair && arrangement.stack(
                 width: area.size.width - sidebarWidth,
@@ -79,7 +81,7 @@ struct Terminals: View {
                 }
                 VStack(spacing: 0) {
                     if let selected {
-                        header(selected, canPin: canPin, tabs: tabs || pair,
+                        header(selected, count: siblings.count, canPin: canPin, tabs: tabs || pair,
                                showMark: !sidebar && area.size.width >= 520, canCompare: canCompare)
                         if tabs { shortcuts(siblings) }
                         split {
@@ -131,14 +133,6 @@ struct Terminals: View {
         }
     }
 
-    private func panels(in siblings: [SharedPane], paired: Bool) -> [SharedPane] {
-        guard let selected else { return [] }
-        guard paired else { return [selected] }
-        let other = siblings.first { $0.id == session.companion && $0.id != selected.id }
-            ?? siblings.first { $0.id != selected.id }
-        return siblings.filter { $0.id == selected.id || $0.id == other?.id }
-    }
-
     private func panelTitle(_ pane: SharedPane, focused: Bool) -> some View {
         Button { session.select(pane.id) } label: {
             HStack {
@@ -185,7 +179,7 @@ struct Terminals: View {
         }
     }
 
-    private func header(_ pane: SharedPane, canPin: Bool, tabs: Bool, showMark: Bool, canCompare: Bool) -> some View {
+    private func header(_ pane: SharedPane, count: Int, canPin: Bool, tabs: Bool, showMark: Bool, canCompare: Bool) -> some View {
         HStack(spacing: 12) {
             if canPin {
                 Button { sidebarHidden.toggle() } label: {
@@ -206,9 +200,9 @@ struct Terminals: View {
             if showMark { ProjectMark(id: pane.group, name: pane.space, size: 30) }
             VStack(alignment: .leading, spacing: 3) {
                 Text(tabs ? pane.space : pane.panelName).font(.headline)
-                Text(tabs ? "\(session.panes.filter { $0.group == pane.group }.count) shared panels" : [pane.space, pane.agentSubtitle].compactMap { $0 }.joined(separator: " · "))
+                Text(tabs ? "\(count) shared panels" : [pane.space, pane.agentSubtitle].compactMap { $0 }.joined(separator: " · "))
                     .font(.subheadline).foregroundStyle(Color(hex: palette.muted))
-            }.lineLimit(1).layoutPriority(1)
+            }.lineLimit(1).truncationMode(.middle).layoutPriority(1)
             Spacer(minLength: 0)
             if canCompare {
                 Button { single.toggle() } label: {
@@ -275,69 +269,86 @@ struct Terminals: View {
 
     private var library: some View {
         let groups = SharedSpace.sections(session.panes, matching: search, alertsOnly: alertsOnly)
-        return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("Spaces").font(.title2.bold())
-                    Spacer()
-                    if browsing { Button("Done") { browsing = false }.fontWeight(.medium) }
-                }
-                Label(session.status, systemImage: session.connected ? "checkmark.circle.fill" : "arrow.triangle.2.circlepath")
-                    .font(.subheadline).foregroundStyle(Color(hex: palette.muted))
-                    .symbolRenderingMode(.multicolor)
-                HStack {
-                    HStack {
-                        Image(systemName: "magnifyingglass")
-                        TextField("Search", text: $search).autocorrectionDisabled()
-                        if !search.isEmpty {
-                            Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }
-                                .accessibilityLabel("Clear search")
-                        }
-                    }.padding(10).background(Color(hex: palette.base), in: RoundedRectangle(cornerRadius: 12))
-                    if alerts > 0 || alertsOnly {
-                        Button { alertsOnly.toggle() } label: {
-                            Label("\(alerts)", systemImage: alertsOnly ? "bell.fill" : "bell")
-                                .font(.subheadline.weight(.medium)).frame(minWidth: 48, minHeight: 44)
-                                .background(alertsOnly ? Color(hex: palette.selected) : .clear, in: RoundedRectangle(cornerRadius: 10))
-                        }.accessibilityLabel("Show only panels with alerts")
-                            .accessibilityAddTraits(alertsOnly ? .isSelected : [])
-                    }
-                }
-                if groups.isEmpty {
-                    Text(alertsOnly ? "No matching alerts" : "No matching panels")
-                        .font(.subheadline).foregroundStyle(Color(hex: palette.muted))
-                }
-                ForEach(groups) { group in
-                    let folded = collapsed.contains(group.id) && search.isEmpty && !alertsOnly
-                    Button {
-                        if !collapsed.insert(group.id).inserted { collapsed.remove(group.id) }
-                    } label: {
-                        HStack {
-                            ProjectMark(id: group.id, name: group.name, size: 30)
-                            Text(group.name).font(.headline).lineLimit(1).truncationMode(.middle)
-                            Spacer()
-                            Text("\(group.panes.count)").font(.caption).foregroundStyle(Color(hex: palette.muted))
-                            if search.isEmpty && !alertsOnly {
-                                Image(systemName: folded ? "chevron.right" : "chevron.down").font(.caption)
+        return GeometryReader { area in
+            // Keep the search field in the same hierarchy as the keyboard opens.
+            let compact = verticalSize == .compact || type.isAccessibilitySize
+            let pinAgents = !compact && area.size.height >= 500
+            VStack(spacing: 0) {
+                if !compact { libraryHeader.padding(.horizontal, 16) }
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 8) {
+                            if compact { libraryHeader }
+                            if groups.isEmpty {
+                                Text(alertsOnly ? "No matching alerts" : "No matching panels")
+                                    .font(.subheadline).foregroundStyle(Color(hex: palette.muted))
                             }
-                        }.padding(.horizontal, 6).frame(minHeight: 44).contentShape(Rectangle())
-                    }.buttonStyle(.plain).disabled(!search.isEmpty || alertsOnly)
-                    if !folded {
-                        ForEach(group.panes) { pane in row(pane) }
+                            ForEach(groups) { group in
+                                let folded = collapsed.contains(group.id) && search.isEmpty && !alertsOnly
+                                Button {
+                                    if !collapsed.insert(group.id).inserted { collapsed.remove(group.id) }
+                                } label: {
+                                    HStack {
+                                        ProjectMark(id: group.id, name: group.name, size: 30)
+                                        Text(group.name).font(.headline).lineLimit(1).truncationMode(.middle)
+                                        Spacer()
+                                        Text("\(group.panes.count)").font(.caption).foregroundStyle(Color(hex: palette.muted))
+                                        if search.isEmpty && !alertsOnly {
+                                            Image(systemName: folded ? "chevron.right" : "chevron.down").font(.caption)
+                                        }
+                                    }.padding(.horizontal, 6).frame(minHeight: 44).contentShape(Rectangle())
+                                }.buttonStyle(.plain).disabled(!search.isEmpty || alertsOnly)
+                                if !folded {
+                                    ForEach(group.panes) { pane in row(pane).id(pane.id) }
+                                }
+                            }
+                            if !pinAgents { agentList(groups.flatMap(\.panes)) }
+                        }.padding(.horizontal, 16).padding(.bottom, 24)
+                    }
+                    .scrollDismissesKeyboard(.interactively)
+                    .onChange(of: session.selected, initial: true) { _, id in
+                        guard !compact, search.isEmpty, !alertsOnly, let id else { return }
+                        proxy.scrollTo(id, anchor: .center)
                     }
                 }
-                if browsing || type.isAccessibilitySize { agentList(groups.flatMap(\.panes)) }
-            }.padding(.horizontal, 16)
-                .padding(.top, browsing ? 24 : 38).padding(.bottom, 24)
-        }.scrollDismissesKeyboard(.interactively)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !browsing && !type.isAccessibilitySize {
-                    agentList(groups.flatMap(\.panes))
-                        .padding(.horizontal, 14).background(Color(hex: palette.chrome))
+                if pinAgents {
+                    agentList(groups.flatMap(\.panes)).padding(.horizontal, 14)
                 }
             }
             .frame(maxWidth: .infinity).foregroundStyle(Color(hex: palette.text))
             .background(Color(hex: palette.chrome).ignoresSafeArea())
+        }
+    }
+
+    private var libraryHeader: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Spaces").font(.title2.bold())
+                Spacer()
+                if browsing { Button("Done") { browsing = false }.fontWeight(.medium) }
+            }
+            Label(session.status, systemImage: session.connected ? "checkmark.circle.fill" : "arrow.triangle.2.circlepath")
+                .font(.subheadline).foregroundStyle(Color(hex: palette.muted))
+                .symbolRenderingMode(.multicolor)
+            HStack {
+                HStack {
+                    Image(systemName: "magnifyingglass")
+                    TextField("Search", text: $search).autocorrectionDisabled()
+                    if !search.isEmpty {
+                        Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }
+                            .accessibilityLabel("Clear search")
+                    }
+                }.padding(10).background(Color(hex: palette.base), in: RoundedRectangle(cornerRadius: 12))
+                if alerts > 0 || alertsOnly {
+                    Button { alertsOnly.toggle() } label: {
+                        Label("\(alerts)", systemImage: alertsOnly ? "bell.fill" : "bell")
+                            .font(.subheadline.weight(.medium)).frame(minWidth: 48, minHeight: 44)
+                            .background(alertsOnly ? Color(hex: palette.selected) : .clear, in: RoundedRectangle(cornerRadius: 10))
+                    }.accessibilityLabel("Show only panels with alerts")
+                        .accessibilityAddTraits(alertsOnly ? .isSelected : [])
+                }
+            }
+        }.padding(.top, browsing ? 24 : 38).padding(.bottom, 8)
     }
 
     @ViewBuilder private func agentList(_ panes: [SharedPane]) -> some View {
@@ -411,6 +422,43 @@ struct Terminals: View {
     }
 }
 
+private struct PanelAlert: View {
+    let message: String
+    let title: String
+    @Environment(\.palette) private var palette
+    @State private var expanded = false
+
+    var body: some View {
+        Button { expanded = true } label: {
+            HStack {
+                Image(systemName: "bell.fill").foregroundStyle(Color(hex: palette.amber))
+                Text(message).font(.subheadline.weight(.medium)).lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right").font(.caption)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 6).frame(minHeight: 44)
+            .background(Color(hex: palette.amber).opacity(0.16))
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Read the full alert")
+        .sheet(isPresented: $expanded) {
+            NavigationStack {
+                ScrollView {
+                    Text(message).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding()
+                }
+                .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { expanded = false }
+                    }
+                }
+            }.presentationDetents([.medium, .large])
+        }
+    }
+}
+
 private struct TerminalDetail: View {
     let session: MobileSession
     @Environment(\.palette) private var palette
@@ -420,9 +468,7 @@ private struct TerminalDetail: View {
         VStack(spacing: 0) {
             Divider()
             if let alert = pane.alert {
-                Label(alert, systemImage: "bell.fill").font(.subheadline.weight(.medium))
-                    .foregroundStyle(Color(hex: palette.text)).frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16).padding(.vertical, 10).background(Color(hex: palette.amber).opacity(0.16))
+                PanelAlert(message: alert, title: pane.panelName)
             }
             panelBody.background(Color(hex: palette.base))
         }

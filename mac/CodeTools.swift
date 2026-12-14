@@ -136,9 +136,12 @@ extension EditorModel {
                 guard let self, let workspace, editor?.window != nil, snapshot == text else { return }
                 let worker = workspace.languageWorker(for: pane)
                 var request = ["path": pane.source, "text": snapshot, "background": "1"]
-                for delay in [0, 120, 240, 480, 800, 1500] {
+                let delays = [0, 120, 240, 480, 800, 1500]
+                for (index, delay) in delays.enumerated() {
                     if delay > 0 { try await Task.sleep(for: .milliseconds(delay)) }
                     guard !Task.isCancelled, editor?.window != nil, snapshot == text else { return }
+                    // Ask once more after indexing. Keep the last poll for the reply.
+                    if index == delays.count - 2 { request["recheck"] = "1" }
                     let result = try await worker.request("diagnostics", request)
                     guard !Task.isCancelled, snapshot == text else { return }
                     guard result.partial == true, let version = result.revision else {

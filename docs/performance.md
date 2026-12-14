@@ -20,6 +20,10 @@ In an optimized Swift test, 200 cursor lookups near the end of 50,000 identical 
 
 With a local rust-analyzer worker, four consecutive clean edits held the shared request pipe for 2.07–3.51 seconds each while waiting for diagnostics. The first background reads released it in 10.6–11.6 ms each. Subsequent reads collect problems by document version. Indexing still affects response time. One declaration lookup took about a second while the server was busy.
 
+## Mobile panel selection
+
+The previous filter searched for the selected panel again for every row. In a Swift benchmark built with `-O` on the Mac, 20 selections of the last panel among 101 took 32.21 ms. Looking up the selection once per pass took 0.16 ms total. With 500 panels the same workload went from 667.96 to 0.57 ms. The panels were spread across four identically named spaces. Both versions returned the same number of siblings and the same last ID. These figures cover selection and filtering only. They exclude the network, SwiftUI and device rendering.
+
 ## SSH command latency
 
 A Linux agent ran eight sequential `yam inspect` commands while its pane was attached to the Mac. Each measurement includes starting the adapter, requesting workspace metadata, decoding the reply and checking the returned pane ID. The terminal was already connected. With periodic sampling alone the median was 1,283 ms (1,077–1,377 ms). Waking the observer on enqueue reduced the median to 180.5 ms (174–220 ms). These are two short runs over the same SSH route. Network and process startup times vary.

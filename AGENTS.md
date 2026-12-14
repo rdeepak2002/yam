@@ -10,6 +10,8 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ### Current release checks
 
+- [x] Build 9 keeps a selected panel in view, caps alert banners at two lines and opens the full received message on tap. Verified both appearances against 101 panels in the iPad Simulator. The two panels each refreshed ten times with two images sent in total. Tested selection across identically named spaces and measured the [lookup cost](docs/performance.md).
+- [x] Reproduced a CI failure where rust-analyzer cleared errors before returning two real problems for the same version. Fixed the explicit check, added a bounded background recheck and ran the Rust and C++ integration tests five times locally.
 - [x] Checked implementation and type navigation, parameter help and back/forward in a two-file Rust project in the Mac UI. Undid a syntax error, jumped to the declaration and returned to the exact call site. The signed bundle passed real Rust and C++ server checks. See [language tools](docs/architecture/09-language-tools.md) and [timings](docs/performance.md).
 - [x] [Run 49260762986](https://github.com/rdeepak2002/yam/actions/runs/49260762986) passed all three jobs including real agent recovery and the mobile transport regressions.
 - [x] Reproduced a mobile disconnect with a 101-panel workspace, large Unicode alerts and a full-size preview. The compact reply kept every panel and the image. Tested input exactly once and a follow-up request on the same connection after an oversized 2,001-panel reply. See [mobile transport](docs/architecture/10-mobile.md).

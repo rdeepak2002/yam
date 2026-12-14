@@ -60,11 +60,12 @@ def exercise(root):
             pending = request("diagnostics", broken, background="1")
             assert request("definition", broken)["items"] == declaration
             assert request("diagnostics", revision=clean["revision"], background="1") == {}
-            for _ in range(24):
+            for poll in range(24):
                 if not pending.get("partial"):
                     break
                 time.sleep(0.12)
-                pending = request("diagnostics", revision=pending["revision"], background="1")
+                pending = request("diagnostics", revision=pending["revision"], background="1",
+                                  recheck="1" if poll == 13 else "0")
             assert any(row["severity"] == 1 for row in pending.get("items", [])), pending
             issues = request("diagnostics", original + "fn incomplete(\n")["items"]
             assert any(row["severity"] == 1 and row["line"] >= 3 for row in issues), issues

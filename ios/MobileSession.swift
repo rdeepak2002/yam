@@ -18,6 +18,26 @@ extension SharedPane {
     }
 }
 
+/// Resolve the selection once, even when the last panel in a large space is active.
+struct PanelSelection {
+    let active: SharedPane?
+    let siblings: [SharedPane]
+
+    init(_ panes: [SharedPane], selected: String?) {
+        let match = selected.flatMap { id in panes.first { $0.id == id } }
+        active = match
+        siblings = match.map { pane in panes.filter { $0.group == pane.group } } ?? []
+    }
+
+    func visible(paired: Bool, companion: String?) -> [SharedPane] {
+        guard let active else { return [] }
+        guard paired else { return [active] }
+        let other = siblings.first { $0.id == companion && $0.id != active.id }
+            ?? siblings.first { $0.id != active.id }
+        return siblings.filter { $0.id == active.id || $0.id == other?.id }
+    }
+}
+
 enum PanelArrangement: String, CaseIterable {
     case automatic = "Automatic"
     case columns = "Side by side"

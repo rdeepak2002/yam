@@ -49,6 +49,14 @@ struct LinkTests {
         let matching = SharedSpace.sections(many, matching: "builder CODEX", alertsOnly: true)
         precondition(matching.flatMap(\.panes) == [many[73]])
         precondition(SharedSpace.sections(many, matching: "Run 74", alertsOnly: true).isEmpty)
+        let selection = PanelSelection(many, selected: "99")
+        precondition(selection.active == many.last && selection.siblings == groups[3].panes)
+        precondition(selection.visible(paired: true, companion: "95") == [many[95], many[99]])
+        // All four spaces have the same display name. Never borrow a panel from another one.
+        precondition(selection.visible(paired: true, companion: "97") == [many[3], many[99]])
+        precondition(selection.visible(paired: false, companion: "95") == [many[99]])
+        precondition(PanelSelection(many, selected: "gone").visible(paired: true, companion: "95").isEmpty)
+        precondition(PanelSelection([many[99]], selected: "99").visible(paired: true, companion: "99") == [many[99]])
         func caption(_ name: String, agent: String? = "Claude Code") -> String {
             SharedPane(id: "p", space: "Studio", name: name, machine: "local",
                        phase: "ready", agent: agent, alert: nil, input: true).panelName

@@ -39,6 +39,8 @@ After 550 ms without typing, the editor sends unsaved text up to 512 KiB to the 
 
 ## Evidence
 
+During initial indexing, rust-analyzer published an empty diagnostic list for a new version with a syntax error. A pull for that same version returned two problems. The explicit check now consults the pull provider after an empty publication. The automatic check can request one additional report before its final read. Both paths still ignore replaced versions.
+
 Run `cargo build --locked` and `RUSTUP_TOOLCHAIN=1.100.1 python3 tests/language.py`. The CLI checks a temporary Rust crate for definitions, implementations, types, parameter help, docs, references, completion after an emoji, unsaved syntax errors and stale diagnostic replies. When clangd is available the test also checks a C++ implementation, type and active parameter.
 
 In the Mac editor, a variable in `lib.rs` opened the type in `effects.rs`. Back and Forward returned to the two original columns. The trait opened its implementation. Parameter Info identified the second argument of `blend(0.2, 0.8)`. Typing an incomplete function surfaced a syntax error. Undo cleared the error, and a declaration jump followed by Back restored the call site at line 7, column 8.

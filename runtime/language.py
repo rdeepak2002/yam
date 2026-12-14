@@ -200,6 +200,10 @@ class Server:
             self.notify("textDocument/didChange", dict(textDocument=dict(doc, version=version),
                                                        contentChanges=[change]))
 
+    def can_pull(self):
+        provider = self.capabilities.get("diagnosticProvider")
+        return provider is not None and provider is not False
+
     def background_diagnostics(self, request, uri, language):
         # Never monopolize the single project pipe while a server indexes
         # or waits to publish errors. Follow-up reads send only a version.
@@ -208,12 +212,15 @@ class Server:
                 return {}
         else:
             self.sync(uri, language, request["text"], wait=False)
-            provider = self.capabilities.get("diagnosticProvider")
-            if provider is not None and provider is not False and uri not in self.pulls:
-                self.sequence += 1
-                self.pulls[uri] = self.sequence
-                self.send(id=self.sequence, method="textDocument/diagnostic",
-                          params=dict(textDocument=dict(uri=uri)))
+        # During project discovery a server may clear the previous errors
+        # and answer the first pull before checking the new buffer. A later
+        # poll can ask again, with at most one pending pull per document.
+        check = "revision" not in request or request.get("recheck") == "1"
+        if check and not self.diagnostics.get(uri) and self.can_pull() and uri not in self.pulls:
+            self.sequence += 1
+            self.pulls[uri] = self.sequence
+            self.send(id=self.sequence, method="textDocument/diagnostic",
+                      params=dict(textDocument=dict(uri=uri)))
         self.pump(0.01, lambda: False)
         issues = self.diagnostics.get(uri)
         if issues:
@@ -240,20 +247,18 @@ class Server:
         if op == "diagnostics":
             # Some servers advertise pull support but send syntax errors
             # only as asynchronous, versioned publishDiagnostics events.
-            provider = self.capabilities.get("diagnosticProvider")
             self.pump(3, lambda: uri in self.diagnostics and not self.busy)
-            # An empty publication can clear the previous edit before the
-            # syntax pass finishes. Allow a bounded window for its replacement.
             if self.diagnostics.get(uri) == []:
                 self.pump(0.35, lambda: bool(self.diagnostics.get(uri)) and not self.busy)
-            if uri in self.diagnostics:
-                results = self.diagnostics[uri]
-            elif provider is not None and provider is not False:
-                response = self.ask("textDocument/diagnostic", dict(textDocument=document))
-                if not response["items"] and uri not in self.diagnostics:
+            results = self.diagnostics.get(uri)
+            if not results and self.can_pull():
+                # A versioned empty publication can precede a nonempty pull
+                # for that same version. Preserve either source of errors.
+                pulled = self.ask("textDocument/diagnostic", dict(textDocument=document))["items"]
+                if not pulled and uri not in self.diagnostics:
                     self.pump(0.5, lambda: uri in self.diagnostics)
-                results = self.diagnostics.get(uri, response["items"])
-            else:
+                results = pulled or self.diagnostics.get(uri, [])
+            if results is None:
                 return dict(error="Diagnostics are pending. Check again after indexing.")
             return diagnostic_items(request["path"], results)
         if op not in ("definition", "implementation", "typeDefinition", "references",
