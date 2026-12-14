@@ -1,6 +1,6 @@
 # 10 · Pairing a phone
 
-YAM Mobile is an iOS 17+ SwiftUI client for terminal and agent panes. The Mac already owns the SSH connections and the Ghostty surfaces. Sharing a terminal therefore requires no service on an SSH host and no SSH keys on the phone.
+YAM Mobile is an iOS 17+ SwiftUI client for shared workspace panels. The Mac already owns the SSH connections and the Ghostty surfaces. Sharing a terminal therefore requires no service on an SSH host and no SSH keys on the phone.
 
 ```mermaid
 sequenceDiagram
@@ -8,14 +8,14 @@ sequenceDiagram
     participant Mac
     participant Phone
     participant Terminal
-    Owner->>Mac: Choose interface and terminals
+    Owner->>Mac: Choose network, scope and input permissions
     Mac-->>Owner: Private QR with address, port and random key
     Owner->>Phone: Scan QR
     Phone->>Mac: Authenticate using TLS PSK
     loop While foregrounded
         Phone->>Mac: Refresh selected pane
         Mac->>Terminal: Read authorized viewport
-        Mac-->>Phone: Titles, alerts and selected terminal text
+        Mac-->>Phone: Titles, alerts and selected panel text or preview
     end
     opt Owner grants input
         Phone->>Mac: Send one line
@@ -27,11 +27,13 @@ sequenceDiagram
 
 ## Scope
 
-The Mac listens only on the selected IPv4 address. The picker offers active private Ethernet and Wi-Fi addresses, loopback for Simulator and active utun addresses in 100.64.0.0/10. Check the latter against [Tailscale](https://tailscale.com/docs/reference/troubleshooting/network-configuration/cgnat-conflicts) because another VPN may use the same address range. A tunnel requires explicit selection. At startup the server rechecks the address and refuses wildcard or stale selections. Keep the Mac awake and allow the phone to connect under the tailnet policy. The pairing code includes the allocated TCP port. Do not forward ports on your router. It creates a fresh 256-bit key each time sharing starts. The session ends on Stop Sharing, removing the last terminal or quitting YAM. Anyone with the code can read all selected terminal text and, when input is enabled, execute arbitrary commands as the user on those hosts. Only enable sharing on a trusted network. Protect the code like a password. Avoid pasting it through clipboard managers or saving screenshots of it.
+The Mac listens only on the selected IPv4 address. The picker offers active private Ethernet and Wi-Fi addresses, loopback for Simulator and active utun addresses in 100.64.0.0/10. Check the latter against [Tailscale](https://tailscale.com/docs/reference/troubleshooting/network-configuration/cgnat-conflicts) because another VPN may use the same address range. A tunnel requires explicit selection. At startup the server rechecks the address and refuses wildcard or stale selections. Keep the Mac awake and allow the phone to connect under the tailnet policy. The pairing code includes the allocated TCP port. Do not forward ports on your router. It creates a fresh 256-bit key each time sharing starts. The session ends on Stop Sharing, removing the last panel in a custom selection or quitting YAM. Anyone with the code can read all shared panels and, when input is enabled, execute arbitrary commands as the user on those hosts. Only enable sharing on a trusted network. Protect the code like a password. Avoid pasting it through clipboard managers or saving screenshots of it.
 
-The [Network framework](https://developer.apple.com/documentation/network/building-a-custom-peer-to-peer-protocol) handles TLS 1.2 with the PSK AES-128-GCM SHA-256 suite. Both peers check the negotiated suite. There is no forward secrecy in this suite. A single invitation is shared by up to four connected clients. Stop and restart sharing to rotate it. The phone stores a successfully authenticated pairing in the [device-only Keychain](https://developer.apple.com/documentation/security/ksecattraccessiblewhenunlockedthisdeviceonly). Forget Mac removes it on that phone. Network access is subject to [local network privacy](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy).
+The [Network framework](https://developer.apple.com/documentation/network/building-a-custom-peer-to-peer-protocol) handles TLS 1.2 with the PSK AES-128-GCM SHA-256 suite. Both peers check the negotiated suite. There is no forward secrecy in this suite. A single invitation is shared by up to four connected clients. Stop and restart sharing to rotate it. The phone stores a successfully authenticated pairing in the [device-only Keychain](https://developer.apple.com/documentation/security/ksecattraccessiblewhenunlockedthisdeviceonly). Unpair Mac removes it on that device. Unpair and Reset App also restores the introduction and System appearance. Network access is subject to [local network privacy](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy).
 
-The client polls in the foreground, with one outstanding request at a time. Reconnect never replays a command. Terminal text is a plain-text view of the most recent 32 KiB of the viewport. No screenshots, browser or editor contents are shared. Alerts are visible while connected. There is no cloud relay or background push service.
+The client polls in the foreground, with one outstanding request at a time. Reconnect never replays a command. Terminal text is a plain-text view of the most recent 32 KiB of the viewport. New sessions default to all spaces and future panels, including input and focus changes. The listener stays off until explicitly started. Disabling Share all spaces freezes membership. Uncheck panels to remove access. Turning off input also disables Mac focus changes.
+
+The editor sends up to 32 KiB of its buffer, including unsaved changes. Review sends a text excerpt of the active patch. A requested browser preview uses WebKit’s per-view snapshot. An attached app provides its latest displayed frame while visible. The Mac scales previews to at most 1,280 pixels on the longer edge and limits each JPEG to 104 KiB. No other desktop pixels are captured for the phone. These panels are view-only. If a preview is unavailable, bring the panel into view on the Mac. Alerts are visible while connected. There is no cloud relay or background push service.
 
 ## One selection across widths
 
@@ -39,15 +41,17 @@ The Mac shares stable space IDs with each authorized pane. A single project mark
 
 | Available width | Workspace |
 | --- | --- |
-| Under 520 pt | The selected terminal fills the display. Open Spaces for alerts and other terminals. |
+| Under 520 pt | The selected panel fills the display. Open Spaces for alerts and other terminals. |
 | 520–747 pt | A horizontal terminal strip appears when height permits and several terminals are shared. |
 | 748 pt or wider | Two shared panels in the same space can appear side by side. The grouped Spaces sidebar remains visible for a single panel or at widths of at least 1080 pt. Large accessibility text retains the single-column view. |
 
 The foreground client alternates two read requests on the same authenticated connection when comparing panels. Only the selected panel accepts input. Both IDs are checked against the current authorized list and revoked text is removed. When a panel leaves the layout its output is dropped. Drafts remain separate by panel ID.
 
-An initial connection selects the first pane requesting attention, or the first shared terminal. A new alert cannot move input focus. If the connection drops, remove terminal text and show retry status. Retain only the selection ID until a fresh response confirms access. The sender never silently targets a different pane.
+An initial connection selects the first pane requesting attention, or the first shared panel. A new alert cannot move input focus. If the connection drops, remove text and previews and show retry status. Retain only the selection ID until a fresh response confirms access. The sender never silently targets a different pane.
 
 The Mac includes the built-in style, resolved light or dark appearance and pane symbols with refreshes. iOS draws from the same Swift palette as the desktop. The phone follows its own system appearance unless Light or Dark is explicitly selected. The gear menu holds appearance and help, leaving the host label to indicate connectivity. No scripts or theme paths cross the link. Older replies fall back to IntelliJ Light and terminal icons.
+
+For Duo, use the [iOS 27.1 or newer SDK](https://developer.apple.com/iphone-duo/prepare/). A build with an older SDK opened in a narrow compatibility window on the inner display.
 
 ## Verification
 

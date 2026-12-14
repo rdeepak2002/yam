@@ -14,7 +14,8 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 - [x] [Run 49241508555](https://github.com/rdeepak2002/yam/actions/runs/49241508555) passed all three GitHub jobs, including the clean build, DMG install, real sessions and loopback update checks. Rechecked the terminal and Agents changes locally and on all three jobs in [run 49243120266](https://github.com/rdeepak2002/yam/actions/runs/49243120266). Keep signed-device and consent-dependent tests separate.
 - [x] Registered the approved physical Duo, signed with the personal development team and verified installation by querying the bundle on the phone. The user's physical launch on the inner display exposed the iOS 26 SDK compatibility window. Build for Duo with the iOS 27.1 or newer SDK in CI and sign only on the development Mac.
-- [ ] Reinstall the adaptive build, check wireless installation, test Unpair and Reset, and verify automatic workspace sharing, incoming panels, input defaults and browser previews. Check the physical fold and pairing separately.
+- [x] Reinstalled the iOS 27.1 SDK build on the physical Duo. Enabled wireless connections. Verified automatic membership, custom sharing, input defaults and encrypted transfer with 101 panels including a maximum-size preview in the transport tests.
+- [ ] Check wireless installation, Unpair and Reset, newly opened panels and browser previews through the app. Check the physical fold and camera pairing separately.
 - [x] Reproduced the startup error with redirected standard input on the installed build. Verified the PTY fix in both CLI and packaged sessions. Reopened the signed app with the same workspace and a live shell.
 - [x] Rebuilt the Agents footer with explicit status and ordering. Verify action jumps and a multi-agent space with the latest gallery refresh.
 - [x] Tested terminal search, same-name spaces and alert filters with 100 shared terminals.

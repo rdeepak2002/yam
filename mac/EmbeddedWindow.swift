@@ -41,6 +41,14 @@ final class EmbeddedWindow: NSView {
     private var source: WindowSource?
     private var recoveries = [Date]()
     private let display = AVSampleBufferDisplayLayer()
+
+    // Only the frame this panel already displays. Never capture the desktop
+    // or restart a hidden window on behalf of a paired client.
+    func mobileFrame() -> CIImage? {
+        guard !stopped, window != nil, stream != nil, !display.isHidden,
+              let buffer = display.sampleBufferRenderer.displayedPixelBuffer() else { return nil }
+        return CIImage(cvPixelBuffer: buffer)
+    }
     private let message = NSTextField(wrappingLabelWithString: "")
     private let retry = NSButton(title: "Reconnect", target: nil, action: nil)
     private let choose = NSButton(title: "Choose Window or Tab…", target: nil, action: nil)

@@ -125,6 +125,10 @@ struct ReviewView: View {
                 ProjectNotice(error: issue, loading: "Loading changes from \(project.key.label)…") { revision += 1 }
             }
         }.background(Ink.base).foregroundStyle(Ink.text).font(.system(size: 12))
+            .onChange(of: patch?.hash, initial: true) {
+                workspace.mobile.reviewText[pane.id] = patch.map { MobileSharing.excerpt($0.raw) }
+            }
+            .onDisappear { workspace.mobile.reviewText[pane.id] = nil }
             .onChange(of: selection) {
                 if !visibleFiles.contains(where: { $0.id == selection }) { filter = "" }
             }

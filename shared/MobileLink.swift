@@ -65,6 +65,11 @@ struct SharedPane: Codable, Identifiable, Sendable, Equatable {
     let input: Bool
     var spaceID: String?
     var symbol: String?
+    enum Content: String, Codable { case preview, editor, review }
+    // Absent on older Macs, which only share terminals.
+    var content: Content?
+    var focusAllowed: Bool?
+    var canFocus: Bool { focusAllowed ?? input }
     var group: String { spaceID ?? space }
 }
 
@@ -109,6 +114,7 @@ struct MobileReply: Codable, Sendable {
     var output: String?
     var error: String?
     var appearance: MobileAppearance?
+    var preview: Data?
 }
 
 enum LinkError: LocalizedError {
@@ -161,7 +167,10 @@ final class MobileLink {
     }
 
     func send<T: Encodable & Sendable>(_ value: T) async throws {
-        let body = try JSONEncoder().encode(value)
+        // Escaping every slash can double the size of a Base64 preview.
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
+        let body = try encoder.encode(value)
         guard body.count <= maximum else { throw LinkError.invalid }
         var count = UInt32(body.count).bigEndian
         var data = withUnsafeBytes(of: &count) { Data($0) }

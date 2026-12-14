@@ -24,24 +24,27 @@
 <main class="guide" id="mobile-setup">
   <a class="brand" href="./"><img src="yam.svg" width="40" height="40" alt="">YAM Mobile</a>
   <h1>Connect to your Mac.</h1>
-  <p>YAM Mobile lets you read and control the terminals you select on your Mac. Your Mac runs the shell, agents and SSH connections. You can follow their progress from an iPhone or iPad.</p>
+  <p>YAM Mobile lets you view your workspace and use your Mac’s terminals. Your Mac runs the shell, agents and SSH connections. You can follow their progress from an iPhone or iPad.</p>
   <p><strong>Just downloaded the mobile app?</strong> Choose <strong>Try Offline Demo</strong>. In Mix review, press ↓ and Return to see the changes. Type <code>test</code> to run the sample checks. Open Spaces to try another terminal. Choose <strong>Exit Demo</strong> when you’re ready to pair. If you’re back on the tour, select <strong>Skip</strong> or continue to <strong>Pair with a Mac</strong>.</p>
   <h2>Start on your Mac</h2>
   <ol>
     <li>Use an Apple silicon Mac running macOS 15 or later. The developer preview was tested on macOS 26.5.2. Follow the <a href="./#start">desktop build and installation guide</a> to create the disk image and drag YAM into Applications. This preview requires Xcode and a local build.</li>
     <li>Open YAM, choose your defaults and review permission choices. You can opt out of app embedding and still share terminals. In the panel selector, choose <strong>Terminal</strong> or an installed agent.</li>
-    <li>Connect both devices to the same Wi-Fi. In <strong>YAM → Settings → Mobile</strong>, select the Mac’s local address, check the terminals you want to share and click <strong>Start Sharing</strong>. Leave input off to share read-only.</li>
+    <li>Connect both devices to the same Wi-Fi. In <strong>YAM → Settings → Mobile</strong>, select the Mac’s local address.</li>
+    <li><strong>Check access before you start.</strong> By default, all spaces and future panels are included. Anyone with the code can run commands in shared terminals, including SSH sessions. For read-only access, turn off <strong>Allow input and focus changes</strong>. To share specific panels, turn off <strong>Share all spaces</strong> and review the checked panels. Click <strong>Start Sharing</strong> when ready.</li>
     <li>Click <strong>Show Pairing Code</strong>. On your phone or iPad, finish or skip the introduction and tap <strong>Scan Pairing Code</strong> and allow camera and local network access when prompted. You can also paste the full code and tap Connect. Keep that code private.</li>
   </ol>
+  <h2>Explore your workspace</h2>
+  <p>Open Spaces to search for a project or agent. Tap a panel to switch, or compare two on a wide screen. Pinch or double-tap a browser or app preview to zoom. For an unavailable preview, bring the panel into view on your Mac. Only terminals accept input.</p>
   <h2>Work away from home</h2>
   <p>Connect both devices to the same <a href="https://tailscale.com/docs/install">Tailscale network</a>. Before starting sharing, refresh the network list, choose <strong>Tailscale / VPN</strong> and check that the address matches the Mac in Tailscale. Other VPNs can use this range. Pair while you have both devices. Keep the Mac awake and YAM open. Your network policy must allow the connection. Leave your router’s ports closed.</p>
   <h2>Find your way back</h2>
-  <p>If you see “Mac unavailable,” wake the Mac and check the selected network. The app retries automatically. If YAM restarted, sharing stopped or the address changed, choose Forget Mac and scan the new code. After an interrupted command, check its output before sending it again.</p>
+  <p>If you see “Mac unavailable,” wake the Mac and check the selected network. The app retries automatically. If YAM restarted, sharing stopped or the address changed, choose Unpair Mac and scan the new code. After an interrupted command, check its output before sending it again.</p>
   <section id="mobile-privacy">
     <h2>Mobile privacy</h2>
     <p>YAM Mobile has no account, advertising, analytics or developer-operated relay. The offline demo uses only sample data. It runs no commands. Camera access is used for QR scanning on the device. Pasting the code works without the camera.</p>
-    <p>Your device saves the pairing key in its local Keychain and your appearance choice in app preferences. The Mac sends the selected terminals’ visible text, names, project and host labels, alert details and built-in appearance over an encrypted connection. Typed input goes to your Mac when you enable it. Terminal output can contain secrets. Input can run commands on local and SSH machines.</p>
-    <p><strong>Forget Mac</strong> removes the local pairing. <strong>Stop Sharing</strong> on the Mac revokes all current codes and disconnects clients. Terminal history on your Mac and remote machines remains there. Secure any copied codes and avoid copying them through shared clipboard services.</p>
+    <p>Your device saves the pairing key in its local Keychain and your appearance choice in app preferences. The Mac sends shared panel names, project and host labels, alert details and built-in appearance over an encrypted connection. Selected panels can transmit visible terminal text, editor contents (including unsaved changes), diffs and images of browser or attached app panels. These can contain secrets. Typed input goes to the Mac while input is enabled.</p>
+    <p><strong>Unpair Mac</strong> removes the local pairing. Choose <strong>Unpair and Reset App</strong> to also reset appearance and return to the introduction. <strong>Stop Sharing</strong> on the Mac revokes all current codes and disconnects clients. Terminal history on your Mac and remote machines remains there. Secure any copied codes and avoid copying them through shared clipboard services.</p>
     <p>This website is hosted by <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub Pages</a>. Optional third-party networks and tools have their own privacy policies. For help, <a href="https://github.com/rdeepak2002/yam/issues">open a support issue</a> without including keys, pairing codes or private terminal content.</p>
   </section>
   <p><a href="./">Back to YAM</a></p>

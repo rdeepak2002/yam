@@ -46,7 +46,7 @@ struct Terminals: View {
             let canCompare = wide && siblings.count > 1
             let pair = canCompare && !single
             let sidebar = wide && (!pair || area.size.width >= 1080)
-            let tabs = !sidebar && !pair && !type.isAccessibilitySize && area.size.height > 420 && siblings.count > 1
+            let tabs = !sidebar && !type.isAccessibilitySize && area.size.height > 420 && siblings.count > (pair ? 2 : 1)
             let visible = panels(in: siblings, paired: pair)
             let second = visible.first { $0.id != session.selected }?.id
             HStack(spacing: 0) {
@@ -122,7 +122,7 @@ struct Terminals: View {
 
     private var offline: some View {
         ContentUnavailableView {
-            Label(session.connected ? "No shared terminals" : session.status, systemImage: "macbook.and.iphone")
+            Label(session.connected ? "No shared panels" : session.status, systemImage: "macbook.and.iphone")
         } description: {
             Text("Check Settings → Mobile on your Mac. If sharing was restarted, pair again with the new code.")
         } actions: {
@@ -144,12 +144,12 @@ struct Terminals: View {
                                     .frame(width: 18, height: 18).background(Color(hex: palette.amber), in: Circle()).offset(x: 4, y: -4)
                             }
                         }
-                }.accessibilityLabel("Shared terminals, \(alerts) alerts")
+                }.accessibilityLabel("Shared panels, \(alerts) alerts")
             }
             if showMark { ProjectMark(id: pane.group, name: pane.space, size: 30) }
             VStack(alignment: .leading, spacing: 3) {
                 Text(tabs ? pane.space : pane.name).font(.headline)
-                Text(tabs ? "\(session.panes.filter { $0.group == pane.group }.count) shared terminals" : [pane.space, pane.agent].compactMap { $0 }.joined(separator: " · "))
+                Text(tabs ? "\(session.panes.filter { $0.group == pane.group }.count) shared panels" : [pane.space, pane.agent].compactMap { $0 }.joined(separator: " · "))
                     .font(.subheadline).foregroundStyle(Color(hex: palette.muted))
             }.lineLimit(1).layoutPriority(1)
             Spacer(minLength: 0)
@@ -166,7 +166,7 @@ struct Terminals: View {
                 }.accessibilityLabel("\(pane.host), \(pane.phase)")
             }
             Menu {
-                if pane.input && !session.demonstrating {
+                if pane.canFocus && !session.demonstrating {
                     Button("Focus on Mac", systemImage: "macwindow") { session.send(.focus, to: pane.id) }
                         .disabled(!session.connected || session.sending)
                 }
@@ -218,7 +218,7 @@ struct Terminals: View {
                 HStack {
                     HStack {
                         Image(systemName: "magnifyingglass")
-                        TextField("Find a terminal", text: $search).autocorrectionDisabled()
+                        TextField("Find a panel", text: $search).autocorrectionDisabled()
                         if !search.isEmpty {
                             Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }
                                 .accessibilityLabel("Clear search")
@@ -300,19 +300,20 @@ private struct TerminalDetail: View {
                     .foregroundStyle(Color(hex: palette.text)).frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16).padding(.vertical, 10).background(Color(hex: palette.amber).opacity(0.16))
             }
-            GeometryReader { area in
-                ScrollView {
-                    let content = session.text(for: pane.id)
-                    Text(content.isEmpty ? "Waiting for terminal…" : content)
-                        .font(.system(area.size.width > 650 ? .body : .footnote, design: .monospaced)).lineSpacing(3).textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true).padding(16)
-                        .frame(maxWidth: .infinity, minHeight: area.size.height, alignment: .topLeading)
-                }.defaultScrollAnchor(.bottomLeading).scrollDismissesKeyboard(.interactively)
-            }.background(Color(hex: palette.base))
+            panelBody.background(Color(hex: palette.base))
             Divider()
             if !focused {
                 Button("Focus panel") { session.select(pane.id) }
                     .font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 48)
+            } else if pane.content != nil {
+                HStack {
+                    Label("View only", systemImage: "eye").foregroundStyle(Color(hex: palette.muted))
+                    if pane.canFocus {
+                        Spacer()
+                        Button("Show on Mac") { session.send(.focus, to: pane.id) }
+                            .disabled(!session.connected || session.sending)
+                    }
+                }.font(.subheadline).padding(.horizontal, 16).frame(minHeight: 48)
             } else if pane.input {
                 controls.disabled(!session.connected || session.sending)
             } else {
@@ -321,6 +322,34 @@ private struct TerminalDetail: View {
                     .foregroundStyle(Color(hex: palette.muted)).font(.footnote).padding()
             }
         }
+    }
+
+    @ViewBuilder private var panelBody: some View {
+        if pane.content == .preview {
+            if let data = session.previews[pane.id] {
+                PanelImage(data: data).id(pane.id)
+            } else {
+                unavailable
+            }
+        } else if pane.content != nil && session.text(for: pane.id).isEmpty {
+            unavailable
+        } else {
+            GeometryReader { area in
+                ScrollView {
+                    let content = session.text(for: pane.id)
+                    Text(content.isEmpty ? "Waiting for terminal…" : content)
+                        .font(.system(area.size.width > 650 ? .body : .footnote, design: .monospaced)).lineSpacing(3).textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true).padding(16)
+                        .frame(maxWidth: .infinity, minHeight: area.size.height, alignment: .topLeading)
+                }.defaultScrollAnchor(pane.content == nil ? .bottomLeading : .topLeading)
+                    .scrollDismissesKeyboard(.interactively)
+            }
+        }
+    }
+
+    private var unavailable: some View {
+        ContentUnavailableView("Waiting for a preview", systemImage: pane.symbol ?? "rectangle", description:
+            Text("Open this panel on your Mac to see its contents here."))
     }
 
     private var controls: some View {
@@ -349,5 +378,40 @@ private struct TerminalDetail: View {
     private func submit() {
         guard !line.isEmpty, session.send(.submit, to: pane.id, text: line) else { return }
         line = ""
+    }
+}
+
+/// Keep zoom local to this panel while the next Mac frame arrives.
+private struct PanelImage: View {
+    let data: Data
+    @State private var zoom: CGFloat = 1
+    @State private var frame: UIImage?
+    @GestureState private var magnification: CGFloat = 1
+
+    var body: some View {
+        GeometryReader { area in
+            let scale = min(4, max(1, zoom * magnification))
+            ScrollView([.horizontal, .vertical]) {
+                if let image = frame {
+                    Image(uiImage: image).resizable().scaledToFit()
+                        .frame(width: area.size.width * scale, height: area.size.height * scale)
+                        .accessibilityLabel("Live panel preview")
+                        .onTapGesture(count: 2) { zoom = zoom == 1 ? 2 : 1 }
+                }
+            }
+            .onChange(of: data, initial: true) { frame = decoded }
+            .simultaneousGesture(MagnifyGesture()
+                .updating($magnification) { value, scale, _ in scale = value.magnification }
+                .onEnded { zoom = min(4, max(1, zoom * $0.magnification)) })
+        }
+    }
+
+    private var decoded: UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceThumbnailMaxPixelSize: 1280
+              ] as CFDictionary) else { return nil }
+        return UIImage(cgImage: image)
     }
 }

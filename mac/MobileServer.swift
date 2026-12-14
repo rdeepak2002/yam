@@ -55,6 +55,29 @@ struct SharingNetwork: Hashable {
     }
 }
 
+/// All follows new panels. Switching to a subset freezes membership so a
+/// later split can't unexpectedly become visible to an existing pairing.
+struct MobileAccess {
+    private(set) var subset: Set<String>?
+    var allowInput = true
+    var all: Bool { subset == nil }
+
+    func contains(_ id: String) -> Bool { subset?.contains(id) ?? true }
+
+    mutating func shareAll(_ enabled: Bool, current: Set<String>) {
+        subset = enabled ? nil : current
+    }
+
+    mutating func select(_ id: String, enabled: Bool, current: Set<String>) {
+        if subset == nil { subset = current }
+        if enabled { subset?.insert(id) } else { subset?.remove(id) }
+    }
+
+    mutating func retain(_ ids: Set<String>) {
+        if let subset, !subset.isSubset(of: ids) { self.subset = subset.intersection(ids) }
+    }
+}
+
 @MainActor @Observable
 final class MobileServer {
     private var listener: NWListener?

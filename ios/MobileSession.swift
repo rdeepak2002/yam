@@ -45,6 +45,7 @@ final class MobileSession {
     private(set) var selected: String?
     private(set) var companion: String?
     private var output = [String: String]()
+    private(set) var previews = [String: Data]()
 
     func text(for id: String) -> String { demo?.output(for: id) ?? output[id] ?? "" }
 
@@ -57,6 +58,7 @@ final class MobileSession {
     }
 
     private func trimBuffers() {
+        previews = previews.filter { $0.key == selected || $0.key == companion }
         output = output.filter { $0.key == selected || $0.key == companion }
     }
     var warning: String?
@@ -80,6 +82,7 @@ final class MobileSession {
         selected = nil
         companion = nil
         output.removeAll()
+        previews.removeAll()
         panes = []
         connected = false
     }
@@ -109,6 +112,7 @@ final class MobileSession {
         guard !demonstrating else { return }
         panes = []
         output.removeAll()
+        previews.removeAll()
         worker?.cancel()
         worker = nil
         link?.close()
@@ -131,6 +135,7 @@ final class MobileSession {
         selected = nil
         companion = nil
         output.removeAll()
+        previews.removeAll()
         panes = []
         warning = nil
         status = "Not paired"
@@ -146,7 +151,7 @@ final class MobileSession {
 
     @discardableResult
     func send(_ action: MobileRequest.Action, to id: String, text: String? = nil) -> Bool {
-        guard connected, !sending, selected == id, panes.contains(where: { $0.id == id && $0.input }) else { return false }
+        guard connected, !sending, selected == id, panes.contains(where: { $0.id == id && (action == .focus ? $0.canFocus : $0.input) }) else { return false }
         if demonstrating {
             demo?.apply(action, to: id, text: text)
             panes = demo?.panes ?? []
@@ -180,6 +185,7 @@ final class MobileSession {
                     connected = false
                     link = nil
                     output.removeAll()
+                    previews.removeAll()
                     panes = []
                     if sending { warning = "Delivery is uncertain. Check the terminal before sending again." }
                     sending = false
@@ -214,6 +220,7 @@ final class MobileSession {
             if let selected, !panes.contains(where: { $0.id == selected }) {
                 self.selected = nil
                 output.removeAll()
+                previews.removeAll()
             }
             if selected == nil {
                 selected = (panes.first { $0.alert != nil } ?? panes.first)?.id
@@ -221,8 +228,10 @@ final class MobileSession {
             if let companion, companion == selected || !panes.contains(where: { $0.id == companion }) {
                 watch(nil)
             }
-            if let id = answer.pane, id == selected || id == companion, let body = answer.output,
-               output[id] != body { output[id] = body }
+            if let id = answer.pane, id == selected || id == companion, panes.contains(where: { $0.id == id }) {
+                if output[id] != answer.output { output[id] = answer.output }
+                if previews[id] != answer.preview { previews[id] = answer.preview }
+            }
             if let error = answer.error { warning = error }
             if request.action != .refresh { sending = false }
             for _ in 0..<(selected == nil ? 16 : companion == nil ? 8 : 4) {

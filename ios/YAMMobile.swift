@@ -120,7 +120,7 @@ private struct PairDevice: View {
             Divider()
             VStack(alignment: .leading, spacing: 12) {
                 Text("1. Connect both devices to the same Wi-Fi or Tailscale network.")
-                Text("2. Open YAM → Settings → Mobile on your Mac. Check the network, terminals and input access.")
+                Text("2. Open YAM → Settings → Mobile on your Mac. Check the network, shared panels and input access.")
                 Text("3. Choose Start Sharing, then Show Pairing Code. Scan it or paste it here.")
             }.font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
         }.frame(maxWidth: .infinity)

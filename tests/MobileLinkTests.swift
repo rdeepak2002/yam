@@ -3,6 +3,20 @@ import Foundation
 @main @MainActor
 struct LinkTests {
     static func main() async throws {
+        var access = MobileAccess()
+        precondition(access.all && access.allowInput && access.contains("shell"))
+        access.retain([])
+        precondition(access.contains("browser"))
+        access.shareAll(false, current: ["shell", "browser"])
+        precondition(!access.contains("new"))
+        access.select("shell", enabled: false, current: [])
+        access.retain(["shell", "browser", "new"])
+        precondition(access.subset == ["browser"])
+        access.retain(["new"])
+        precondition(access.subset == [] && !access.all)
+        access.allowInput = false
+        access.shareAll(true, current: [])
+        precondition(access.contains("new") && !access.allowInput)
         let many = (0..<100).map { i in
             SharedPane(id: String(i), space: "Studio", name: "Run \(i)", machine: "Builder",
                        phase: "ready", agent: i == 73 ? "Codex" : nil, alert: i == 73 ? "Ready" : nil,
@@ -23,6 +37,11 @@ struct LinkTests {
         let legacy = #"{"panes":[{"id":"t","space":"S","name":"T","machine":"local","phase":"ready","input":false}]}"#
         let old = try JSONDecoder().decode(MobileReply.self, from: Data(legacy.utf8))
         precondition(old.appearance == nil && old.panes.first?.symbol == nil)
+        precondition(old.panes[0].content == nil && !old.panes[0].canFocus && old.preview == nil)
+        let browser = SharedPane(id: "web", space: "Studio", name: "Browser", machine: "local",
+                                phase: "ready", agent: nil, alert: nil, input: false,
+                                content: .preview, focusAllowed: true)
+        let frame = Data(repeating: 255, count: 104 * 1024)
         let pane = SharedPane(id: "studio", space: "Audio", name: "Review", machine: "local",
                               phase: "ready", agent: "Codex", alert: nil, input: false, symbol: "hexagon")
         let server = MobileServer()
@@ -31,6 +50,9 @@ struct LinkTests {
         var requests = 0
         server.start(address: "127.0.0.1") { request in
             requests += 1
+            if request.pane == "web" {
+                return MobileReply(panes: many + [browser], pane: "web", preview: frame)
+            }
             return MobileReply(panes: [pane], pane: request.pane, output: request.text,
                                appearance: MobileAppearance(style: .vscode, dark: requests == 2))
         }
@@ -61,13 +83,17 @@ struct LinkTests {
         precondition(requests == 2)
         let live = MobileLink(invitation.connect())
         try await live.start()
+        try await live.send(MobileRequest(action: .refresh, pane: "web"))
+        let updated = try await live.receive(MobileReply.self)
+        precondition(updated.panes == many + [browser] && updated.preview == frame)
+        precondition(updated.panes.last?.canFocus == true && updated.panes.last?.input == false)
         server.stop()
         do {
             try await live.send(MobileRequest(action: .enter))
             _ = try await live.receive(MobileReply.self)
             fatalError("Revoked link accepted a command")
         } catch { live.close() }
-        precondition(requests == 2 && server.paired == 0)
+        precondition(requests == 3 && server.paired == 0)
         print("Mobile TLS pairing, wrong-key rejection, framing, reconnect and revocation passed.")
     }
 }

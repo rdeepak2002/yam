@@ -518,7 +518,7 @@ final class Workspace: ObservableObject {
         if connections.keys.contains(where: { !ids.contains($0) }) {
             connections = connections.filter { ids.contains($0.key) }
         }
-        mobile.retain(ids)
+        mobile.retain(Set(panes.filter(\.shareable).map(\.id)))
         if selectorChoices.keys.contains(where: { !ids.contains($0) }) {
             selectorChoices = selectorChoices.filter { ids.contains($0.key) }
         }

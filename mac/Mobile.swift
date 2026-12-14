@@ -1,43 +1,61 @@
 import CoreImage.CIFilterBuiltins
 import SwiftUI
 
+extension Node {
+    var shareable: Bool { isTerminal || ["browser", "window", "editor", "review"].contains(type) }
+
+    var mobileContent: SharedPane.Content? {
+        switch type {
+        case "browser", "window": .preview
+        case "editor": .editor
+        case "review": .review
+        default: nil
+        }
+    }
+}
+
 @MainActor @Observable
 final class MobileSharing {
     let server = MobileServer()
-    var selected = Set<String>()
-    var allowInput = false
+    var access = MobileAccess()
+    @ObservationIgnored var reviewText = [String: String]()
     private var typing = Set<String>()
 
     func retain(_ ids: Set<String>) {
-        guard !selected.isSubset(of: ids) else { return }
-        selected.formIntersection(ids)
-        if selected.isEmpty { stop() }
+        access.retain(ids)
+        if server.running && access.subset?.isEmpty == true { stop() }
     }
 
     func stop() {
         server.stop()
-        allowInput = false
-        selected.removeAll()
     }
 
     func start(_ address: String, workspace: Workspace) {
-        guard !selected.isEmpty else { return }
+        guard access.subset?.isEmpty != true else { return }
         server.start(address: address) { [weak self, weak workspace] request in
             guard let self, let workspace else { return MobileReply(error: "Sharing ended.") }
             return await self.answer(request, workspace)
         }
     }
 
+    static func excerpt(_ text: String) -> String {
+        let limit = 32 * 1024
+        let prefix = text.utf8.prefix(limit)
+        if prefix.endIndex == text.utf8.endIndex { return text }
+        return String(decoding: prefix, as: UTF8.self) + "\n… Open on Mac to see the rest."
+    }
+
     private func answer(_ request: MobileRequest, _ workspace: Workspace) async -> MobileReply {
         let panes = (workspace.state?.spaces ?? []).flatMap { space in
             space.tabs.flatMap { $0.root.leaves }.compactMap { node -> SharedPane? in
-                guard selected.contains(node.id), node.isTerminal else { return nil }
-                let phase = workspace.connections[node.id]?.phase ?? "connecting"
+                guard access.contains(node.id), node.shareable else { return nil }
+                let phase = node.isTerminal ? (workspace.connections[node.id]?.phase ?? "connecting") : "ready"
                 return SharedPane(id: node.id, space: space.name, name: node.display,
                     machine: node.machine, phase: phase == "controls" ? "Reconnecting agent controls" : phase,
                     agent: workspace.agents[node.id],
-                    alert: node.message.isEmpty ? nil : node.message, input: allowInput && phase == "ready",
-                    spaceID: space.id, symbol: node.symbol)
+                    alert: node.message.isEmpty ? nil : node.message, input: node.isTerminal && access.allowInput && phase == "ready",
+                    spaceID: space.id, symbol: node.symbol, content: node.mobileContent,
+                    focusAllowed: access.allowInput)
             }
         }
         let theme = ThemeStore.shared
@@ -45,21 +63,44 @@ final class MobileSharing {
             style: theme.style, dark: theme.dark
         ))
         guard let id = request.pane else { return result }
-        guard let pane = panes.first(where: { $0.id == id }),
-              let view = workspace.views[id] as? TerminalView else {
-            result.error = "This terminal is no longer shared."
+        guard let pane = panes.first(where: { $0.id == id }) else {
+            if request.action != .refresh { result.error = "This panel is no longer shared." }
             return result
         }
         result.pane = id
+        if request.action == .focus && pane.canFocus { workspace.focus(id) }
+        if let content = pane.content {
+            guard request.action == .refresh || (request.action == .focus && pane.canFocus) else {
+                result.error = "This panel is view only."
+                return result
+            }
+            switch content {
+            case .editor:
+                if let editor = workspace.editors[id] { result.output = Self.excerpt(editor.text) }
+            case .review:
+                result.output = reviewText[id]
+            case .preview:
+                // Clients predating image support only display the text field.
+                result.output = "Update YAM Mobile to view browser and app previews."
+                if let view = workspace.views[id] {
+                    let session = server.invitation?.secret
+                    let frame = await MobilePreview.jpeg(from: view)
+                    guard session != nil, session == server.invitation?.secret, access.contains(id),
+                          workspace.views[id] === view else { return MobileReply() }
+                    result.preview = frame
+                }
+            }
+            return result
+        }
+        guard let view = workspace.views[id] as? TerminalView else { return result }
         result.output = view.visibleText()
-        guard request.action != .refresh else { return result }
+        guard request.action != .refresh, request.action != .focus else { return result }
         guard pane.input, !typing.contains(id) else {
             result.error = "Input is unavailable. Check permissions and connection on the Mac."
             return result
         }
         switch request.action {
-        case .refresh: break
-        case .focus: workspace.focus(id)
+        case .refresh, .focus: break
         case .submit:
             guard let line = request.text, view.sendLine(line) else {
                 result.error = "Send one line of up to 4 KB without control characters."
@@ -70,7 +111,7 @@ final class MobileSharing {
             typing.insert(id)
             defer { typing.remove(id) }
             try? await Task.sleep(for: .milliseconds(120))
-            guard session != nil, server.invitation?.secret == session, selected.contains(id), allowInput,
+            guard session != nil, server.invitation?.secret == session, access.contains(id), access.allowInput,
                   workspace.views[id] === view, workspace.connections[id]?.phase == "ready" else {
                 result.error = "Text was entered without pressing Return."
                 return result
@@ -92,6 +133,9 @@ struct MobilePreferences: View {
     @State private var network = SharingNetwork.simulator
     @State private var reveal = false
     private var server: MobileServer { sharing.server }
+    private var available: Set<String> {
+        Set((workspace.state?.panes ?? []).filter(\.shareable).map(\.id))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -108,7 +152,7 @@ struct MobilePreferences: View {
                         HStack(spacing: 16) {
                             qr(invite.code)
                             VStack(alignment: .leading, spacing: 8) {
-                                Text("Scan in YAM Mobile on the selected network. Anyone with this code can access the selected terminals until you stop sharing or quit YAM.").fixedSize(horizontal: false, vertical: true)
+                                Text("Scan in YAM Mobile on the selected network. Anyone with this code can access shared panels until you stop sharing or quit YAM.").fixedSize(horizontal: false, vertical: true)
                                 Button("Copy Pairing Code") {
                                     let board = NSPasteboard.general
                                     board.clearContents()
@@ -124,7 +168,7 @@ struct MobilePreferences: View {
                     }
                 }
             } else {
-                Text("Choose terminals to share over an encrypted connection. The phone can read their visible text, including any secrets.").fixedSize(horizontal: false, vertical: true)
+                Text("Pair over an encrypted connection. Shared panels can show private data, including terminal output, web pages and open files.").fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Picker("Network", selection: $network) {
                         ForEach(networks, id: \.self) { item in Text(item.label).tag(item) }
@@ -135,7 +179,7 @@ struct MobilePreferences: View {
                     } label: { Image(systemName: "arrow.clockwise") }
                         .help("Refresh Networks").accessibilityLabel("Refresh Networks")
                     Button("Start Sharing") { sharing.start(network.address, workspace: workspace) }
-                        .disabled(sharing.selected.isEmpty)
+                        .disabled(sharing.access.subset?.isEmpty == true)
                 }.onAppear { network = networks.first ?? .simulator }
                 if network.kind == .tailnet {
                     Text("Check that the address matches this Mac in Tailscale. Other VPNs can use this range. Connect both devices to the same tailnet and keep this Mac awake.")
@@ -146,26 +190,41 @@ struct MobilePreferences: View {
                 }
                 if let error = server.error { Text(error).foregroundStyle(.red) }
             }
-            Toggle("Allow input and focus changes", isOn: $sharing.allowInput)
-            Text("Input lets a paired device run commands in every shared terminal, including SSH sessions.")
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Toggle("Allow input and focus changes", isOn: $sharing.access.allowInput)
+            if sharing.access.allowInput {
+                Label("Anyone with the pairing code can run commands in shared terminals, including SSH sessions.", systemImage: "exclamationmark.triangle.fill")
+                    .font(.callout).foregroundStyle(Ink.amber).fixedSize(horizontal: false, vertical: true)
+            }
             Divider()
-            ForEach(workspace.state?.spaces ?? []) { space in
-                let terminals = space.tabs.flatMap { $0.root.leaves }.filter(\.isTerminal)
-                if !terminals.isEmpty {
-                    Text(space.name).fontWeight(.medium)
-                    ForEach(terminals) { node in
-                        Toggle("\(node.display) · \(node.machine)", isOn: Binding(
-                            get: { sharing.selected.contains(node.id) },
-                            set: { enabled in
-                                if enabled { sharing.selected.insert(node.id) }
-                                else { sharing.selected.remove(node.id) }
-                                if sharing.selected.isEmpty { sharing.stop(); reveal = false }
-                            }))
+            Toggle("Share all spaces, including new panels", isOn: Binding(
+                get: { sharing.access.all },
+                set: { all in
+                    sharing.access.shareAll(all, current: available)
+                    stopIfEmpty()
+                }))
+            if !sharing.access.all {
+                Text("Only checked panels are shared. New panels start private.")
+                    .font(.callout).foregroundStyle(.secondary)
+                ForEach(workspace.state?.spaces ?? []) { space in
+                    let panels = space.tabs.flatMap { $0.root.leaves }.filter(\.shareable)
+                    if !panels.isEmpty {
+                        Text(space.name).fontWeight(.medium)
+                        ForEach(panels) { node in
+                            Toggle("\(node.display) · \(node.machine)", isOn: Binding(
+                                get: { sharing.access.contains(node.id) },
+                                set: { enabled in
+                                    sharing.access.select(node.id, enabled: enabled, current: available)
+                                    stopIfEmpty()
+                                }))
+                        }
                     }
                 }
             }
         }.padding(5).frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func stopIfEmpty() {
+        if sharing.access.subset?.isEmpty == true { sharing.stop(); reveal = false }
     }
 
     private func qr(_ code: String) -> some View {
