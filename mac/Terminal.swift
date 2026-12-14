@@ -1,4 +1,6 @@
 import AppKit
+import CoreImage
+import IOSurface
 @preconcurrency import GhosttyKit
 
 @MainActor
@@ -112,6 +114,7 @@ final class TerminalView: NSView {
     private var ended = false
     var programCapturesMouse = false
     private var selecting = false
+    private var mobileRefresh: Task<Void, Never>?
 
     init(_ pane: Node, workspace: Workspace) {
         self.id = pane.id
@@ -309,13 +312,76 @@ final class TerminalView: NSView {
         return true
     }
 
-    func sendKey(_ code: UInt32) {
+    // Ghostty hosts a Metal IOSurface on this view. Use only this panel's
+    // backing layer, which preserves its glyphs, colors and cell geometry.
+    func mobileImage() async -> CIImage? {
+        guard let surface, !ended else { return nil }
+        if window == nil {
+            // Keep a hidden tab rendering while the phone is watching it.
+            let initial = mobileRefresh == nil
+            mobileRefresh?.cancel()
+            ghostty_surface_set_occlusion(surface, true)
+            ghostty_surface_refresh(surface)
+            mobileRefresh = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                guard let self else { return }
+                mobileRefresh = nil
+                if window == nil, let current = self.surface { ghostty_surface_set_occlusion(current, false) }
+            }
+            if initial { try? await Task.sleep(for: .milliseconds(80)) }
+        }
+        guard self.surface == surface, let pixels = layer?.contents as? IOSurface else { return nil }
+        return CIImage(ioSurface: pixels)
+    }
+
+    func sendKey(_ key: TerminalKey) {
+        var flags: NSEvent.ModifierFlags = []
+        if key.control { flags.insert(.control) }
+        if key.shift { flags.insert(.shift) }
+        if key.alt { flags.insert(.option) }
+        let code: UInt32
+        switch key.key {
+        case .tab: code = 48
+        case .left: code = 123
+        case .right: code = 124
+        case .up: code = 126
+        case .down: code = 125
+        case .escape: code = 53
+        case .enter: code = 36
+        case .backspace: code = 51
+        case .delete: code = 117
+        case .home: code = 115
+        case .end: code = 119
+        case .pageUp: code = 116
+        case .pageDown: code = 121
+        case .space: code = 49
+        default:
+            let letters: [UInt32] = [0, 11, 8, 2, 14, 3, 5, 4, 34, 38, 40, 37, 46,
+                                     45, 31, 35, 12, 15, 1, 17, 32, 9, 13, 7, 16, 6]
+            guard let ascii = key.key.rawValue.utf8.first, (97...122).contains(ascii) else { return }
+            code = letters[Int(ascii - 97)]
+        }
+        let letter = key.key == .space ? " " : key.key.rawValue
+        sendKey(code, flags: flags, letter: letter.count == 1 ? letter : nil)
+    }
+
+    func sendKey(_ code: UInt32, flags: NSEvent.ModifierFlags = [], letter: String? = nil) {
         guard let surface, !ended else { return }
         var input = ghostty_input_key_s()
         input.keycode = code
+        input.mods = modifiers(flags)
+        input.unshifted_codepoint = letter?.unicodeScalars.first?.value ?? 0
         for action in [GHOSTTY_ACTION_PRESS, GHOSTTY_ACTION_RELEASE] {
             input.action = action
-            _ = ghostty_surface_key(surface, input)
+            if let letter, !flags.contains(.control), action == GHOSTTY_ACTION_PRESS {
+                (flags.contains(.shift) ? letter.uppercased() : letter).withCString {
+                    input.text = $0
+                    _ = ghostty_surface_key(surface, input)
+                    input.text = nil
+                }
+            } else {
+                _ = ghostty_surface_key(surface, input)
+            }
         }
     }
 

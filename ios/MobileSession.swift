@@ -45,6 +45,7 @@ final class MobileSession {
     private(set) var selected: String?
     private(set) var companion: String?
     private var output = [String: String]()
+    var renderTerminal = true
     private(set) var previews = [String: Data]()
 
     func text(for id: String) -> String { demo?.output(for: id) ?? output[id] ?? "" }
@@ -150,14 +151,14 @@ final class MobileSession {
     }
 
     @discardableResult
-    func send(_ action: MobileRequest.Action, to id: String, text: String? = nil) -> Bool {
+    func send(_ action: MobileRequest.Action, to id: String, text: String? = nil, key: TerminalKey? = nil) -> Bool {
         guard connected, !sending, selected == id, panes.contains(where: { $0.id == id && (action == .focus ? $0.canFocus : $0.input) }) else { return false }
         if demonstrating {
             demo?.apply(action, to: id, text: text)
             panes = demo?.panes ?? []
             return true
         }
-        pending = MobileRequest(action: action, pane: id, text: text)
+        pending = MobileRequest(action: action, pane: id, text: text, key: key)
         sending = true
         return true
     }
@@ -204,7 +205,7 @@ final class MobileSession {
             let focus = selected
             let second = companion
             let refresh = (last == focus ? second : nil) ?? focus
-            let request = pending ?? MobileRequest(action: .refresh, pane: refresh)
+            let request = pending ?? MobileRequest(action: .refresh, pane: refresh, renderTerminal: renderTerminal)
             last = request.pane
             pending = nil
             let timeout = current.deadline()
@@ -228,14 +229,19 @@ final class MobileSession {
             if let companion, companion == selected || !panes.contains(where: { $0.id == companion }) {
                 watch(nil)
             }
-            if let id = answer.pane, id == selected || id == companion, panes.contains(where: { $0.id == id }) {
+            if request.action == .refresh, let id = answer.pane, id == selected || id == companion, panes.contains(where: { $0.id == id }) {
                 if output[id] != answer.output { output[id] = answer.output }
                 if previews[id] != answer.preview { previews[id] = answer.preview }
             }
             if let error = answer.error { warning = error }
-            if request.action != .refresh { sending = false }
+            if request.action != .refresh {
+                sending = false
+                last = nil
+                try await Task.sleep(for: .milliseconds(65))
+                continue
+            }
             for _ in 0..<(selected == nil ? 16 : companion == nil ? 8 : 4) {
-                if pending != nil || focus != selected || second != companion { break }
+                if pending != nil || focus != selected || second != companion || renderTerminal != request.renderTerminal { break }
                 try await Task.sleep(for: .milliseconds(100))
             }
         }

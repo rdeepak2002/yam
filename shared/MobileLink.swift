@@ -69,6 +69,8 @@ struct SharedPane: Codable, Identifiable, Sendable, Equatable {
     // Absent on older Macs, which only share terminals.
     var content: Content?
     var focusAllowed: Bool?
+    var activity: String?
+    var extendedKeys: Bool?
     var canFocus: Bool { focusAllowed ?? input }
     var group: String { spaceID ?? space }
 }
@@ -101,11 +103,25 @@ struct SharedSpace: Identifiable {
     }
 }
 
+/// Only keys handled inside the terminal. Never forward macOS shortcuts.
+struct TerminalKey: Codable, Sendable, Equatable {
+    enum Key: String, Codable, Sendable, CaseIterable {
+        case tab, left, right, up, down, escape, enter, backspace, delete, home, end, pageUp, pageDown, space
+        case a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z
+    }
+    let key: Key
+    var control = false
+    var alt = false
+    var shift = false
+}
+
 struct MobileRequest: Codable, Sendable {
-    enum Action: String, Codable { case refresh, focus, submit, enter, escape, up, down }
+    enum Action: String, Codable { case refresh, focus, submit, enter, escape, up, down, key, paste }
     let action: Action
     var pane: String?
     var text: String?
+    var key: TerminalKey?
+    var renderTerminal: Bool?
 }
 
 struct MobileReply: Codable, Sendable {

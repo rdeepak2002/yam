@@ -55,7 +55,10 @@ final class MobileSharing {
                     agent: workspace.agents[node.id],
                     alert: node.message.isEmpty ? nil : node.message, input: node.isTerminal && access.allowInput && phase == "ready",
                     spaceID: space.id, symbol: node.symbol, content: node.mobileContent,
-                    focusAllowed: access.allowInput)
+                    focusAllowed: access.allowInput,
+                    activity: workspace.agents[node.id] == nil ? nil :
+                        AgentActivity(message: node.message, category: workspace.agentTasks[node.id]).rawValue,
+                    extendedKeys: node.isTerminal)
             }
         }
         let theme = ThemeStore.shared
@@ -94,6 +97,13 @@ final class MobileSharing {
         }
         guard let view = workspace.views[id] as? TerminalView else { return result }
         result.output = view.visibleText()
+        if request.action == .refresh && request.renderTerminal == true {
+            let session = server.invitation?.secret
+            result.preview = await MobilePreview.jpeg(from: view)
+            guard session != nil, session == server.invitation?.secret, access.contains(id),
+                  workspace.views[id] === view else { return MobileReply() }
+            if result.preview != nil { result.output = nil }
+        }
         guard request.action != .refresh, request.action != .focus else { return result }
         guard pane.input, !typing.contains(id) else {
             result.error = "Input is unavailable. Check permissions and connection on the Mac."
@@ -101,11 +111,15 @@ final class MobileSharing {
         }
         switch request.action {
         case .refresh, .focus: break
-        case .submit:
+        case .key:
+            guard let key = request.key else { result.error = "Choose a terminal key."; return result }
+            view.sendKey(key)
+        case .submit, .paste:
             guard let line = request.text, view.sendLine(line) else {
                 result.error = "Send one line of up to 4 KB without control characters."
                 return result
             }
+            if request.action == .paste { return result }
             // TUIs detect bursts of keystrokes as a paste. Send Return separately.
             let session = server.invitation?.secret
             typing.insert(id)

@@ -38,6 +38,13 @@ struct LinkTests {
         let old = try JSONDecoder().decode(MobileReply.self, from: Data(legacy.utf8))
         precondition(old.appearance == nil && old.panes.first?.symbol == nil)
         precondition(old.panes[0].content == nil && !old.panes[0].canFocus && old.preview == nil)
+        precondition(old.panes[0].extendedKeys == nil)
+        let stroke = TerminalKey(key: .tab, shift: true)
+        let encoded = try JSONEncoder().encode(MobileRequest(action: .key, pane: "studio", key: stroke))
+        let decoded = try JSONDecoder().decode(MobileRequest.self, from: encoded)
+        precondition(decoded.key == stroke && decoded.action == .key)
+        let invalidKey = #"{"key":"command","control":false,"alt":false,"shift":false}"#
+        precondition((try? JSONDecoder().decode(TerminalKey.self, from: Data(invalidKey.utf8))) == nil)
         let browser = SharedPane(id: "web", space: "Studio", name: "Browser", machine: "local",
                                 phase: "ready", agent: nil, alert: nil, input: false,
                                 content: .preview, focusAllowed: true)

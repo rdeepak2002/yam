@@ -2,6 +2,7 @@ import SwiftUI
 
 private extension SharedPane {
     var icon: String { alert == nil ? symbol ?? "terminal" : "bell.fill" }
+    var stateLabel: String { activity ?? (alert != nil ? "Needs action" : "Idle") }
     var host: String { machine == "local" ? "Local" : machine }
 }
 
@@ -12,6 +13,7 @@ struct Terminals: View {
     @Environment(\.palette) private var palette
     @State private var browsing = false
     @State private var search = ""
+    @State private var showAgents = true
     @State private var alertsOnly = false
     @State private var collapsed = Set<String>()
     @State private var confirm = false
@@ -170,6 +172,10 @@ struct Terminals: View {
                     Button("Focus on Mac", systemImage: "macwindow") { session.send(.focus, to: pane.id) }
                         .disabled(!session.connected || session.sending)
                 }
+                if !session.demonstrating && session.panes.contains(where: { $0.extendedKeys == true }) {
+                    Toggle("Mirror Mac Terminal", isOn: Binding(
+                        get: { session.renderTerminal }, set: { session.renderTerminal = $0 }))
+                }
                 ModePicker()
                 Link("Setup Guide", destination: Guide.setup)
                 Link("Mobile Privacy", destination: Guide.privacy)
@@ -234,7 +240,7 @@ struct Terminals: View {
                     }
                 }
                 if groups.isEmpty {
-                    Text(alertsOnly ? "No matching alerts" : "No matching terminals")
+                    Text(alertsOnly ? "No matching alerts" : "No matching panels")
                         .font(.subheadline).foregroundStyle(Color(hex: palette.muted))
                 }
                 ForEach(groups) { group in
@@ -256,10 +262,53 @@ struct Terminals: View {
                         ForEach(group.panes) { pane in row(pane) }
                     }
                 }
-            }.padding(.horizontal, 16).padding(.vertical, 24)
+                agentList(groups.flatMap(\.panes))
+            }.padding(.horizontal, 16)
+                .padding(.top, browsing ? 24 : 38).padding(.bottom, 24)
         }.scrollDismissesKeyboard(.interactively)
             .frame(maxWidth: .infinity).foregroundStyle(Color(hex: palette.text))
             .background(Color(hex: palette.chrome).ignoresSafeArea())
+    }
+
+    @ViewBuilder private func agentList(_ panes: [SharedPane]) -> some View {
+        let order = ["Needs action", "Working", "Done", "Idle"]
+        let agents = panes.filter { $0.agent != nil || $0.alert != nil }.sorted {
+            (order.firstIndex(of: $0.stateLabel) ?? 4) < (order.firstIndex(of: $1.stateLabel) ?? 4)
+        }
+        if !agents.isEmpty {
+            Divider().padding(.top, 12)
+            DisclosureGroup(isExpanded: $showAgents) {
+                ForEach(agents) { pane in
+                    Button {
+                        session.select(pane.id)
+                        browsing = false
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(pane.agent ?? pane.name).fontWeight(.semibold).lineLimit(1)
+                                Spacer(minLength: 4)
+                                Text(pane.stateLabel).font(.caption.weight(.medium))
+                                    .foregroundStyle(Color(hex: activityColor(pane.stateLabel)))
+                            }
+                            Text([pane.space, pane.name].joined(separator: " · ")).lineLimit(1)
+                                .font(.caption).foregroundStyle(Color(hex: palette.muted))
+                        }.padding(10).contentShape(Rectangle())
+                            .background(pane.id == session.selected ? Color(hex: palette.selected) : .clear, in: RoundedRectangle(cornerRadius: 12))
+                    }.buttonStyle(.plain)
+                }
+            } label: {
+                Text("Agents  \(agents.count)").font(.headline).frame(minHeight: 40)
+            }
+        }
+    }
+
+    private func activityColor(_ state: String) -> Int {
+        switch state {
+        case "Needs action": palette.amber
+        case "Working": palette.accent
+        case "Done": palette.green
+        default: palette.muted
+        }
     }
 
     private func row(_ pane: SharedPane) -> some View {
@@ -325,9 +374,9 @@ private struct TerminalDetail: View {
     }
 
     @ViewBuilder private var panelBody: some View {
-        if pane.content == .preview {
+        if pane.content == .preview || (pane.content == nil && session.previews[pane.id] != nil) {
             if let data = session.previews[pane.id] {
-                PanelImage(data: data).id(pane.id)
+                PanelImage(data: data, label: pane.name).id(pane.id)
             } else {
                 unavailable
             }
@@ -355,11 +404,15 @@ private struct TerminalDetail: View {
     private var controls: some View {
         VStack(spacing: 6) {
             HStack(spacing: 8) {
-                Button("Esc") { session.send(.escape, to: pane.id) }
-                Button { session.send(.up, to: pane.id) } label: { Image(systemName: "arrow.up") }.accessibilityLabel("Up")
-                Button { session.send(.down, to: pane.id) } label: { Image(systemName: "arrow.down") }.accessibilityLabel("Down")
-                Button("Return") { session.send(.enter, to: pane.id) }
-                Spacer(minLength: 0)
+                if pane.extendedKeys == true {
+                    TerminalKeys(session: session, id: pane.id, line: $line).id(pane.id)
+                } else {
+                    Button("Esc") { session.send(.escape, to: pane.id) }
+                    Button { session.send(.up, to: pane.id) } label: { Image(systemName: "arrow.up") }.accessibilityLabel("Up")
+                    Button { session.send(.down, to: pane.id) } label: { Image(systemName: "arrow.down") }.accessibilityLabel("Down")
+                    Button("Return") { session.send(.enter, to: pane.id) }
+                    Spacer(minLength: 0)
+                }
                 if typing {
                     Button { typing = false } label: { Image(systemName: "keyboard.chevron.compact.down") }
                         .accessibilityLabel("Hide keyboard")
@@ -381,9 +434,83 @@ private struct TerminalDetail: View {
     }
 }
 
+/// One-shot modifiers are scoped to the focused panel. Keys never submit the draft.
+private struct TerminalKeys: View {
+    let session: MobileSession
+    let id: String
+    @Binding var line: String
+    @State private var control = false
+    @State private var alt = false
+    @State private var shift = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ScrollView(.horizontal) {
+                HStack(spacing: 6) {
+                    key("Esc", .escape)
+                    key("↑", .up, "Up")
+                    key("↓", .down, "Down")
+                    key("Return", .enter)
+                    key("⇥", .tab, "Indent or complete")
+                    Button("⇤") { press(.tab, backtab: true) }.accessibilityLabel("Dedent with Shift Tab")
+                    key("←", .left, "Left")
+                    key("→", .right, "Right")
+                    modifier("Ctrl", $control)
+                    modifier("Alt", $alt)
+                    modifier("Shift", $shift)
+                    key("⌫", .backspace, "Backspace")
+                    key("Del", .delete)
+                    key("Home", .home)
+                    key("End", .end)
+                    key("PgUp", .pageUp, "Page up")
+                    key("PgDn", .pageDown, "Page down")
+                    key("Space", .space)
+                    Button("Send text") {
+                        if session.send(.paste, to: id, text: line) { line = "" }
+                    }.disabled(line.isEmpty).accessibilityLabel("Send draft without Return")
+                }.buttonStyle(.bordered)
+            }.scrollIndicators(.hidden)
+
+            if control || alt || shift {
+                Menu {
+                    ForEach(TerminalKey.Key.allCases.filter { $0.rawValue.count == 1 }, id: \.self) { letter in
+                        Button(letter.rawValue.uppercased()) { press(letter) }
+                    }
+                    Button("Cancel modifiers") { clear() }
+                } label: {
+                    Text((control ? "⌃" : "") + (alt ? "⌥" : "") + (shift ? "⇧" : "") + " A–Z")
+                        .font(.subheadline.weight(.semibold))
+                }.buttonStyle(.borderedProminent)
+            }
+        }
+    }
+
+    private func modifier(_ name: String, _ value: Binding<Bool>) -> some View {
+        Button(name) { value.wrappedValue.toggle() }
+            .tint(value.wrappedValue ? Color.accentColor : .secondary)
+            .accessibilityAddTraits(value.wrappedValue ? .isSelected : [])
+    }
+
+    private func key(_ title: String, _ key: TerminalKey.Key, _ hint: String? = nil) -> some View {
+        Button(title) { press(key) }.accessibilityLabel(hint ?? title)
+    }
+
+    private func press(_ key: TerminalKey.Key, backtab: Bool = false) {
+        let stroke = TerminalKey(key: key, control: control, alt: alt, shift: shift || backtab)
+        if session.send(.key, to: id, key: stroke) { clear() }
+    }
+
+    private func clear() {
+        control = false
+        alt = false
+        shift = false
+    }
+}
+
 /// Keep zoom local to this panel while the next Mac frame arrives.
 private struct PanelImage: View {
     let data: Data
+    let label: String
     @State private var zoom: CGFloat = 1
     @State private var frame: UIImage?
     @GestureState private var magnification: CGFloat = 1
@@ -395,7 +522,7 @@ private struct PanelImage: View {
                 if let image = frame {
                     Image(uiImage: image).resizable().scaledToFit()
                         .frame(width: area.size.width * scale, height: area.size.height * scale)
-                        .accessibilityLabel("Live panel preview")
+                        .accessibilityLabel("Live preview of \(label)")
                         .onTapGesture(count: 2) { zoom = zoom == 1 ? 2 : 1 }
                 }
             }
@@ -410,7 +537,7 @@ private struct PanelImage: View {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceThumbnailMaxPixelSize: 1280
+                kCGImageSourceThumbnailMaxPixelSize: 2048
               ] as CFDictionary) else { return nil }
         return UIImage(cgImage: image)
     }
