@@ -9,9 +9,9 @@ YAM lets agents build a persistent workspace around you. Ask an agent over SSH t
 
 **[Explore YAM](https://rdeepak2002.github.io/yam/)** · [Watch the 80-second demo](https://rdeepak2002.github.io/yam/gallery/yam.mp4) · [Build for macOS](#run-on-macos) · [Architecture decisions](docs/architecture/)
 
-<img src="docs/gallery/blender-light.png" alt="The Pulse drum machine open in Blender next to a live Rust test run in Ghostty">
+[![Play the 80-second YAM demo, opening with Soundstage in Blender alongside the Rust mixer](docs/gallery/film-preview.png)](https://rdeepak2002.github.io/yam/gallery/yam.mp4)
 
-The Soundstage space keeps a Rust mixer and its Blender model together. Press ⌘2 to switch to Interview Prep and ⌥2 to jump from a lesson to its tests.
+[Soundstage](docs/gallery/blender-light.png) keeps a Rust mixer and its Blender model together. Press ⌘2 to switch to Interview Prep and ⌥2 to jump from a lesson to its tests.
 
 <img src="docs/gallery/lesson-light.png" alt="An interactive causal attention lesson alongside its Python implementation in the same space">
 
@@ -84,10 +84,7 @@ After onboarding, **choose what YAM can access**. Screen Recording and Accessibi
 
 **[Whisker Quest](https://github.com/rdeepak2002/yam-whisker-quest)** turns your agents into an animated party of cats. Choose **Settings → Appearance → Custom**. Each space has a still landscape. Active agents charge up attacks and fight through three waves. Finished turns bring treasure. Click a row in **Agents** below Spaces to jump to a request, a finished turn, or a running session. Add themes by GitHub URL. Use **Update** for signed releases or opt into automatic launch checks. The drawing language runs in a separate sandbox. [Create your own theme](docs/themes.md).
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/gallery/whisker-quest-dark.gif">
-  <img src="docs/gallery/whisker-quest-light.gif" alt="Whisker Quest running above the Soundstage workspace">
-</picture>
+![A cat charges a beam and earns a victory chest as the agent works](docs/gallery/whisker-quest.gif)
 
 Choose **Change Space Folder…** in the tab strip to set the starting folder for new panels on that machine. **Follow Active Panel** clears the pin. The selector’s **Change…** affects just that panel. Changing either setting leaves running terminals alone. Changes offers a project picker when you’re outside a Git repository.
 
@@ -116,7 +113,7 @@ Drag tabs in the top bar or under a space in the sidebar. Drag a space by its na
 
 If **Reconnecting agent controls** appears, the link for agent requests is recovering. A working terminal stays usable. YAM reconnects the controls automatically. If a request times out, check `yam inspect` before repeating it. A request that already reached your Mac may have succeeded. Pending questions and completion notices can arrive when the workspace reopens.
 
-The sidebar lists tabs under Spaces. Click the disclosure arrow to collapse the list, or the space name to switch. Each pane header identifies its machine. Agents appears when YAM detects a recognized agent process. A plain terminal does not count as an agent. SSH panes show their host, connection state and a retry action during outages.
+The sidebar lists tabs under Spaces. Click the disclosure arrow to collapse the list, or the space name to switch. Each pane header identifies its machine. Expand **Agents** below Spaces to see sessions across all spaces, including collapsed ones. **Needs action** comes first, followed by **Done**, **Working** and **Idle**. Select a row to focus its panel. Activity is estimated from recent terminal output. A completion event marks a turn done. Plain shells stay out of this list. SSH panes show their host, connection state and a retry action during outages.
 
 Open a visible app window before attaching it. For a page such as Google Drive use **Chrome Tabs**. If a window goes away, **Choose Window or Tab** can replace the source in the same split. Screen Recording allows the live view. Accessibility allows resizing and interaction. Chrome tab selection also requires Automation permission for Google Chrome. The gear button opens Settings. Focused app panes receive shortcuts by default. The gear in an app pane overrides that choice. Click a different pane to return to YAM shortcuts.
 
@@ -193,7 +190,7 @@ Choose **Try Offline Demo** in the introduction or on the pairing screen for an 
   <img alt="YAM Mobile in a rendered folding phone showing the mixer tests and a Codex alert" src="docs/gallery/duo-light.png">
 </picture>
 
-The rendered phone shows the same Soundstage session in an 890 × 626 point simulator layout. [View the original capture](docs/gallery/mobile-light.png).
+These device renders use Simulator captures with sample data. Switch spaces from the sidebar, search all shared terminals or filter for alerts. Wider screens keep two panels visible while you choose where to send input. Compare the [phone](docs/gallery/phone-light.png), [wide layout](docs/gallery/mobile-light.png) and [iPad](docs/gallery/tablet-light.png).
 
 Use the Spaces drawer to find a shared terminal by name, agent, or machine. The bell filters for requests. A phone shows a single terminal, while wider layouts can show two from one space.
 
@@ -231,10 +228,10 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 ### Project root
 
 - [ ] [`.gitignore`](.gitignore) · AI-generated <!-- 984779415fcfcc31b04475794cf6778852408c47 -->
-- [ ] [`AGENTS.md`](AGENTS.md) · AI-generated <!-- 3ca08ba12bb8cb900e3c6ed2d28eb732a7cd86dc -->
+- [ ] [`AGENTS.md`](AGENTS.md) · AI-generated <!-- dfdac1dca84404a4bfe62633a91d77303467e60d -->
 - [ ] [`Cargo.lock`](Cargo.lock) · Generated by Cargo <!-- 35a8f6d7987207f9870d44a3bfdb58fe6048fc71 -->
 - [ ] [`Cargo.toml`](Cargo.toml) · AI-generated <!-- de6a6401e115bcd6c622fcae8d2976722c2fc86f -->
-- [ ] [`README.md`](README.md) · AI-generated <!-- e0c4afd761ae480ee3b631c8b05af3b0467de9550c4ffa3d243cb76889ed0f83 -->
+- [ ] [`README.md`](README.md) · AI-generated <!-- f82fd0a456ad7382c4f4d8818ba59fba1c9cd49eeee6829f02a0f57208ad2593 -->
 - [ ] [`rust-toolchain.toml`](rust-toolchain.toml) · AI-generated <!-- 773014d59100149157dabbdd4d90a492701edebe -->
 
 ### .github/workflows/
@@ -248,7 +245,7 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`docs/baseline.svg`](docs/baseline.svg) · AI-generated <!-- 6fcf955957f7e71f168b388e8a05b10453cae256 -->
 - [ ] [`docs/chrome-ssh.png`](docs/chrome-ssh.png) · Demo capture <!-- 5bf13296123f2a68105401f402802e7f713f7739 -->
 - [ ] [`docs/chrome-tab.png`](docs/chrome-tab.png) · Demo capture <!-- a8a25ed05925fc90db5f08179140ec136265b64f -->
-- [ ] [`docs/index.html`](docs/index.html) · AI-generated <!-- b7e2d4b1fa1bde3e781e1c57a734b4df4731eb23 -->
+- [ ] [`docs/index.html`](docs/index.html) · AI-generated <!-- 712fec956a6a82a0a654ae196450093c6e8b77c0 -->
 - [ ] [`docs/live-reload.png`](docs/live-reload.png) · Demo capture <!-- e28e0ada2c3a16118a3ed824e0e3adea133345f2 -->
 - [ ] [`docs/migrate-herdr.md`](docs/migrate-herdr.md) · AI-generated <!-- 1942967ec554e6c7b282254856c12a293c941e0b -->
 - [ ] [`docs/mobile-review.md`](docs/mobile-review.md) · AI-generated <!-- 8ee675757d6c15e666b45dd62e5c08f7a87b438f -->
@@ -258,12 +255,12 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`docs/performance.md`](docs/performance.md) · AI-generated <!-- d1f0054b22511bb0e25698fe40b41eff23604a94 -->
 - [ ] [`docs/remote-editor.png`](docs/remote-editor.png) · Demo capture <!-- ee4593dcd800fc66125e8e368336e453b14b93a4 -->
 - [ ] [`docs/safari-firefox.png`](docs/safari-firefox.png) · Demo capture <!-- d6b3daacc853257e018d68eb9b2cb2d242e8c7db -->
-- [ ] [`docs/site.css`](docs/site.css) · AI-generated <!-- 7ae6e1ef66ff99ddfa9d1a2af7dff0eadaa51760 -->
-- [ ] [`docs/site.js`](docs/site.js) · AI-generated <!-- 7e565b8f0932a35623bf94e4ea00e083f09be2b8 -->
+- [ ] [`docs/site.css`](docs/site.css) · AI-generated <!-- 2fad05cf155abb1616785ef08e5f9ad96bddc293 -->
+- [ ] [`docs/site.js`](docs/site.js) · AI-generated <!-- 70c57be37f9cfe06d2e8ee4f0abc52073fbc8211 -->
 - [ ] [`docs/ssh-preview.png`](docs/ssh-preview.png) · Demo capture <!-- e16d3ffb5a2a79625a6b75883b8a1dcc3f4dfb04 -->
 - [ ] [`docs/startup.png`](docs/startup.png) · Demo capture <!-- 34067a9cc477155732b25e0a58fd0b398471cb52 -->
 - [ ] [`docs/themes.md`](docs/themes.md) · AI-generated <!-- 1cbd0ac98f4634da7154b69b8141fc9306d2886a -->
-- [ ] [`docs/window-tests.md`](docs/window-tests.md) · AI-generated <!-- b0ebf747e67891634154647c9c00ba2696c546f1 -->
+- [ ] [`docs/window-tests.md`](docs/window-tests.md) · AI-generated <!-- 34cb3f1bdc427bd6566ac8c339fd8243a93da6d4 -->
 - [ ] [`docs/yam.svg`](docs/yam.svg) · AI-generated <!-- 5f3cda250e8aef18c4d31fabf74ddeab56e73cd4 -->
 
 ### docs/architecture/
@@ -277,33 +274,36 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`docs/architecture/07-projects.md`](docs/architecture/07-projects.md) · AI-generated <!-- f2e6a5ae448f4e18b8c33a99cbc10ff93a69b09b -->
 - [ ] [`docs/architecture/08-appearance.md`](docs/architecture/08-appearance.md) · AI-generated <!-- 6ea2c6225001e009c82e41146d56c801b9c793ad -->
 - [ ] [`docs/architecture/09-language-tools.md`](docs/architecture/09-language-tools.md) · AI-generated <!-- 84a10c5bc86f0c0f37708ea9d4c0432f7f1996b2 -->
-- [ ] [`docs/architecture/10-mobile.md`](docs/architecture/10-mobile.md) · AI-generated <!-- db5fdf60a9f705d3e2a0f667f70f020ecf71f546 -->
+- [ ] [`docs/architecture/10-mobile.md`](docs/architecture/10-mobile.md) · AI-generated <!-- c1eb786d9169b3909da60115906d21c60f2bfe54 -->
 - [ ] [`docs/architecture/11-delivery.md`](docs/architecture/11-delivery.md) · AI-generated <!-- 6bfb403be2696d29f987d8e053b17f9e7388db01 -->
 - [ ] [`docs/architecture/README.md`](docs/architecture/README.md) · AI-generated <!-- 5079fb2e2deb263f0abe60c00175200d9cc2ef37 -->
 
 ### docs/gallery/
 
-- [ ] [`docs/gallery/blender-dark.png`](docs/gallery/blender-dark.png) · Demo capture <!-- b315f6e2949ac3ba3806a7dce5358bce90ef3a4c -->
-- [ ] [`docs/gallery/blender-light.png`](docs/gallery/blender-light.png) · Demo capture <!-- 320a15e78846a394710a14c52d6dfc687944a849 -->
-- [ ] [`docs/gallery/duo-dark.png`](docs/gallery/duo-dark.png) · Simulator capture in a rendered device <!-- e4d7c3dc224913594342b11ebdd15758238b75ad -->
-- [ ] [`docs/gallery/duo-light.png`](docs/gallery/duo-light.png) · Simulator capture in a rendered device <!-- cdcf94b5ccac924142dd6297827f21b9661cef2a -->
-- [ ] [`docs/gallery/editor-dark.png`](docs/gallery/editor-dark.png) · Demo capture <!-- 623c669e600717cafed12c03b2324b1a004465a3 -->
-- [ ] [`docs/gallery/editor-light.png`](docs/gallery/editor-light.png) · Demo capture <!-- 675a617a0c059ac21f4ff5306df709064c4fed9d -->
-- [ ] [`docs/gallery/field-dark.png`](docs/gallery/field-dark.png) · Demo capture <!-- a463aa5c300eceef8be807cfb7891b78b216d979 -->
-- [ ] [`docs/gallery/field-light.png`](docs/gallery/field-light.png) · Demo capture <!-- 93272551f70cc1c1788117bd98be2034db131094 -->
-- [ ] [`docs/gallery/lesson-dark.png`](docs/gallery/lesson-dark.png) · Demo capture <!-- a133aa30cea25b414ae1a051ed4e9a85cecb36af -->
-- [ ] [`docs/gallery/lesson-light.png`](docs/gallery/lesson-light.png) · Demo capture <!-- c5c9d616645e5fbcef4c25d625d28636db2a4fe5 -->
-- [ ] [`docs/gallery/mobile-dark.png`](docs/gallery/mobile-dark.png) · Demo capture <!-- 0415ab293ec59120f6c38a4b1b3108cdd6d35b60 -->
-- [ ] [`docs/gallery/mobile-light.png`](docs/gallery/mobile-light.png) · Demo capture <!-- 5a42b4f2b8d747135330ad7f8ab6bc83e83cac1d -->
+- [ ] [`docs/gallery/blender-dark.png`](docs/gallery/blender-dark.png) · Demo capture <!-- cc5d5747da85ca5de6f8785267967056885d4d18 -->
+- [ ] [`docs/gallery/blender-light.png`](docs/gallery/blender-light.png) · Demo capture <!-- 4ac737ad3b86804f680d299be7179524ea10de6e -->
+- [ ] [`docs/gallery/duo-dark.png`](docs/gallery/duo-dark.png) · Simulator capture in a rendered device <!-- 0d23d3d95cc3abfdd5818c87a0f24deb40872abf -->
+- [ ] [`docs/gallery/duo-light.png`](docs/gallery/duo-light.png) · Simulator capture in a rendered device <!-- 4430256c5c087266ef080bb45b42974a7d3e7622 -->
+- [ ] [`docs/gallery/editor-dark.png`](docs/gallery/editor-dark.png) · Demo capture <!-- 3579d0cf5ae98a682204de21f29346becfe0b0ff -->
+- [ ] [`docs/gallery/editor-light.png`](docs/gallery/editor-light.png) · Demo capture <!-- 6fccc5d514d99c41f6148f8ed99f491e7f7a28c4 -->
+- [ ] [`docs/gallery/field-dark.png`](docs/gallery/field-dark.png) · Demo capture <!-- 3909ebb2eca92f550b4a052a96b2311584f05a37 -->
+- [ ] [`docs/gallery/field-light.png`](docs/gallery/field-light.png) · Demo capture <!-- eca539580d4e88c3195585abb2a9bdfb4e421c94 -->
+- [ ] [`docs/gallery/film-preview.png`](docs/gallery/film-preview.png) · Demo capture <!-- 086657a80267ee8e2199678a71053ae17057bfc5 -->
+- [ ] [`docs/gallery/lesson-dark.png`](docs/gallery/lesson-dark.png) · Demo capture <!-- 3da7fad8d0616039279ad79848eda93d61e9654e -->
+- [ ] [`docs/gallery/lesson-light.png`](docs/gallery/lesson-light.png) · Demo capture <!-- ee29d709317556e23985b5bfbe6a7f2f030dba4b -->
+- [ ] [`docs/gallery/mobile-dark.png`](docs/gallery/mobile-dark.png) · Demo capture <!-- 09ccb75dfd07499cbeb8cbae506a7df25f318d9d -->
+- [ ] [`docs/gallery/mobile-light.png`](docs/gallery/mobile-light.png) · Demo capture <!-- 0a0fd351e9176c03af3584fe19509dff236411a2 -->
+- [ ] [`docs/gallery/phone-dark.png`](docs/gallery/phone-dark.png) · Demo capture <!-- a38377353431d76261ae3ba7666aa14fbcf7d619 -->
+- [ ] [`docs/gallery/phone-light.png`](docs/gallery/phone-light.png) · Demo capture <!-- bd52ed8217e8b0a4d256c812477ffbb6f82f3936 -->
 - [ ] [`docs/gallery/remote-agent.png`](docs/gallery/remote-agent.png) · Demo capture <!-- 46f0ec330f40dff3d0644d949cc9b35668d8ef6e -->
-- [ ] [`docs/gallery/review-dark.png`](docs/gallery/review-dark.png) · Demo capture <!-- 841e44338d4c543a6cda6236933076f029342a30 -->
-- [ ] [`docs/gallery/review-light.png`](docs/gallery/review-light.png) · Demo capture <!-- e1c9a2209c0adb9269a06958adeb2c35dc0aa474 -->
-- [ ] [`docs/gallery/whisker-quest-dark.gif`](docs/gallery/whisker-quest-dark.gif) · Demo capture <!-- c7271892ac7a63e9494f41992d91c5ccf088a64e -->
-- [ ] [`docs/gallery/whisker-quest-dark.png`](docs/gallery/whisker-quest-dark.png) · Demo capture <!-- e60f8baa82b4d7e61e2ea0aea4e41ed6d6eb63d5 -->
-- [ ] [`docs/gallery/whisker-quest-light.gif`](docs/gallery/whisker-quest-light.gif) · Demo capture <!-- 16da3f13aaa7fb7c4e5c8585257dafd0c55835b0 -->
-- [ ] [`docs/gallery/whisker-quest-light.png`](docs/gallery/whisker-quest-light.png) · Demo capture <!-- 184552b1affb2aa2125cfddf86ddee965a4aa259 -->
-- [ ] [`docs/gallery/yam.mp4`](docs/gallery/yam.mp4) · AI-produced film with demo captures, rendered devices and original music <!-- 720fd781de622a048c8a15b82d580981cf162c53 -->
-- [ ] [`docs/gallery/yam.vtt`](docs/gallery/yam.vtt) · AI-generated <!-- b9616c6c94388190ce7cd9f937a463cc86d173cd -->
+- [ ] [`docs/gallery/review-dark.png`](docs/gallery/review-dark.png) · Demo capture <!-- f95d1f0d12f0549804a3b15046f748530d6f479c -->
+- [ ] [`docs/gallery/review-light.png`](docs/gallery/review-light.png) · Demo capture <!-- c48ad4a81a0daea97728552da11bacd9c80beb93 -->
+- [ ] [`docs/gallery/tablet-dark.png`](docs/gallery/tablet-dark.png) · Demo capture <!-- 9c7cefe33c88a57bade3be1f84cbe23270a96700 -->
+- [ ] [`docs/gallery/tablet-light.png`](docs/gallery/tablet-light.png) · Demo capture <!-- 6dd349b7f874e09d5108518f20f4d9b2bc254542 -->
+- [ ] [`docs/gallery/whisker-quest.gif`](docs/gallery/whisker-quest.gif) · Demo capture <!-- 86e0a2405e5844aaf3c0fdb0f2b71778e1217d79 -->
+- [ ] [`docs/gallery/whisker-quest.png`](docs/gallery/whisker-quest.png) · Demo capture <!-- 768bbe76bfd2b1870b0d98edaee2585187698041 -->
+- [ ] [`docs/gallery/yam.mp4`](docs/gallery/yam.mp4) · AI-produced film with demo captures, rendered devices and original music <!-- 68664c18eb8db2eb74efc317646c76987d190f30 -->
+- [ ] [`docs/gallery/yam.vtt`](docs/gallery/yam.vtt) · AI-generated <!-- f114c1b4ff16c629218620cdd06adffbb9f4922d -->
 
 ### ios/
 

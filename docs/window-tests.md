@@ -10,7 +10,7 @@ Use expendable documents in an isolated YAM_HOME. Record macOS and app versions 
 - [x] Restore an unavailable saved file with an identically titled window still present. Leave the other window in place and show a recovery choice.
 - [ ] Verify missing Screen Recording, Accessibility and Chrome Automation permissions individually. Grant, reconnect and check recovery. Handle protected or absent content.
 - [x] Compare console output with an editor and a forwarded preview on an unavailable loopback host. The earlier build emitted the hostname. The updated build emitted neither the hostname nor the test directory.
-- [x] Check the published image set and sample the film once per second for private identifiers, paths and secrets. The last pass checked 28 images and 80 film samples. Repeat the check on new media. Sampling cannot rule out a transient frame.
+- [x] Check the published image set and sample the film once per second for private identifiers, paths and secrets. The latest gallery pass checked all 24 images (including three GIF frames) and 80 film samples. Repeat the check on new media. Sampling cannot rule out a transient frame.
 
 ## Presentation and input
 

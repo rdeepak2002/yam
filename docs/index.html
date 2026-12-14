@@ -117,15 +117,17 @@
           </p>
           <p>
             ⌘4 opens Field Notes. “Show me the trail guide.” After approval, the remote agent
-            opens a preview on the Mac. Saving a route produces a request in the Linux server log.
+            opens a preview on the Mac. Saving a route produces a request in the remote server log.
           </p>
           <p>
             Back in Soundstage, Settings opens to show how to change themes. Choosing Whisker Quest
-            brings a party of cats to the meadow. Travel takes them to the lake.
+            brings a cat to the meadow. It fires a beam and celebrates when the agent finishes.
           </p>
           <p>
-            YAM Mobile shows the same project on a folded phone and then on a wider screen.
-            A tap moves input from Audio engine to Mix review. The score resolves on the YAM icon.
+            On YAM Mobile, a tap opens Spaces and switches from Interview Prep to Soundstage.
+            The phone unfolds. A tap moves input from Audio engine to Mix review. The score
+            resolves on the YAM icon. The film combines Mac captures and Simulator views with
+            sample data, animated touches and a rendered device.
           </p>
         </details>
       </figure>
@@ -133,8 +135,8 @@
         <div class="eyebrow">01 &nbsp; / &nbsp; Agent control</div>
         <h2>“Show me the trail guide.”</h2>
         <p class="lede">
-          A real request to a remote agent. Codex opens a browser on your Mac, right next to the
-          conversation. The server stays on Linux.
+          Ask a remote agent to open a preview. It appears on your Mac beside the conversation,
+          with your server still running on the remote machine.
         </p>
         <div class="remote">
           <div>
@@ -155,8 +157,8 @@
               data-art="field"
               src="gallery/field-light.png"
               loading="lazy"
-              width="2048"
-              height="1277"
+              width="1500"
+              height="935"
               alt="A remote server receives the Save route request from a local WebKit preview of Mirror Lake Loop"
             />
           </button>
@@ -187,8 +189,8 @@
         <div class="eyebrow">02 &nbsp; / &nbsp; Spaces, tabs and splits</div>
         <h2>Switch projects in a keystroke.</h2>
         <p class="lede">
-          Each space remembers its own layout. Go from a study session to a code review while your other
-          terminals keep running.
+          Keep every project’s layout intact. The Agents list shows who’s working, who’s done and who
+          needs you. Select a request to jump straight to that panel, even in another space.
         </p>
         <div class="keys">
           <span><kbd>⌘ 2</kbd> Space 2</span><span><kbd>⌥ 2</kbd> Tab 2</span
@@ -202,8 +204,8 @@
                 src="gallery/lesson-light.png"
                 loading="lazy"
                 alt="A causal attention lesson runs in the browser alongside a Python implementation"
-                width="2048"
-                height="1277"
+                width="1500"
+                height="935"
               />
             </button>
             <h3>Learn it. Build it.</h3>
@@ -222,8 +224,8 @@
                 src="gallery/review-light.png"
                 loading="lazy"
                 alt="GitHub-style diff with a line comment requesting a test for a negative audio peak"
-                width="2048"
-                height="1277"
+                width="1500"
+                height="935"
               />
             </button>
             <h3>Review it with your agent</h3>
@@ -252,8 +254,8 @@
                 src="gallery/editor-light.png"
                 loading="lazy"
                 alt="The syntax-highlighted Rust mixer with the project tree open"
-                width="2048"
-                height="1277"
+                width="1500"
+                height="935"
               />
             </button>
             <h3>Set up the editor your way</h3>
@@ -270,7 +272,7 @@
             <button class="expand" aria-label="Enlarge Whisker Quest">
               <img
                 data-art="whisker-quest"
-                src="gallery/whisker-quest-light.png"
+                src="gallery/whisker-quest.png"
                 loading="lazy"
                 alt="Whisker Quest cats above the Soundstage mixer and Rust editor"
                 width="1220"
@@ -295,7 +297,8 @@
           <h2>Take the session with you.</h2>
           <p>
             Share the terminals you choose. See a finished test run, answer an agent or watch in
-            read-only mode. Pair by QR code over Wi-Fi or Tailscale. On a wider screen, follow two panels side by side.
+            read-only mode. Pair by QR code over Wi-Fi or Tailscale. Search across spaces or filter for alerts.
+            On a wider screen, follow two panels side by side.
           </p>
           <a href="mobile.html#mobile-setup"
             >Set up an iPhone or iPad <svg><use href="#arrow" /></svg
@@ -312,7 +315,9 @@
               loading="lazy"
             />
           </button>
-          <figcaption>Simulator views with sample data in a rendered iPhone Duo frame.</figcaption>
+          <figcaption>Simulator views with sample data in a rendered iPhone Duo frame.
+            <button class="layout-preview" data-layout="phone" aria-label="View an agent request on iPhone" aria-haspopup="dialog">iPhone</button>
+            <button class="layout-preview" data-layout="tablet" aria-label="View Spaces and two panels on iPad" aria-haspopup="dialog">iPad</button></figcaption>
         </figure>
       </section>
       <section id="start" class="block">
@@ -323,8 +328,7 @@
           human review. Read the setup notes and permissions before running it.
         </p>
         <p>
-          Start with Xcode and Rust via rustup. Install libevent, utf8proc, pkgconf and zstd with
-          Homebrew.
+          Install Xcode, then set up Rust with rustup. With Homebrew, install <code>pkgconf</code> and <code>zstd</code>.
         </p>
         <pre><code>git clone https://github.com/rdeepak2002/yam.git
 cd yam

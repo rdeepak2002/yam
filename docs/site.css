@@ -416,6 +416,17 @@ article .expand {
   font-size: 13px;
   margin: 16px 0 0;
 }
+.mobile .layout-preview {
+  display: inline-block;
+  width: auto;
+  margin-inline-start: 8px;
+  padding: 6px;
+  box-shadow: none;
+  font-weight: 600;
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .keys,
 .keys span {
   display: flex;

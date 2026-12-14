@@ -12,12 +12,12 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 - [x] Reproduced the clean-runner history loss locally with `/bin/bash` and verified cold recovery with the system Bash 3.2 fix. Exercise both Bash and Zsh in `scripts/check.sh`. Build the static libraries from pinned source so the release no longer needs a static Homebrew bottle. The first CI mobile job passed both unsigned builds.
 
-- [x] [Run 49241508555](https://github.com/rdeepak2002/yam/actions/runs/49241508555) passed all three GitHub jobs, including the clean build, DMG install, real sessions and loopback update checks. Run `bash scripts/check.sh` and check the latest main push again. Keep signed-device and consent-dependent tests separate.
+- [x] [Run 49241508555](https://github.com/rdeepak2002/yam/actions/runs/49241508555) passed all three GitHub jobs, including the clean build, DMG install, real sessions and loopback update checks. Rechecked the terminal and Agents changes locally and on all three jobs in [run 49243120266](https://github.com/rdeepak2002/yam/actions/runs/49243120266). Keep signed-device and consent-dependent tests separate.
 - [x] Registered the approved physical Duo, signed with the personal development team and verified installation by querying the bundle on the phone. The physical screen, camera, fold event and pairing still need a hands-on pass.
 - [x] Reproduced the startup error with redirected standard input on the installed build. Verified the PTY fix in both CLI and packaged sessions. Reopened the signed app with the same workspace and a live shell.
 - [x] Rebuilt the Agents footer with explicit status and ordering. Verify action jumps and a multi-agent space with the latest gallery refresh.
 - [x] Tested terminal search, same-name spaces and alert filters with 100 shared terminals.
-- [ ] Refresh the Whisker Quest gallery, mobile footage and light README preview. Check the film wording and use simulated device frames only when identified.
+- [x] Rebuilt the light film and clickable README poster. The walk through Spaces now shows agent status changes, a battle with health bars, a beam and victory, switching projects on mobile and a continuous fold into two panels. Marked the device render as illustrative. Added phone and tablet views in each appearance. Scanned 80 film samples plus 24 gallery images.
 
 - [x] Checked Settings → Agents in the running release with a temporary profile. Terminal recovery started on, switching it off persisted across quit, and a fresh disabled shell resolved Codex, Claude and Pi to the ordinary commands. The test app exited normally.
 
@@ -158,7 +158,7 @@ Keep the goal open while any implementation or verification work remains. Update
 - [x] Vim tree navigation with keyboard focus, parent/child actions, relative row numbers, counts such as 5j and absolute jumps. Verified locally and on Hermes. Rapid ⌃N then 3G selected the exact third file-tree row after asynchronous expansion.
 - [x] The later request for a continuous click-through demo superseded the moving laptop and scroll animation. Keep the sidebar visible beside Blender, continue through review, a lesson and a live agent preview, then switch theme deliberately and show mobile portrait and two panels side by side. Provide captions, a transcript and a still-image alternative.
 - [x] Only AFTER implementation, compose fresh, polished paired light/dark screenshots and GIFs for the README, onboarding and website. Each space must have a specific project with related tab names, actual commands, preview URLs, diff, editor files and visible Blender scene. Show all distinct features with demo-only data. No private titles, real accounts, prompts, unrelated projects or file paths. Recheck every image at full size before publication.
-- [x] Tested the public site in both appearances. The 80-second film and English track match the local files. Seeking, replay, 16 caption cues, theme changes during playback, the full-size still and all 39 live resources passed. The download provides the source archive. Keep the local DMG private until properly signed and notarized.
+- [x] Tested the public site in both appearances. The 80-second film and English track match the local files. Seeking, replay, the original caption cues, theme changes during playback, the full-size still and all 39 live resources passed. The download provides the source archive. The local DMG is ad hoc. The current public link provides the source archive.
 
 ## Current state
 

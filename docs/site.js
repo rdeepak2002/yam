@@ -21,12 +21,12 @@ function display() {
   modes.forEach((button) => button.setAttribute("aria-pressed", button.dataset.mode === mode));
   for (const img of document.querySelectorAll("img[data-art]")) {
     const name = img.dataset.art;
-    const ext = name === "whisker-quest" && animate ? "gif" : "png";
-    img.src = "gallery/" + name + "-" + theme + "." + ext;
+    const art = name === "whisker-quest" ? name + (animate ? ".gif" : ".png") : name + "-" + theme + ".png";
+    img.src = "gallery/" + art;
   }
   player.poster = "gallery/blender-" + theme + ".png";
   motion.textContent = animate ? "Pause animation" : "Play animation";
-  if (zoom.open) zoom.querySelector("img").src = enlarged?.src ?? player.poster;
+  if (zoom.open) zoom.querySelector("img").src = previewImage();
 }
 for (const button of modes) {
   button.onclick = () => {
@@ -46,17 +46,24 @@ reduced.addEventListener("change", () => {
   animate = !reduced.matches;
   display();
 });
+function previewImage() {
+  if (enlarged?.dataset.layout) return "gallery/" + enlarged.dataset.layout + "-" + page.dataset.color + ".png";
+  return enlarged?.src ?? player.poster;
+}
 function enlarge(source) {
   enlarged = source;
   const img = zoom.querySelector("img");
-  img.src = source?.src ?? player.poster;
+  img.src = previewImage();
   img.alt =
-    source?.alt ??
+    source?.alt ?? source?.getAttribute("aria-label") ??
     "A Rust mixer in Ghostty beside its drum machine in Blender, in the Soundstage space";
   zoom.showModal();
 }
 for (const button of document.querySelectorAll(".expand")) {
   button.onclick = () => enlarge(button.querySelector("img"));
+}
+for (const button of document.querySelectorAll("[data-layout]")) {
+  button.onclick = () => enlarge(button);
 }
 zoom.onclick = (event) => {
   if (event.target === zoom) zoom.close();
