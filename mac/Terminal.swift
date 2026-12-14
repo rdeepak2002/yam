@@ -125,6 +125,7 @@ final class TerminalView: NSView {
 
     func event(_ name: String, _ text: String) {
         if name == "title" && (text.isEmpty || text == ProcessInfo.processInfo.hostName || text.hasSuffix(".local")) { return }
+        if name == "title", text.hasPrefix("ip-"), text.dropFirst(3).allSatisfy({ $0.isNumber || $0 == "-" }) { return }
         if name == "title", workspace?.agents[id] != nil {
             promoteCaption(text)
             return

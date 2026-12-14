@@ -67,7 +67,7 @@ struct Node: Decodable, Identifiable {
         case "shell": return "Terminal"
         case "editor": return source.isEmpty ? "Editor" : (source as NSString).lastPathComponent
         case "review": return "Changes"
-        case "window": return "Application"
+        case "window": return appSource?.display ?? "Application"
         default: return type.capitalized
         }
     }
@@ -115,11 +115,16 @@ final class Workspace: ObservableObject {
     @Published var state: WorkspaceSnapshot?
     @Published var error: String?
     @Published var sidebar: String? = "Spaces"
+    @Published var collapsed = Set<String>()
     @Published var zoom: String?
     @Published var chooser: String?
     @Published var modifier: NSEvent.ModifierFlags = []
     @Published var searching = false
     var views: [String: NSView] = [:]
+
+    func source(for node: Node) -> WindowSource? {
+        node.appSource ?? settings.browsers?[node.id]?.source
+    }
 
     func forEachVisibleWindow(_ action: (EmbeddedWindow) -> Void) {
         for case let view as EmbeddedWindow in views.values where view.window != nil { action(view) }
@@ -192,6 +197,16 @@ final class Workspace: ObservableObject {
         let changed = state?.pane.id != next.pane.id
         if changed { zoom = nil }
         let ids = Set(next.panes.map(\.id))
+        let spaces = Set(next.spaces.map(\.id))
+        if !collapsed.isSubset(of: spaces) { collapsed.formIntersection(spaces) }
+        let browsers = Set(next.panes.filter { $0.type == "browser" }.map(\.id))
+        if Set(settings.browsers?.keys.map { $0 } ?? []) != browsers {
+            var choices = (settings.browsers ?? [:]).filter { browsers.contains($0.key) }
+            for id in browsers where choices[id] == nil {
+                choices[id] = BrowserChoice(engine: settings.browser ?? .webKit)
+            }
+            settings.browsers = choices
+        }
         if minimums.keys.contains(where: { !ids.contains($0) }) {
             minimums = minimums.filter { ids.contains($0.key) }
         }

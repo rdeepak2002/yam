@@ -8,11 +8,7 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
     private let status = NSTextField(labelWithString: "")
     private let pane: Node
     private weak var workspace: Workspace?
-    private var tunnel: Process?
-    private var tunnelInput: Pipe?
-    private var localPort: Int?
-    private var failures = 0
-    private var retry: Task<Void, Never>?
+    private let route: PreviewRoute
     private var titleObserver: NSKeyValueObservation?
     private var urlObserver: NSKeyValueObservation?
     private var persistedURL: String
@@ -20,6 +16,7 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
     init(_ pane: Node, workspace: Workspace) {
         persistedURL = pane.source
         self.pane = pane
+        route = PreviewRoute(pane)
         self.workspace = workspace
         super.init(frame: NSRect(x: 0, y: 0, width: 680, height: 480))
         let bar = NSStackView()
@@ -82,77 +79,28 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
             status.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, multiplier: 0.8)
         ])
         address.stringValue = pane.source
-        if pane.via != nil { connect() }
-        else if !pane.source.isEmpty { go() }
-        else { status.stringValue = "Enter an address to start browsing." }
+        route.start { [weak self] message in
+            guard let self else { return }
+            if let message { self.status.stringValue = message }
+            else if !self.address.stringValue.isEmpty { self.go() }
+            else { self.status.stringValue = "Enter an address to start browsing." }
+        }
     }
     required init?(coder: NSCoder) { nil }
 
     func stop() {
         urlObserver?.invalidate()
         titleObserver?.invalidate()
-        retry?.cancel()
+        route.stop()
         web.stopLoading()
-        tunnel?.terminationHandler = nil
-        try? tunnelInput?.fileHandleForWriting.close()
-        if let tunnel, tunnel.isRunning { tunnel.terminate() }
-        tunnel = nil
-        tunnelInput = nil
-    }
-
-    private func connect() {
-        guard let host = pane.via else { return }
-        status.stringValue = "Connecting to \(host)…"
-        let process = Process()
-        process.executableURL = Paths.executable
-        process.arguments = ["forward", pane.id]
-        let output = Pipe()
-        let input = Pipe()
-        process.standardOutput = output
-        process.standardInput = input
-        self.tunnel = process
-        self.tunnelInput = input
-        process.terminationHandler = { [weak self] process in
-            DispatchQueue.main.async {
-                guard let self, self.tunnel === process else { return }
-                self.localPort = nil
-                self.failures += 1
-                self.status.stringValue = "Disconnected from \(host). Retrying…"
-                self.retry = Task { [weak self] in
-                    let delay = min(30, 2 * (self?.failures ?? 1))
-                    try? await Task.sleep(for: .seconds(delay))
-                    if !Task.isCancelled { self?.connect() }
-                }
-            }
-        }
-        do {
-            try process.run()
-            Task { [weak self] in
-                for try await line in output.fileHandleForReading.bytes.lines {
-                    guard line.hasPrefix("YAM_PORT="), let port = Int(line.dropFirst(9)) else { continue }
-                    guard let self, self.tunnel === process else { return }
-                    self.localPort = port
-                    self.failures = 0
-                    self.go()
-                    return
-                }
-            }
-        } catch { status.stringValue = error.localizedDescription }
     }
 
     @objc private func go() {
-        let text = address.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, var url = URLComponents(string: text.contains("://") ? text : "https://" + text),
-              ["http", "https"].contains(url.scheme?.lowercased()), url.host != nil else {
-            status.stringValue = "Enter an HTTP or HTTPS address."
+        guard route.available else { return }
+        guard let target = route.target(address.stringValue) else {
+            status.stringValue = "Enter an HTTP or HTTPS address without credentials."
             return
         }
-        if pane.via != nil && ["localhost", "127.0.0.1", "0.0.0.0", "[::1]", "::1"].contains(url.host ?? "") {
-            guard let localPort else { return }
-            url.host = "127.0.0.1"
-            url.port = localPort
-        }
-        guard let target = url.url else { return }
         status.stringValue = "Loading \(address.stringValue)…"
         web.load(URLRequest(url: target))
     }
@@ -164,19 +112,13 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
     }
 
     private func recordLocation() {
-        guard var url = web.url.flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: true) }) else { return }
-        guard ["http", "https"].contains(url.scheme?.lowercased()) else { return }
-        if let localPort, url.port == localPort, url.host == "127.0.0.1",
-           let origin = URLComponents(string: pane.source) {
-            url.host = origin.host
-            url.port = origin.port
-        } else if pane.via != nil {
-            // Do not turn an external redirect into a new SSH destination.
-            address.stringValue = url.string ?? ""
+        guard let url = web.url else { return }
+        guard let value = route.logical(url.absoluteString) else {
+            address.stringValue = url.absoluteString
             return
         }
-        address.stringValue = url.string ?? ""
-        if let value = url.string, value != persistedURL {
+        address.stringValue = value
+        if value != persistedURL {
             persistedURL = value
             workspace?.send(["--from", pane.id, "navigate", value])
         }

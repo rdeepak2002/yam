@@ -1,6 +1,19 @@
 import SwiftUI
 
+enum BrowserEngine: String, Codable {
+    case webKit, chrome
+}
+
+struct BrowserChoice: Codable {
+    let engine: BrowserEngine
+    var source: WindowSource?
+}
+
 struct Settings: Codable {
+    var browser: BrowserEngine?
+    var browsers: [String: BrowserChoice]?
+    func usesChrome(_ id: String) -> Bool { browsers?[id]?.engine == .chrome }
+
     var appShortcuts = true
     var fitApps = true
     var overrides: [String: Bool] = [:]
@@ -26,10 +39,23 @@ struct SettingsSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text("Settings").font(.title3.weight(.semibold))
+            VStack(alignment: .leading, spacing: 9) {
+                Label("Defaults", systemImage: "slider.horizontal.3").fontWeight(.medium)
+                Picker("Browser", selection: Binding(
+                    get: { workspace.settings.browser ?? .webKit },
+                    set: { workspace.settings.browser = $0 }
+                )) {
+                    Text("Built-in WebKit").tag(BrowserEngine.webKit)
+                    Text("Google Chrome").tag(BrowserEngine.chrome).disabled(!Chrome.installed)
+                }
+                Text("New browser panes and agent previews use this choice. Google Chrome opens a dedicated window in your installed browser.")
+                    .foregroundStyle(Ink.muted).font(.callout).fixedSize(horizontal: false, vertical: true)
+            }
+            Divider()
             VStack(alignment: .leading, spacing: 12) {
                 Label("Embedded applications", systemImage: "macwindow").fontWeight(.medium)
                 Toggle("Send shortcuts to the focused application", isOn: $workspace.settings.appShortcuts)
-                Text("Use the keyboard menu in a pane to override this setting. Click another pane to return keyboard control to YAM.")
+                Text("Use the gear in a pane header to override this setting. Click another pane to return keyboard control to YAM.")
                     .foregroundStyle(Ink.muted).font(.callout).fixedSize(horizontal: false, vertical: true)
                 Toggle("Resize application windows to fit their panes", isOn: $workspace.settings.fitApps)
                 Text("YAM restores the original size and position when you detach a window. Apps may enforce a minimum size.")
@@ -58,7 +84,7 @@ struct InputMenu: View {
                 Text("Use YAM shortcuts").tag(false as Bool?)
             }.pickerStyle(.inline)
             Divider()
-            if let source = workspace.state?.panes.first(where: { $0.id == id })?.appSource {
+            if let source = workspace.state?.panes.first(where: { $0.id == id })?.appSource ?? workspace.settings.browsers?[id]?.source {
                 Toggle("Native focus for \(source.application)", isOn: Binding(
                     get: { workspace.settings.needsFocus(source) },
                     set: { value in
@@ -70,8 +96,9 @@ struct InputMenu: View {
             Button("Show Original Window") { (workspace.views[id] as? EmbeddedWindow)?.showOriginal() }
             Button("Settings…") { workspace.settingsOpen = true }
         } label: {
-            Image(systemName: "keyboard").foregroundStyle(forwards ? Ink.accent : Ink.muted)
+            Image(systemName: "gearshape").foregroundStyle(Ink.muted)
+                .frame(width: 20, height: 22).accessibilityLabel("Pane Settings")
         }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .help(forwards ? "Shortcuts go to the app" : "YAM shortcuts enabled")
+            .help(forwards ? "Pane Settings · Shortcuts go to the app" : "Pane Settings · YAM shortcuts enabled")
     }
 }

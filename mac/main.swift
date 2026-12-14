@@ -22,6 +22,9 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.isMovableByWindowBackground = false
         window.minSize = NSSize(width: 800, height: 460)
         window.acceptsMouseMovedEvents = true
+        // An opaque cover can cause the borrowed app to suspend rendering.
+        window.isOpaque = false
+        window.alphaValue = 0.999
         window.backgroundColor = NSColor(Ink.chrome)
         window.isReleasedWhenClosed = false
         let content = NSHostingView(rootView: PermissionGate(workspace: workspace))

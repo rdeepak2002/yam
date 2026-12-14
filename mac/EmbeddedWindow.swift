@@ -55,12 +55,19 @@ final class EmbeddedWindow: NSView {
     private var lastPoint: CGPoint?
     private var stopped = false
     private let pane: Node
+    private let route: PreviewRoute?
+    private var routeStarted = false
+    private var needsNavigation = false
+    private var address: String
+    private var pageTitle = ""
     private weak var workspace: Workspace?
 
     init(_ pane: Node, workspace: Workspace) {
         self.pane = pane
         self.workspace = workspace
-        source = WindowSource.decode(pane.source)
+        route = pane.type == "browser" ? PreviewRoute(pane) : nil
+        address = pane.source
+        source = workspace.settings.browsers?[pane.id]?.source ?? pane.appSource
         super.init(frame: .zero)
         wantsLayer = true
         layer?.backgroundColor = NSColor(Ink.base).cgColor
@@ -132,7 +139,19 @@ final class EmbeddedWindow: NSView {
         guard !stopped else { return }
         if window != nil {
             placement?.park(false)
-            connect()
+            if let route, !routeStarted {
+                routeStarted = true
+                route.start { [weak self] info in
+                    guard let self, !stopped else { return }
+                    if let info {
+                        suspend()
+                        show(info, canRetry: false)
+                    } else {
+                        needsNavigation = pane.via != nil
+                        if window != nil { connect() }
+                    }
+                }
+            } else { connect() }
             if workspace?.state?.pane.id == pane.id { workspace?.focusView(pane.id) }
         } else {
             suspend()
@@ -164,27 +183,37 @@ final class EmbeddedWindow: NSView {
     }
 
     @objc private func connect() {
-        guard !stopped else { return }
+        guard !stopped, route?.available != false else { return }
         suspend()
         show("Connecting to \(source?.application ?? pane.display)…", canRetry: false)
         let token = generation
         operation = Task { [weak self] in
             guard let self else { return }
             do {
-                if source == nil || source.map({ windowFrame($0.window) == nil }) == true {
+                if try needsSource() {
                     let old = source
                     let requested = old?.requested ?? (pane.source.hasPrefix("app:") ? String(pane.source.dropFirst(4)) : nil)
                     let name = requested ?? old?.application ?? pane.display
                     show("Opening \(name)…", canRetry: false)
-                    guard old?.tabID == nil else {
-                        throw AttachError(reason: "The original Chrome tab is unavailable. Choose a live tab to reconnect.")
+                    let currentSource: WindowSource
+                    if let route {
+                        let target = route.target(address)?.absoluteString
+                        guard address.isEmpty || target != nil else { throw AttachError(reason: "Invalid preview address.") }
+                        currentSource = try await Chrome.open(target ?? "", parent: window)
+                        needsNavigation = false
+                    } else if old?.tabID != nil && old?.page == nil {
+                        throw AttachError(reason: "Reattach the Chrome tab to restore this page.")
+                    } else {
+                        currentSource = try await ApplicationSource.resolve(name, previous: old, launch: pane.launch, parent: window)
                     }
-                    var current = try await ApplicationSource.resolve(name, previous: old, launch: pane.launch, parent: window)
                     guard generation == token, !Task.isCancelled else { return }
+                    var current = currentSource
                     current.requested = requested
-                    source = current
+                    if route != nil { current.page = nil }
+                    placement?.restore()
                     placement = nil
-                    workspace?.send(["--from", pane.id, "navigate", current.encoded])
+                    originalTab = nil
+                    persist(current)
                 }
                 guard let source else { throw AttachError(reason: "Choose an application window.") }
                 let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
@@ -198,10 +227,15 @@ final class EmbeddedWindow: NSView {
                 if let tabID = source.tabID, let window = source.browserWindow {
                     let previous = try Chrome.select(tabID, in: window)
                     if originalTab == nil { originalTab = previous }
+                    pageTitle = ""
+                    if needsNavigation, let target = route?.target(address) {
+                        try Chrome.navigate(target.absoluteString, tab: tabID, in: window)
+                        needsNavigation = false
+                    }
                 }
                 if placement == nil { placement = WindowPlacement(source) }
                 updateDocument()
-                workspace?.send(["--from", pane.id, "caption", source.application])
+                workspace?.send(["--from", pane.id, "caption", source.display])
                 fit()
                 sourceRect = windowFrame(source.window) ?? target.frame
                 let filter = SCContentFilter(desktopIndependentWindow: target)
@@ -231,11 +265,66 @@ final class EmbeddedWindow: NSView {
         }
     }
 
-    private func updateDocument() {
-        guard var source, let doc = placement?.document, doc != source.document else { return }
-        source.document = doc
+    private func persist(_ source: WindowSource) {
         self.source = source
-        workspace?.send(["--from", pane.id, "navigate", source.encoded])
+        if route != nil { workspace?.settings.browsers?[pane.id]?.source = source }
+        else { workspace?.send(["--from", pane.id, "navigate", source.encoded]) }
+    }
+
+    private func needsSource() throws -> Bool {
+        guard let source, windowFrame(source.window) != nil,
+              NSRunningApplication(processIdentifier: source.pid)?.bundleIdentifier == source.bundle else { return true }
+        if let tab = source.tabID, let browser = source.browserWindow,
+           case .closed = try Chrome.state(of: tab, in: browser) { return true }
+        return false
+    }
+
+    private func updateDocument() {
+        guard var source, source.tabID == nil, let doc = placement?.document, doc != source.document else { return }
+        source.document = doc
+        persist(source)
+    }
+
+    private func checkTab(_ tab: Int, in browser: Int) -> Bool {
+        do {
+            switch try Chrome.state(of: tab, in: browser) {
+            case .closed:
+                recover("The attached tab closed.")
+                return false
+            case .switched(let id):
+                if route != nil, id > 0, var item = source {
+                    // A dedicated browser window follows its active tab. The
+                    // tab chooser pins a specific object in a borrowed window.
+                    item.tabID = id
+                    originalTab = id
+                    persist(item)
+                    return true
+                }
+                suspend()
+                show("Chrome switched tabs. Reconnect to show the selected tab.", canRetry: true)
+                return false
+            case .selected(let url, let title):
+                if !title.isEmpty && title != pageTitle {
+                    pageTitle = title
+                    workspace?.send(["--from", pane.id, "caption", String(title.prefix(160))])
+                }
+                if let route {
+                    if let logical = route.logical(url), logical != address {
+                        address = logical
+                        workspace?.send(["--from", pane.id, "navigate", logical])
+                    }
+                } else if var item = source, item.page != url,
+                          let page = URL(string: url), ["https","http"].contains(page.scheme?.lowercased()),
+                          page.user == nil, page.password == nil {
+                    item.page = url
+                    persist(item)
+                }
+                return true
+            }
+        } catch {
+            recover(error.localizedDescription)
+            return false
+        }
     }
 
     private func recover(_ error: String) {
@@ -263,12 +352,7 @@ final class EmbeddedWindow: NSView {
                     return
                 }
                 updateDocument()
-                if let tab = source.tabID, let browser = source.browserWindow,
-                   (try? Chrome.current(in: browser)) != tab {
-                    suspend()
-                    show("Chrome switched tabs. Reconnect to show the selected tab.", canRetry: true)
-                    return
-                }
+                if let tab = self.source?.tabID, let browser = source.browserWindow, !checkTab(tab, in: browser) { return }
                 if workspace?.settings.fitApps == true {
                     placement?.invalidateIfMoved(current)
                     fit()
@@ -322,6 +406,7 @@ final class EmbeddedWindow: NSView {
     func stop() {
         guard !stopped else { return }
         stopped = true
+        route?.stop()
         suspend()
         placement?.restore()
         if let tab = source?.tabID, let browser = source?.browserWindow, let previous = originalTab, previous != tab {

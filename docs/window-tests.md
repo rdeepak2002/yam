@@ -19,6 +19,8 @@ Use expendable documents in an isolated YAM_HOME. Record macOS and app versions 
 - [ ] Click repeatedly between terminal and app. Only the target accepts input. Test single-pane, split and zoom modes. No duplicated headings or inactive terminal cursor in the wrong pane.
 - [ ] Check menus, modal dialogs and app-owned auxiliary windows. Show Original Window must remain usable if native interaction is required.
 
+The first Chrome run passed the background-tab identity, unsaved input, selection, click, scroll and detach checks. Paste and two identical tabs still need separate checks.
+
 ## Geometry and lifetime
 
 - [ ] Verify Calculator stays at natural size in large panes and cannot extend beyond the outer window in small panes. Measure source stacking after individual clicks, rapid clicks and drag, including after mouse-up. Keep the divider grip visible on hover and after focus loss.
@@ -31,6 +33,7 @@ Use expendable documents in an isolated YAM_HOME. Record macOS and app versions 
 - [ ] Minimize and restore YAM. Hide and unhide. Switch apps and macOS Spaces. Never steal focus during a restore, timer or launch. No orphaned native window covering other work.
 - [ ] Switch YAM tabs and spaces, zoom and restore, move between two embedded apps. Unmounted streams stop. Restore only windows previously parked by YAM.
 - [ ] Move the original document independently. Detach and verify bounds restoration without clobbering an explicit user move. Closing a pane must preserve unsaved documents.
+- [ ] Quit YAM with an attached app and tabs, a newly opened app and a YAM-created Chrome tab with an unrelated sibling. Only the created sources should close. Reopen the same URL and project. Test an app with an unsaved document and never dismiss a save prompt automatically.
 - [ ] Close or quit the source, relaunch it, quit YAM, simulate abrupt YAM exit, restore with a missing source. Do not attach a different window with a reused numeric ID.
 - [ ] Reopen from disk after update and simulated laptop restart. Use an available document or an explicit reattachment path.
 - [ ] Measure idle resource use, capture latency, redraws during resize, file descriptors and repeated attach/detach. Check capture stream teardown and memory growth.

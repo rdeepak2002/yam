@@ -12,7 +12,7 @@ struct WorkspaceView: View {
             if let state = workspace.state {
                 titleBar(state)
                 HStack(spacing: 0) {
-                    activityBar(state)
+                    activityBar
                     if let name = workspace.sidebar {
                         sidebar(name, state).frame(width: sidebarWidth)
                         Color.clear.frame(width: 5).contentShape(Rectangle())
@@ -35,7 +35,7 @@ struct WorkspaceView: View {
                     .background(Ink.base).clipShape(RoundedRectangle(cornerRadius: 7))
                     .padding(.trailing, 7)
                 }
-                statusBar(state)
+                .padding(.bottom, 7)
             } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
         }
         .background(Ink.chrome).foregroundStyle(Ink.text)
@@ -87,7 +87,7 @@ struct WorkspaceView: View {
         .background(DragRegion())
     }
 
-    private func activityBar(_ state: WorkspaceSnapshot) -> some View {
+    private var activityBar: some View {
         VStack(spacing: 6) {
             ToolButton("square.grid.2x2", "Spaces", size: 33, selected: workspace.sidebar == "Spaces") {
                 workspace.toggle("Spaces")
@@ -98,10 +98,6 @@ struct WorkspaceView: View {
             ToolButton("globe", "Open Browser", size: 33) { workspace.create("split", ["browser"]) }
             ToolButton("macwindow.badge.plus", "Attach Window or Chrome Tab", size: 33) { workspace.chooser = "attach-split" }
             Spacer()
-            ToolButton("terminal", "New Terminal Tab  ⌘T", size: 33) { workspace.create("tab") }
-            ToolButton("sidebar.left", "Toggle Sidebar  ⌘B", size: 33) {
-                workspace.sidebar = workspace.sidebar == nil ? "Spaces" : nil
-            }
         }.frame(width: 44).padding(.vertical, 3)
     }
 
@@ -127,12 +123,11 @@ struct WorkspaceView: View {
                         ForEach(Array(Set(state.panes.map(\.machine))).sorted(), id: \.self) { host in
                             Text(host == "local" ? "Local" : host).fontWeight(.medium).padding(8)
                             ForEach(state.panes.filter { $0.machine == host }) { pane in
-                                ActionRow(icon: pane.symbol, name: pane.display, selected: pane.id == state.pane.id) {
+                                ActionRow(icon: pane.symbol, name: pane.display, selected: pane.id == state.pane.id, source: workspace.source(for: pane)) {
                                     workspace.focus(pane.id)
                                 }
                             }
                         }
-                        ActionRow(icon: "plus", name: "Connect via SSH…") { workspace.chooser = "remote" }
                     } else if state.attention.isEmpty {
                         Text("No pending notifications").foregroundStyle(Ink.muted).padding(8)
                     } else {
@@ -163,7 +158,7 @@ struct WorkspaceView: View {
                                 .help(pane.message.isEmpty ? pane.directory : pane.message)
                         }
                     }.padding(.horizontal, 3)
-                }.frame(height: min(160, CGFloat(workspace.agents.count) * 29 + 7))
+                }.frame(height: CGFloat(min(6, workspace.agents.count)) * 29 + 7)
             }
         }.frame(maxHeight: .infinity)
     }
@@ -177,7 +172,7 @@ struct WorkspaceView: View {
                             let selected = state.space.active == tab.id
                             let zoomed = selected && workspace.zoom != nil
                             HStack(spacing: 6) {
-                                PaneSymbol(icon: zoomed ? state.pane.symbol : tab.symbol, source: (zoomed ? state.pane : tab.root).appSource)
+                                PaneSymbol(icon: zoomed ? state.pane.symbol : tab.symbol, source: workspace.source(for: zoomed ? state.pane : tab.root))
                                     .foregroundStyle(selected ? Ink.accent : Ink.muted)
                                 Text(zoomed ? state.pane.display : tab.display).lineLimit(1).truncationMode(.middle).frame(maxWidth: 180)
                                     .foregroundStyle(selected ? Ink.text : Ink.muted)
@@ -222,33 +217,22 @@ struct WorkspaceView: View {
         }.frame(height: 36).overlay(alignment: .bottom) { Ink.border.frame(height: 0.5) }
     }
 
-    private func statusBar(_ state: WorkspaceSnapshot) -> some View {
-        HStack(spacing: 8) {
-            Text(state.space.name)
-            Image(systemName: "chevron.right").font(.system(size: 9))
-            if !state.tab.name.isEmpty && state.tab.name != state.pane.display {
-                Text(state.tab.name)
-                Image(systemName: "chevron.right").font(.system(size: 9))
-            }
-            Text(state.pane.display)
-            Spacer()
-            Text("\(state.tab.root.leaves.count) \(state.tab.root.leaves.count == 1 ? "pane" : "panes")")
-            Divider().frame(height: 12)
-            Image(systemName: state.pane.machine == "local" ? "laptopcomputer" : "network")
-            Text(state.pane.machine == "local" ? "Local" : state.pane.machine)
-        }.lineLimit(1).font(.system(size: 11)).foregroundStyle(Ink.muted)
-            .padding(.horizontal, 15).frame(height: 25)
-    }
-
     private var switcher: some View {
         VStack {
-            TextField("Search spaces, sessions and folders", text: $query).textFieldStyle(.roundedBorder)
+            TextField("Search spaces, panes, hosts and folders", text: $query).textFieldStyle(.roundedBorder)
             ScrollView {
                 VStack {
+                    ForEach(workspace.state?.spaces.filter { !query.isEmpty && $0.name.localizedCaseInsensitiveContains(query) } ?? []) { space in
+                        ActionRow(icon: "square.grid.2x2", name: space.name, hint: "Space") {
+                            workspace.searching = false
+                            query = ""
+                            workspace.focus(space.id)
+                        }
+                    }
                     ForEach(workspace.state?.panes.filter {
                         query.isEmpty || "\($0.display) \($0.directory) \($0.machine)".localizedCaseInsensitiveContains(query)
                     } ?? []) { pane in
-                        ActionRow(icon: pane.symbol, name: pane.display, hint: pane.machine) {
+                        ActionRow(icon: pane.symbol, name: pane.display, hint: pane.machine, source: workspace.source(for: pane)) {
                             workspace.searching = false; query = ""; workspace.focus(pane.id)
                         }
                     }
@@ -263,7 +247,7 @@ struct WorkspaceView: View {
             Text("Keyboard Shortcuts").font(.headline)
             ForEach(["⌘1–9   Switch space", "⌥1–9   Switch tab", "⌘[  /  ⌘]   Previous / next pane", "⌘N   New space",
                      "⌘T   New tab", "⌘D   Split right", "⇧⌘D   Split down", "⌥ + creation shortcut   Choose preset",
-                     "⌘↩   Zoom pane", "⌘P   Search sessions", "⌘W   Close pane", "⌘B   Toggle sidebar"], id: \.self) {
+                     "⌘↩   Zoom pane", "⌘P   Search spaces and panes", "⌘W   Close pane", "⌘B   Toggle sidebar"], id: \.self) {
                 Text($0)
             }
             Button("Done") { showHelp = false }.keyboardShortcut(.defaultAction)
@@ -275,23 +259,34 @@ struct SpaceRow: View {
     let space: Space
     let index: Int
     @ObservedObject var workspace: Workspace
-    @State private var expanded = true
+    var expanded: Bool { !workspace.collapsed.contains(space.id) }
     var selected: Bool { workspace.state?.active == space.id }
     var body: some View {
         VStack(spacing: 1) {
-            HStack(spacing: 6) {
-                Button { expanded.toggle() } label: {
+            HStack(spacing: 2) {
+                Button {
+                    if expanded { workspace.collapsed.insert(space.id) }
+                    else { workspace.collapsed.remove(space.id) }
+                } label: {
                     Image(systemName: expanded ? "chevron.down" : "chevron.right")
-                        .font(.system(size: 10, weight: .medium)).frame(width: 12, height: 24)
+                        .font(.system(size: 10, weight: .medium))
+                        .frame(width: 22, height: 31).contentShape(Rectangle())
                 }.buttonStyle(.plain)
-                ProjectMark(space: space, index: index)
-                Text(space.name).lineLimit(1).truncationMode(.middle).fontWeight(.medium)
-                Spacer(minLength: 0)
-                if workspace.modifier == .command && index < 9 {
-                    Text("⌘\(index + 1)").font(.system(size: 11)).foregroundStyle(Ink.accent)
-                }
-            }.padding(.horizontal, 6).frame(height: 33).contentShape(Rectangle())
-                .onTapGesture { workspace.focus(space.id); expanded = true }
+                    .accessibilityLabel("\(expanded ? "Collapse" : "Expand") \(space.name)")
+                Button {
+                    workspace.collapsed.remove(space.id)
+                    workspace.focus(space.id)
+                } label: {
+                    HStack(spacing: 6) {
+                        ProjectMark(space: space, index: index)
+                        Text(space.name).lineLimit(1).truncationMode(.middle).fontWeight(.medium)
+                        Spacer(minLength: 0)
+                        if workspace.modifier == .command && index < 9 {
+                            Text("⌘\(index + 1)").font(.system(size: 11)).foregroundStyle(Ink.accent)
+                        }
+                    }.frame(height: 33).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+            }.padding(.trailing, 6)
                 .contextMenu {
                     Button("Rename Space…") { workspace.rename(space.id, space.name) }
                     Button("Close Space") { workspace.close(space.id) }
@@ -301,7 +296,7 @@ struct SpaceRow: View {
                     let pending = tab.root.leaves.contains { !$0.message.isEmpty }
                     ActionRow(icon: tab.symbol, name: tab.display,
                               hint: tab.root.leaves.count > 1 ? "\(tab.root.leaves.count)" : "",
-                              selected: selected && tab.id == space.active, color: pending ? Ink.amber : Ink.muted, source: tab.root.appSource) {
+                              selected: selected && tab.id == space.active, color: pending ? Ink.amber : Ink.muted, source: workspace.source(for: tab.root)) {
                         workspace.focus(tab.id)
                     }.padding(.leading, 19)
                 }

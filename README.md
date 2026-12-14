@@ -19,6 +19,14 @@ The Linux server sent a WebSocket message that reloaded this page on the Mac.
 
 </details>
 
+## Use an existing app
+
+Attach a window from the left rail. For an existing Chrome tab, select **Chrome Tabs** and choose the page. YAM selects the original tab in its own window. The unsaved note below survived switching to a different Chrome tab, attaching this one again and clicking the page.
+
+![An existing Google Chrome tab with an unsaved note alongside a Ghostty terminal](docs/chrome-tab.png)
+
+For new panes and agent previews, choose **Settings → Browser**. The default is WebKit. Google Chrome uses the installed app in a dedicated window. Changing the default leaves existing panes alone.
+
 ## Run on macOS
 
 ```sh
@@ -48,9 +56,9 @@ If the work machine restarted, YAM restores recent terminal output and per-pane 
 
 The Mac QA build reconnected to Codex and Claude after a real reboot of the SSH machine. Both recovered their separate conversations. Local cold-start tests also covered Pi. See [test evidence and limitations](docs/architecture/03-sessions.md).
 
-The sidebar lists tabs under Spaces. Agents appears when YAM detects a recognized agent process. A plain terminal does not count as an agent. SSH panes show their host, connection state and a retry action during outages.
+The sidebar lists tabs under Spaces. Click the disclosure arrow to collapse the list, or the space name to switch. Each pane header identifies its machine. Agents appears when YAM detects a recognized agent process. A plain terminal does not count as an agent. SSH panes show their host, connection state and a retry action during outages.
 
-Use the window button on the left rail to select an existing window or Chrome tab. Screen Recording allows the live view. Accessibility allows resizing and interaction. Chrome tab selection also requires Automation permission for Google Chrome. The gear button opens Settings. Focused app panes receive shortcuts by default. The keyboard button on each app pane overrides that choice. Click a different pane to return to YAM shortcuts.
+Use the window button on the left rail to select an existing window or Chrome tab. Screen Recording allows the live view. Accessibility allows resizing and interaction. Chrome tab selection also requires Automation permission for Google Chrome. The gear button opens Settings. Focused app panes receive shortcuts by default. The gear in an app pane overrides that choice. Click a different pane to return to YAM shortcuts.
 
 The app window feature is experimental. YAM owns the split size when auto-fit is enabled. Use the divider grip to resize or double-click it to reset. Some applications require native focus and may change the macOS menu bar. Use Show Original Window for a separate dialog. See [window behavior and limitations](docs/architecture/02-embedding.md) and the [scenario checklist](docs/window-tests.md).
 

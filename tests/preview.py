@@ -47,7 +47,7 @@ let count=0
 async function ping(){
  const response=await fetch('/ping')
  result.innerText=await response.text()+' · '+(++count)
- document.title='Connected '+count
+ document.title='Service monitor · Connected'
 }
 </script>"""
 

@@ -11,16 +11,25 @@ flowchart TD
     App -->|live frames| Surface["YAM pane"]
     Surface -->|"mapped pointer, scroll and keys"| App
     Surface -->|release| Restore["Restore source placement and prior tab selection"]
-    New["New browser pane"] --> Web["WKWebView"]
+    New["New browser pane"] --> Route["Local address or SSH tunnel"]
+    Route --> Web["WKWebView"]
+    Route --> Chrome["New tab in installed Chrome"]
+    Chrome --> Tab
 ```
 
 An NSView in another process cannot simply be added as a child view. Launching another copy of the app, importing a screenshot or opening a URL would discard the live interaction the user wants. A captured view can fit a nested pane and remain clipped while the source window belongs to its original application. The costs are capture latency, input mapping, macOS permissions and handling protected content or closed sources explicitly.
 
 YAM owns split geometry. With auto-fit enabled, a matching Accessibility window is positioned behind the pane. The initial bounds are saved for release. AppKit dividers track the drag in window coordinates and persist a ratio at mouse-up. YAM compares the source to the last frame that app accepted so fixed-size windows and native minimums do not trigger resizing loops. Source resizes never write layout ratios. Switching tabs pauses capture and leaves the native window behind YAM without a Dock animation. Hiding or minimizing the whole workspace requests minimization of managed source windows. Fixed-size sources are centered without enlargement and provide minimum dimensions for adjacent split handles.
 
-Pointer events include the target PID, window number, global and local coordinates. The latter requires a dynamically resolved CoreGraphics export, `CGEventSetWindowLocation`, outside the public Swift headers. Losing that symbol disables pointer forwarding and leaves Show Original Window available. Do not assume App Store compatibility. Existing macOS input permissions still apply. An app that rejects background clicks can use native focus under the workspace. This can change the active macOS menu bar. Modal and auxiliary windows remain owned by the application. Use the pane keyboard menu for shortcuts, native focus compatibility and manual access to the original window.
+Pointer events include the target PID, window number, global and local coordinates. The latter requires a dynamically resolved CoreGraphics export, `CGEventSetWindowLocation`, outside the public Swift headers. Losing that symbol disables pointer forwarding and leaves Show Original Window available. Do not assume App Store compatibility. Existing macOS input permissions still apply. An app that rejects background clicks can use native focus under the workspace. This can change the active macOS menu bar. Modal and auxiliary windows remain owned by the application. Use the gear in the pane header for shortcuts, native focus compatibility and manual access to the original window.
 
 [Window test plan](../window-tests.md) tracks the remaining product checks. A native reference app received press at (220, 220), drag and release at (439, 385), then context click and scroll at the same point. In Blender 5.0.1 the Move tool, object transform, undo and frame selection were confirmed in scene state. Pointer warping and full-screen behavior still need dedicated checks.
+
+### Chrome identity and rendering
+
+The picker matches an ordinary Chrome window to ScreenCaptureKit by geometry and disambiguates by its current title. It skips ambiguous matches and excludes Incognito from the tab list. The selected tab ID stays independent of tab order, caption changes and duplicate URLs. Switching away from a borrowed tab pauses the display. Reconnect selects it again. Release restores the previously active tab if the selection has not changed. A closed tab can reopen its last HTTP(S) URL, losing any unsaved page state. This differs from reconnecting to a surviving tab. New browser panes remember their engine individually and share the same SSH forwarding logic.
+
+An opaque window over Chrome caused page content to stop updating while the tab title still changed. A near-opaque host allows Chrome to keep rendering. In a two-tab test the background tab retained its ID, unsaved note and connection count. The next click advanced that count from two to three. Release returned to the sibling New Tab. Closing the source tab reopened its saved URL under the same YAM pane ID.
 
 ### Verification gates
 

@@ -24,6 +24,10 @@ enum ApplicationSource {
     }
 
     static func resolve(_ name: String, previous: WindowSource?, launch: Node.Launch?, parent: NSWindow?) async throws -> WindowSource {
+        if let address = previous?.page ?? launch?.url,
+           previous?.tabID != nil || ["google chrome", "com.google.chrome"].contains(name.lowercased()) {
+            return try await Chrome.open(address, parent: parent)
+        }
         if previous == nil && launch?.file == nil && launch?.url == nil {
             let matches = try await WindowSource.windows().filter { $0.application.caseInsensitiveCompare(name) == .orderedSame }
             if matches.count == 1 { return matches[0] }

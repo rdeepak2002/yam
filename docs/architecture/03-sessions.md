@@ -9,7 +9,7 @@ sequenceDiagram
     participant Agent as Agent on SSH host
     participant Shim as Remote yam
     participant Core as Mac workspace
-    participant Web as Mac WebKit
+    participant Web as Mac browser
     participant App as Remote dev server
     Agent->>App: Start on 127.0.0.1
     Agent->>Shim: yam preview URL
@@ -21,7 +21,7 @@ sequenceDiagram
     Web->>Web: Close forwarding process on pane close
 ```
 
-A preview persists the original URL and machine alias. The disposable local port is allocated on connection. Only the loopback listener is exposed. A remote request is restricted to the invoking pane's context and remote loopback preview URLs. The observer reads a private event queue over SSH. A local terminal talks directly to the Unix socket. The server saves and validates the new tree before the GUI creates the WebKit view.
+A preview persists the original URL and machine alias. The disposable local port is allocated on connection. Only the loopback listener is exposed. A remote request is restricted to the invoking pane's context and remote loopback preview URLs. The observer reads a private event queue over SSH. A local terminal talks directly to the Unix socket. The server saves and validates the new tree before the GUI opens the selected browser on the Mac.
 
 ## Recovery
 

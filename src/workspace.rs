@@ -585,12 +585,13 @@ impl Workspace {
                     command: Action::Split(Preset {
                         kind: Some(Kind::Window),
                         value: Some(value),
-                        name: Some(name.to_owned()),
                         ..Preset::default()
                     }),
                 })?;
                 let id = self.selected().id.clone();
-                self.pane_mut(&id)?.launch = Some(Box::new(launch));
+                let pane = self.pane_mut(&id)?;
+                pane.title = name.to_owned();
+                pane.launch = Some(Box::new(launch));
             }
             Action::Preview { url } => {
                 let origin = self
@@ -803,9 +804,31 @@ mod tests {
         run(&mut state, &["--from", &source, "app", "Blender"])?;
         let launched = state.selected().clone();
         assert_eq!(launched.host, "local");
+        assert_eq!(launched.title, "Blender");
+        assert!(launched.name.is_empty());
         run(&mut state, &["--from", &source, "app", "blender"])?;
         assert_eq!(state.selected().id, launched.id);
         assert!(run(&mut state, &["app", "/tmp/Unknown.app"]).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn app_captions_are_live_until_manually_named() -> Result<()> {
+        let mut state = Workspace::new("/work");
+        run(
+            &mut state,
+            &["app", "Chrome", "--url", "https://example.org/"],
+        )?;
+        let id = state.selected().id.clone();
+        run(&mut state, &["caption", "Service monitor"])?;
+        assert!(state.selected().name.is_empty());
+        assert_eq!(state.selected().title, "Service monitor");
+        run(&mut state, &["rename", &id, "My preview"])?;
+        run(&mut state, &["caption", "Dashboard"])?;
+        assert_eq!(state.selected().name, "My preview");
+        run(&mut state, &["rename", &id, ""])?;
+        assert!(state.selected().name.is_empty());
+        assert_eq!(state.selected().title, "Dashboard");
         Ok(())
     }
 
