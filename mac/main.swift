@@ -272,7 +272,10 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case "[": workspace.nextPane(-1)
         case "]": workspace.nextPane(1)
         case "w": workspace.close(state.pane.id)
-        case "\r": workspace.zoom = workspace.zoom == nil ? state.pane.id : nil
+        case "\r":
+            if state.pane.type == "review", window.firstResponder is NSTextView { return false }
+            guard state.tab.root.children != nil else { return false }
+            workspace.zoom = workspace.zoom == nil ? state.pane.id : nil
         default: return false
         }
         return true

@@ -279,7 +279,7 @@ def main(args):
             if not folder.is_dir():
                 sys.exit("Directory unavailable on this machine. Create the folder first.")
             args[1] = str(folder.resolve(strict=True))
-        if not preset["local"] and args[0] in ("cwd", "split", "tab", "space", "app", "preview", "title", "notify", "clear"):
+        if not preset["local"] and args[0] in ("cwd", "split", "tab", "space", "app", "preview", "browser", "title", "notify", "clear"):
             remote_request(args)
         else:
             emit(args)

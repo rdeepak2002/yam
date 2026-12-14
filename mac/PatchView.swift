@@ -7,6 +7,12 @@ struct PatchView: View {
     let path: String
     let split: Bool
     @Binding var extended: Bool
+    let notes: [ReviewPoint: [ReviewComment]]
+    let resolve: (ReviewComment) -> Void
+    let submit: (ReviewPoint, String) async throws -> Void
+    @State private var hover: ReviewPoint?
+    @State private var composing: ReviewPoint?
+    @State private var drafts = [ReviewPoint: String]()
     @Environment(\.colorScheme) private var scheme
 
     private func tone(_ light: Int, _ dark: Int) -> Color {
@@ -34,6 +40,12 @@ struct PatchView: View {
                         }.fixedSize(horizontal: false, vertical: true)
                     } else {
                         cell(first, right: false)
+                    }
+                    if let number = first?.old {
+                        thread(ReviewPoint(side: "old", line: number))
+                    }
+                    if let number = split ? row.right.flatMap({ patch.lines[$0].new }) : first?.new {
+                        thread(ReviewPoint(side: "new", line: number))
                     }
                 }
             }.padding(.vertical, 8)
@@ -68,8 +80,8 @@ struct PatchView: View {
         let fill = plus ? tone(0xDAFBE1, 0x122D20) : minus ? tone(0xFFEBE9, 0x351B1F) : Color.clear
         let tint = plus ? tone(0xACEEBB, 0x174529) : minus ? tone(0xFFCECB, 0x582226) : Color.clear
         return HStack(alignment: .top, spacing: 0) {
-            if !split || !right { number(line?.old, color: tint) }
-            if !split || right { number(line?.new, color: tint) }
+            if !split || !right { number(line?.old, side: "old", color: tint) }
+            if !split || right { number(line?.new, side: "new", color: tint) }
             Text(plus ? "+" : minus ? "-" : " ").frame(width: 24).foregroundStyle(foreground)
             if let line {
                 Text(code(line)).foregroundStyle(foreground).textSelection(.enabled)
@@ -80,12 +92,49 @@ struct PatchView: View {
             .background(line == nil ? tone(0xF6F8FA, 0x151B23) : fill)
     }
 
-    private func number(_ value: Int?, color: Color) -> some View {
-        Text(value.map(String.init) ?? " ")
-            .foregroundStyle(secondary).padding(.trailing, 8)
-            .frame(width: gutter, alignment: .trailing)
-            .frame(minHeight: 20, maxHeight: .infinity, alignment: .topTrailing)
-            .background(color)
+    @ViewBuilder
+    private func number(_ value: Int?, side: String, color: Color) -> some View {
+        if let value {
+            let point = ReviewPoint(side: side, line: value)
+            Button { composing = point } label: {
+                Text(String(value)).foregroundStyle(secondary).padding(.trailing, 8)
+                    .frame(width: gutter, alignment: .trailing)
+                    .frame(minHeight: 20, maxHeight: .infinity, alignment: .topTrailing)
+                    .background(color).contentShape(Rectangle())
+                    .overlay(alignment: .topLeading) {
+                        if hover == point || composing == point {
+                            Image(systemName: "plus").font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(.white).frame(width: 20, height: 20)
+                                .background(Color(hex: 0x0969DA), in: RoundedRectangle(cornerRadius: 5))
+                        }
+                    }
+            }.buttonStyle(.plain).help("Add a comment on \(point.label)")
+                .accessibilityLabel("Comment on \(point.label)")
+                .onHover { inside in
+                    if inside { hover = point }
+                    else if hover == point { hover = nil }
+                }
+        } else {
+            color.frame(width: gutter)
+        }
+    }
+
+    @ViewBuilder
+    private func thread(_ point: ReviewPoint) -> some View {
+        if let comments = notes[point] {
+            ForEach(comments) { note in
+                CommentCard(note: note, resolve: resolve).padding(.horizontal, 14).padding(.vertical, 6)
+            }
+        }
+        if composing == point {
+            CommentComposer(point: point, text: Binding(get: { drafts[point] ?? "" }, set: { drafts[point] = $0 }), cancel: {
+                drafts[point] = nil
+                if composing == point { composing = nil }
+            }, submit: { try await submit(point, $0) })
+                .padding(.horizontal, 14).padding(.vertical, 8)
+        } else if drafts[point]?.isEmpty == false {
+            Button("Continue draft on \(point.label)") { composing = point }.buttonStyle(.link).padding(8)
+        }
     }
 
     private func code(_ line: PatchLine) -> AttributedString {

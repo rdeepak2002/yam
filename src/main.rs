@@ -1,3 +1,4 @@
+mod review;
 mod server;
 mod session;
 mod workspace;

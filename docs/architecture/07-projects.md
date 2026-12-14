@@ -65,3 +65,20 @@ inoremap jk <Esc>
 ```
 
 For plugins or full Vim configuration choose the terminal editor. Run `xcrun swiftc -swift-version 6 mac/Vim.swift tests/VimTests.swift -o .build/vim-test && .build/vim-test` to exercise native editing and mapping behavior.
+
+## Inline feedback
+
+Comments belong to the space. Closing a review preserves them. Closing the space removes them. The review window rechecks the canonical patch before submitting a note. During a concurrent edit the author can copy the draft and refresh. The original digest stays on each comment, so a later edit can only move a note into history. A new patch never inherits the old line's feedback. The speech bubbles include resolved comments and comments on files that disappeared. Resolve and reopen are scoped to the host and project.
+
+```mermaid
+flowchart LR
+    Line["Old or new line"] --> Check{"Patch digest still current?"}
+    Check -->|No| Draft["Retain the draft"]
+    Check -->|Yes| Space["Space comments"]
+    Space --> Match{"Same host, root, layer, file and digest?"}
+    Match -->|Yes| Inline["Show under the row"]
+    Match -->|No| History["Keep in review history"]
+    Space -->|Unresolved only| Inspect["Agent inspection within this space"]
+```
+
+The agent receives the comment body and location metadata including the original hash. Inspection does not run Git. Agents must check whether feedback still applies. Remote control cannot resolve or create review notes. No GitHub account or outgoing GitHub request is involved.

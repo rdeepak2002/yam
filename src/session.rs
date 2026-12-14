@@ -241,12 +241,12 @@ done"#
 fn submit_event(root: &Path, id: &str, remote: bool, mut args: Vec<String>) -> Result<String> {
     let creates = matches!(
         args[0].as_str(),
-        "preview" | "app" | "split" | "space" | "tab"
+        "preview" | "browser" | "app" | "split" | "space" | "tab"
     );
     if remote {
         let allowed = match args[0].as_str() {
             "title" | "notify" | "cwd" | "clear" | "preview" => true,
-            "app" => args.len() == 2,
+            "app" | "browser" => args.len() == 2,
             "split" | "space" | "tab" => !args.iter().any(|arg| {
                 arg.starts_with("--local")
                     || arg.starts_with("--ssh")

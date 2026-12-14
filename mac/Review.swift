@@ -17,6 +17,13 @@ struct ReviewView: View {
     @State private var collapsed = false
     @State private var hideWhitespace = false
     @State private var extended = false
+    @State private var history = false
+    private var notes: [ReviewComment] {
+        guard let space = workspace.state?.spaces.first(where: { space in
+            space.tabs.contains { $0.root.leaves.contains { $0.id == pane.id } }
+        }) else { return [] }
+        return (space.comments ?? []).filter { $0.host == pane.machine && $0.cwd == pane.directory }
+    }
     @AppStorage("splitDiff") private var split = false
 
     private struct RenderKey: Equatable {
@@ -51,6 +58,20 @@ struct ReviewView: View {
                     ProgressView(value: Double(verified.count), total: Double(files.count)).frame(maxWidth: 100)
                 }
                 Spacer(minLength: 0)
+                if !notes.isEmpty {
+                    Button { history = true } label: {
+                        Label(String(notes.filter { !$0.resolved }.count), systemImage: "bubble.left.and.bubble.right")
+                    }.buttonStyle(.plain).help("Review comments, including resolved and outdated lines")
+                        .accessibilityLabel("Review comments")
+                        .popover(isPresented: $history) {
+                            CommentHistory(notes: notes, files: files ?? [], current: current, hash: patch?.hash,
+                                           resolve: resolve) { file in
+                                filter = ""
+                                collapsed = false
+                                select(file)
+                            }
+                        }
+                }
                 ViewThatFits(in: .horizontal) {
                     Picker("Diff layout", selection: $split) {
                         Text("Unified").tag(false)
@@ -128,6 +149,9 @@ struct ReviewView: View {
                                             .foregroundStyle(file.tint).frame(width: 14)
                                         Text(file.path).lineLimit(1).truncationMode(.middle)
                                         Spacer(minLength: 0)
+                                        if notes.contains(where: { !$0.resolved && $0.matches(file) }) {
+                                            Image(systemName: "bubble.left").foregroundStyle(Ink.accent)
+                                        }
                                         if verified.contains(file.id) { Image(systemName: "checkmark.circle.fill").foregroundStyle(Ink.green) }
                                     }.padding(.horizontal, 7).frame(height: 28)
                                         .background(file.id == current?.id ? Ink.selected : .clear, in: RoundedRectangle(cornerRadius: 5))
@@ -181,7 +205,21 @@ struct ReviewView: View {
                             .font(.system(size: 12, design: .monospaced)).padding(12)
                     }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 } else {
-                    PatchView(patch: patch, path: file.path, split: split, extended: $extended)
+                    let comments = notes.filter { $0.matches(file) && !$0.resolved }
+                    if comments.contains(where: { $0.hash != patch.hash }) {
+                        Button("View comments on a previous version") { history = true }
+                            .buttonStyle(.link).padding(7)
+                    }
+                    PatchView(patch: patch, path: file.path, split: split, extended: $extended,
+                              notes: Dictionary(grouping: comments.filter { $0.hash == patch.hash }, by: \.point),
+                              resolve: resolve) { point, text in
+                        let latest = try await fetch(file, digestOnly: true)
+                        guard latest.hash == patch.hash else {
+                            throw ProjectError("The patch changed. Copy your comment and refresh before commenting on a new line.")
+                        }
+                        workspace.send(["--from", pane.id, "comment", file.layer ?? "", file.path, patch.hash,
+                                        point.side, String(point.line), text])
+                    }
                         .id(file.id + patch.hash)
                 }
             } else {
@@ -206,6 +244,10 @@ struct ReviewView: View {
                 }
             }
         }.fontWeight(.semibold)
+    }
+
+    private func resolve(_ note: ReviewComment) {
+        workspace.send(["--from", pane.id, "resolve", note.id] + (note.resolved ? ["--reopen"] : []))
     }
 
     private func select(_ file: FileItem) {

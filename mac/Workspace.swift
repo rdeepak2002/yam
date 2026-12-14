@@ -14,6 +14,7 @@ struct WorkspaceSnapshot: Decodable {
 struct Space: Decodable, Identifiable {
     let id, name, active: String
     let tabs: [Tab]
+    let comments: [ReviewComment]?
     var selected: Tab { tabs.first { $0.id == active } ?? tabs[0] }
 }
 

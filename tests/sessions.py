@@ -109,6 +109,19 @@ def exercise(host):
                     + shlex.quote(verify), "--enter")
                 wait_for(lambda: "tool-verified" in capture(), "scoped MCP inspection")
                 print("MCP inspection passed", flush=True)
+                review = cli("--from", pane, "tab", "review")
+                cli("--from", review, "comment", "Staged", "src/lib.rs", "a" * 64, "new", "9",
+                    "Check boundary cases")
+                check_note = ('import json,sys; notes=json.load(sys.stdin)["review_comments"]; '
+                              'assert len(notes)==1 and notes[0]["body"]=="Check boundary cases" '
+                              'and notes[0]["host"]==' + repr(host or "local") + '; print("note-"+"visible")')
+                cli("send", pane, "yam inspect | python3 -c " + shlex.quote(check_note), "--enter")
+                wait_for(lambda: "note-visible" in capture(), "space review comment")
+                identifier = json.loads(cli("--from", pane, "inspect"))["review_comments"][0]["id"]
+                cli("--from", review, "resolve", identifier)
+                cli("close", review)
+                assert not json.loads(cli("--from", pane, "inspect"))["review_comments"]
+                print("Open review feedback and resolution passed", flush=True)
                 settings = Path(temp) / "settings.json"
                 settings.write_text(json.dumps({"disabledPermissions": ["accessibility"]}))
                 probe = ('import json,sys; c=json.load(sys.stdin)["capabilities"]; '
@@ -149,6 +162,11 @@ def exercise(host):
                 wait_for(lambda: "panel-again" in capture(), "pane reuse")
                 assert json.loads(cli("list"))["spaces"][0]["tabs"][-1]["root"]["children"][1]["id"] == right["id"]
                 cli("close", right["id"])
+                tool("browser", {"url": "https://example.org/demo?test=1#sheet"}, "pane ")
+                browser = json.loads(cli("list"))["spaces"][0]["tabs"][-1]["root"]["children"][1]
+                assert browser["kind"] == "browser" and browser["host"] == "local" and not browser["via"]
+                assert browser["value"] == "https://example.org/demo?test=1#sheet"
+                cli("close", browser["id"])
                 print("Project root, editor placement, acknowledgement and reuse passed", flush=True)
                 # Leave the readiness line in the viewport after the long tool calls.
                 cli("send", pane, "clear; echo yam_probe_''ready", "--enter")

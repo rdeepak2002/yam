@@ -1,3 +1,4 @@
+use crate::review::{Comment, Feedback};
 use anyhow::{Context, Result, bail, ensure};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use serde::{Deserialize, Serialize};
@@ -225,6 +226,14 @@ pub enum Action {
     List,
     /// Describe the caller's space, its tabs and what each pane is displaying.
     Inspect,
+    /// Store a line comment for the current Changes pane.
+    Comment(Feedback),
+    /// Resolve or reopen a comment in this project.
+    Resolve {
+        id: String,
+        #[arg(long)]
+        reopen: bool,
+    },
     /// Open or reuse a live local application pane next to the caller.
     App {
         name: String,
@@ -280,6 +289,10 @@ pub enum Action {
     Clear,
     /// Show a running web app next to the invoking terminal.
     Preview {
+        url: String,
+    },
+    /// Open an HTTPS page on the Mac without routing through the SSH host.
+    Browser {
         url: String,
     },
     Navigate {
@@ -495,6 +508,8 @@ pub struct Space {
     pub automatic: bool,
     pub active: String,
     pub tabs: Vec<Tab>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub comments: Vec<Comment>,
 }
 
 impl Space {
@@ -505,6 +520,7 @@ impl Space {
             automatic,
             active: tab.id.clone(),
             tabs: vec![tab],
+            comments: vec![],
         }
     }
 }
@@ -541,8 +557,10 @@ impl Workspace {
             }).collect();
             json!({"id":tab.id, "name":tab.name, "active_pane":tab.active, "panes":panes})
         }).collect();
+        let comments: Vec<_> = space.comments.iter().filter(|c| !c.resolved).collect();
         Ok(
             json!({"id":space.id, "name":space.name, "in_foreground":self.active==space.id,
+            "review_comments": comments,
             "your_pane":source, "active_tab":space.active, "tabs":tabs}),
         )
     }
@@ -766,6 +784,29 @@ impl Workspace {
             .unwrap_or_else(|| self.selected().id.clone());
         match &request.command {
             Action::List | Action::Inspect => {}
+            Action::Comment(_) | Action::Resolve { .. } => {
+                let (comments, review) = self
+                    .spaces
+                    .iter_mut()
+                    .find_map(|space| {
+                        let review = space.tabs.iter().find_map(|tab| tab.root.pane(&key))?;
+                        (review.kind == Kind::Review).then_some((&mut space.comments, review))
+                    })
+                    .context("Select a Changes pane")?;
+                if let Action::Comment(feedback) = &request.command {
+                    comments.push(Comment::new(review, feedback)?);
+                } else if let Action::Resolve { id, reopen } = &request.command {
+                    let comment = comments
+                        .iter_mut()
+                        .find(|comment| {
+                            comment.id == *id
+                                && comment.cwd == review.cwd
+                                && comment.host == review.host
+                        })
+                        .context("Unknown comment in this project")?;
+                    comment.resolved = !reopen;
+                }
+            }
             Action::App { name, file, url } => {
                 let name = name.trim();
                 let name = if name.eq_ignore_ascii_case("chrome") {
@@ -837,7 +878,7 @@ impl Workspace {
                 pane.title = name.to_owned();
                 pane.launch = Some(Box::new(launch));
             }
-            Action::Preview { url } => {
+            Action::Preview { url } | Action::Browser { url } => {
                 let origin = self
                     .pane(&key)
                     .context("Unknown preview source")?
@@ -855,11 +896,25 @@ impl Workspace {
                     parsed.host_str(),
                     Some("localhost" | "127.0.0.1" | "0.0.0.0" | "[::1]")
                 );
-                ensure!(
-                    origin == "local" || local_service,
-                    "Use the remote server's loopback URL"
-                );
-                let via = (origin != "local").then_some(origin);
+                let via = if matches!(request.command, Action::Browser { .. }) {
+                    ensure!(
+                        parsed.scheme() == "https"
+                            && parsed.domain().is_some_and(|domain| {
+                                let name = domain.trim_end_matches('.');
+                                name.contains('.')
+                                    && !name.ends_with(".localhost")
+                                    && !name.ends_with(".local")
+                            }),
+                        "Use a named HTTPS website. For loopback use preview."
+                    );
+                    None
+                } else {
+                    ensure!(
+                        origin == "local" || local_service,
+                        "Use the remote server's loopback URL"
+                    );
+                    (origin != "local").then_some(origin)
+                };
                 if let Some(id) = self.matching_sibling(&key, |pane| {
                     pane.kind == Kind::Browser && pane.via == via && pane.value == *url
                 }) {
@@ -1079,6 +1134,51 @@ mod tests {
         )?)?;
         next.validate()?;
         *state = next;
+        Ok(())
+    }
+
+    #[test]
+    fn comments_survive_the_review_and_only_open_feedback_is_shared_in_its_space() -> Result<()> {
+        let mut state = Workspace::new("/project");
+        let agent = state.selected().id.clone();
+        let hash = "b".repeat(64);
+        let add = |line| {
+            [
+                "comment",
+                "Unstaged",
+                "-old.rs",
+                hash.as_str(),
+                "old",
+                line,
+                "- keep this branch",
+            ]
+        };
+        assert!(run(&mut state, &add("8")).is_err());
+        run(&mut state, &["tab", "review"])?;
+        assert!(run(&mut state, &add("0")).is_err());
+        run(&mut state, &add("8"))?;
+        let id = state.spaces[0].comments[0].id.clone();
+        let review = state.selected().id.clone();
+        run(&mut state, &["close", &review])?;
+        let mut state: Workspace = serde_json::from_slice(&serde_json::to_vec(&state)?)?;
+        let note = &state.inspect(&agent)?["review_comments"][0];
+        assert_eq!(note["hash"], hash);
+        assert_eq!(note["side"], "old");
+        assert_eq!(note["line"], 8);
+        run(&mut state, &["space", "review"])?;
+        assert_eq!(
+            state.inspect(&state.selected().id)?["review_comments"],
+            serde_json::json!([])
+        );
+        assert!(run(&mut state, &["resolve", &id]).is_err());
+        run(&mut state, &["--from", &agent, "tab", "review"])?;
+        run(&mut state, &["resolve", &id])?;
+        assert_eq!(
+            state.inspect(&agent)?["review_comments"],
+            serde_json::json!([])
+        );
+        run(&mut state, &["resolve", &id, "--reopen"])?;
+        assert_eq!(state.inspect(&agent)?["review_comments"][0]["id"], id);
         Ok(())
     }
 
