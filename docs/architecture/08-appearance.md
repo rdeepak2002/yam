@@ -1,6 +1,6 @@
 # 08 · Live appearance
 
-The default IntelliJ style follows the Mac. Settings stores the style independently from System, Light or Dark mode. An appearance observer responds to a system change. A single observable palette supplies the title bar, tabs, lists, editor and Ghostty. VS Code uses square edges, divided tabs, a top selection rule and its own palettes. The diff preserves its review colors in both modes.
+The default is IntelliJ Light. System mode follows the Mac. Settings stores the style independently from System, Light or Dark mode. An appearance observer responds to a system change. A single observable palette supplies the title bar, tabs, lists, editor and Ghostty. VS Code uses square edges, divided tabs, a top selection rule and its own palettes. The diff preserves its review colors in both modes.
 
 ```mermaid
 flowchart LR

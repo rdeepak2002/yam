@@ -163,8 +163,17 @@ final class EmbeddedWindow: NSView {
             } else { connect() }
             if workspace?.state?.pane.id == pane.id { workspace?.focusView(pane.id) }
         } else {
+            checkpoint()
             suspend()
         }
+    }
+
+    // A navigation may have completed between the last sample and a tab
+    // switch or quit. Read it while the original window is still available.
+    private func checkpoint() {
+        guard stream != nil, let source, windowFrame(source.window) != nil else { return }
+        updateDocument()
+        try? checkTab()
     }
 
     func followWorkspace(_ parent: NSWindow) {
@@ -451,9 +460,9 @@ final class EmbeddedWindow: NSView {
         display.sampleBufferRenderer.flush()
     }
 
-    func stop() {
+    func stop(preserving: Bool) {
         guard !stopped else { return }
-        if stream != nil { try? checkTab() }
+        if preserving { checkpoint() }
         stopped = true
         route?.stop()
         suspend()

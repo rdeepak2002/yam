@@ -41,7 +41,8 @@ fn initialize(root: &Path) -> Result<Workspace> {
             .map(|path| path.to_string_lossy().into_owned())
             .unwrap_or_else(|| "~".into())
     });
-    let state = Workspace::new(&cwd);
+    let mut state = Workspace::new(&cwd);
+    state.set_first_panel(&root.join("settings.json"))?;
     save(root, &state)?;
     Ok(state)
 }
@@ -70,9 +71,14 @@ fn apply(root: &Path, state: &mut Workspace, line: &str) -> Result<bool> {
         return Ok(false);
     }
     let mut request = Request::try_parse_from(std::iter::once("yam".to_string()).chain(args))?;
-    request.set_browser_default(&root.join("settings.json"));
+    request.set_defaults(&root.join("settings.json"));
     let mut next = state.clone();
     next.apply(&request)?;
+    if matches!(request.command, crate::workspace::Action::Close { .. })
+        && !state.spaces.iter().any(|s| s.id == next.active)
+    {
+        next.set_first_panel(&root.join("settings.json"))?;
+    }
     if next == *state {
         return Ok(false);
     }
@@ -219,6 +225,54 @@ pub fn client(root: &Path, args: &[String]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::workspace::Kind;
+
+    #[test]
+    fn selector_fills_the_same_split_and_switching_keeps_an_active_session() -> Result<()> {
+        let folder = tempfile::tempdir()?;
+        let root = folder.path();
+        let settings = root.join("settings.json");
+        fs::write(&settings, r#"{"defaultPanel":"selector"}"#)?;
+        let mut state = initialize(root)?;
+        assert_eq!(state.selected().kind, Kind::Selector);
+        apply(
+            root,
+            &mut state,
+            r#"["choose","shell","--ssh","builder","--cwd","/work"]"#,
+        )?;
+        let original = state.selected().clone();
+        apply(root, &mut state, r#"["split","--default-panel","--down"]"#)?;
+        let mut state = load(root)?;
+        assert_eq!(state.selected().kind, Kind::Selector);
+        apply(root, &mut state, r#"["choose","codex"]"#)?;
+        assert_eq!(state.selected().host, "builder");
+        assert_eq!(state.selected().cwd, "/work");
+        let agent = state.selected().clone();
+        fs::write(
+            &settings,
+            r#"{"defaultPanel":"browser","browserURL":"https://example.org/"}"#,
+        )?;
+        apply(root, &mut state, r#"["choose","browser"]"#)?;
+        assert_eq!(state.selected().host, "local");
+        assert_eq!(state.selected().value, "https://example.org/");
+        assert_eq!(state.pane(&original.id), Some(&original));
+        assert_eq!(state.pane(&agent.id), Some(&agent));
+        assert_eq!(state.spaces[0].tabs[1].active, agent.id);
+        assert!(apply(root, &mut state, r#"["choose","shell"]"#).is_err());
+        apply(root, &mut state, r#"["space","--default-panel"]"#)?;
+        assert_eq!(state.selected().kind, Kind::Browser);
+        fs::write(
+            &settings,
+            r#"{"defaultPanel":"editor","editor":{"custom":true,"program":"nvim","arguments":"."}}"#,
+        )?;
+        apply(root, &mut state, r#"["tab","--default-panel"]"#)?;
+        assert_eq!(state.selected().kind, Kind::Tool);
+        assert_eq!(
+            serde_json::from_str::<Value>(&state.selected().value)?["arguments"],
+            "."
+        );
+        Ok(())
+    }
 
     #[test]
     fn only_new_unaddressed_browser_panes_inherit_a_homepage() -> Result<()> {
@@ -240,6 +294,12 @@ mod tests {
             r#"["split","browser","--value","https://example.com/"]"#,
         )?;
         assert_eq!(state.selected().value, "https://example.com/");
+        fs::write(&path, "{}")?;
+        apply(root.path(), &mut state, r#"["tab","browser"]"#)?;
+        assert_eq!(state.selected().value, "https://www.google.com/");
+        fs::write(&path, r#"{"browser":"chrome"}"#)?;
+        apply(root.path(), &mut state, r#"["tab","browser"]"#)?;
+        assert!(state.selected().value.is_empty());
         fs::write(&path, r#"{"browserURL":"file:///private/example"}"#)?;
         apply(root.path(), &mut state, r#"["space","browser"]"#)?;
         assert_eq!(state.selected().value, "");

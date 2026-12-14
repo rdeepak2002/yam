@@ -42,7 +42,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.alphaValue = 0.999
         window.backgroundColor = NSColor(Ink.chrome)
         window.isReleasedWhenClosed = false
-        let content = NSHostingView(rootView: PermissionGate(workspace: workspace))
+        let content = NSHostingView(rootView: Startup(workspace: workspace))
         content.sizingOptions = []
         window.contentView = content
         window.center()
@@ -66,7 +66,6 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         if ProcessInfo.processInfo.environment["YAM_PRINT_WINDOW"] != nil {
             FileHandle.standardOutput.write(Data("YAM_WINDOW=\(window.windowNumber)\n".utf8))
-            FileHandle.standardOutput.write(Data("CAPTURE=\(CGPreflightScreenCaptureAccess()) INPUT=\(AXIsProcessTrusted())\n".utf8))
         }
     }
 
@@ -147,6 +146,28 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         workspace.focus(pane.id)
     }
 
+    // Until Rust has committed a newly requested panel, keystrokes belong
+    // to the new selection. In particular, don't type j or Return into a shell.
+    private func createPanel(_ operation: String, from id: String) {
+        cancelPendingFocus()
+        workspace.create(operation)
+        let request = UUID().uuidString
+        pendingFocus = request
+        Task { [weak self] in
+            for _ in 0..<50 {
+                try? await Task.sleep(for: .milliseconds(10))
+                guard let self, pendingFocus == request else { return }
+                guard let pane = workspace.state?.pane, pane.id != id else { continue }
+                if pane.isTerminal && (window.firstResponder as? TerminalView) !== workspace.views[pane.id] { continue }
+                if window.isKeyWindow, window.attachedSheet == nil {
+                    for key in bufferedKeys.reversed() { NSApp.postEvent(key, atStart: true) }
+                }
+                break
+            }
+            if self?.pendingFocus == request { self?.cancelPendingFocus() }
+        }
+    }
+
     private func cancelPendingFocus() {
         pendingFocus = nil
         bufferedKeys.removeAll()
@@ -179,6 +200,8 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return false
         }
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        if state.pane.type == "selector", mods.isEmpty, !(window.firstResponder is NSTextView),
+           workspace.handlePanelKey(key, code: event.keyCode, in: state.pane) { return true }
         if let editor = window.firstResponder as? CodeTextView, let model = editor.model {
             if key == "b", mods == .command { model.run(.definition); return true }
             if event.keyCode == 98, mods == .option { model.run(.references); return true }
@@ -203,10 +226,14 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
         }
         guard mods.contains(.command), !mods.contains(.control) else { return false }
+        if mods == [.command, .shift] {
+            if key == "r" { workspace.rename(state.space.id, state.space.name); return true }
+            if key == "w" { workspace.close(state.space.id); return true }
+        }
         if ["n", "t", "d"].contains(key) {
             let operation = key == "n" ? "space" : key == "t" ? "tab" : mods.contains(.shift) ? "down" : "split"
             if mods.contains(.option) { workspace.chooser = operation }
-            else { workspace.create(operation) }
+            else { createPanel(operation, from: state.pane.id) }
             return true
         }
         if mods == [.command, .shift], key == "e" || key == "g" {

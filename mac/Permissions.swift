@@ -19,9 +19,9 @@ struct PermissionGate: View {
                         #if YAM_TEST_DENIAL
                         Text("Setup preview · Simulated system and permissions").foregroundStyle(Ink.amber)
                         #endif
-                        Text("Set up YAM").font(.system(size: 24, weight: .semibold))
+                        Text("Permissions for live panels").font(.system(size: 24, weight: .semibold))
                         Text(system.ready
-                             ? "Allow the permissions below to open your workspace. YAM checks again automatically."
+                             ? "YAM needs these permissions to embed apps. Choose Allow for each one before opening your workspace. You can revoke access in System Settings → Privacy & Security."
                              : "Review macOS compatibility before opening your workspace.")
                             .foregroundStyle(Ink.muted)
                         compatibility
@@ -39,7 +39,7 @@ struct PermissionGate: View {
                                 else if plan.requested.contains(permission) {
                                     Button("Open Settings") { permission.openSystemSettings() }
                                 } else {
-                                    Button("Allow…") { Task { await request(permission) } }.disabled(asking != nil)
+                                    Button("Allow…") { Task { await request(permission) } }.disabled(asking != nil || !system.ready)
                                 }
                             }.padding(14).background(Ink.base, in: RoundedRectangle(cornerRadius: 9))
                         }
@@ -79,11 +79,6 @@ struct PermissionGate: View {
                 if system.ready && plan.requiresRelaunch && plan.required.allSatisfy(allowed.contains) && asking == nil && launchError == nil {
                     relaunch()
                     return
-                }
-                if system.ready, let first = plan.next, asking == nil && NSApp.isActive {
-                    // Show the purpose of the request before macOS presents its dialog.
-                    do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
-                    if NSApp.isActive && plan.next == first { await request(first) }
                 }
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
             }

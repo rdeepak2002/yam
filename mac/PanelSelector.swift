@@ -1,0 +1,168 @@
+import SwiftUI
+
+enum PanelOption: String, CaseIterable {
+    case shell, browser, editor, review, codex, claude, pi, window, preset
+
+    var title: String {
+        switch self {
+        case .shell: "Terminal"
+        case .browser: "Browser"
+        case .editor: "Editor"
+        case .review: "Changes (Diff)"
+        case .codex: "Codex"
+        case .claude: "Claude Code"
+        case .pi: "Pi"
+        case .window: "Window or Chrome Tab…"
+        case .preset: "More Presets…"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .shell: "terminal"
+        case .browser: "globe"
+        case .editor: "doc.text"
+        case .review: "arrow.triangle.branch"
+        case .codex: "hexagon"
+        case .claude: "sun.max"
+        case .pi: "pi"
+        case .window: "macwindow"
+        case .preset: "slider.horizontal.3"
+        }
+    }
+}
+
+extension Settings {
+    var options: [PanelOption] {
+        // Keep the user's order on upgrade. Append any new entries once.
+        var seen = Set<PanelOption>()
+        let saved = (panelOrder ?? []).compactMap(PanelOption.init(rawValue:))
+        return (saved + PanelOption.allCases).filter { seen.insert($0).inserted }
+    }
+}
+
+extension Workspace {
+    func selectPanel(_ option: PanelOption, in pane: Node) {
+        switch option {
+        case .review:
+            openReview(from: pane)
+        case .window, .preset:
+            chooserTarget = pane.id
+            chooser = option == .window ? "attach-choose" : "choose"
+        default:
+            send(["--from", pane.id, "choose", option.rawValue])
+        }
+    }
+
+    func handlePanelKey(_ key: String, code: UInt16, in pane: Node) -> Bool {
+        let items = settings.options
+        let selected = selectorChoices[pane.id] ?? items[0]
+        if code == 36 || code == 76 {
+            selectPanel(selected, in: pane)
+            return true
+        }
+        let offset: Int
+        if code == 125 || key == "j" { offset = 1 }
+        else if code == 126 || key == "k" { offset = -1 }
+        else { return false }
+        let index = items.firstIndex(of: selected) ?? 0
+        selectorChoices[pane.id] = items[(index + offset + items.count) % items.count]
+        return true
+    }
+}
+
+struct PanelSelector: View {
+    @ObservedObject var workspace: Workspace
+    let pane: Node
+
+    var body: some View {
+        let options = workspace.settings.options
+        let choice = workspace.selectorChoices[pane.id] ?? options[0]
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack {
+                        Text("Choose a panel").font(.headline)
+                        Spacer()
+                        ToolButton("slider.horizontal.3", "Customize Panel Order") { workspace.showSettings(.panels) }
+                    }.padding(.horizontal, 8).padding(.bottom, 7)
+                    ForEach(options, id: \.self) { option in
+                        let selected = choice == option
+                        ActionRow(icon: option.icon, name: option.title, hint: selected ? "↩" : "",
+                                  selected: selected, color: selected ? Ink.accent : Ink.muted) {
+                            workspace.selectPanel(option, in: pane)
+                        }.id(option)
+                    }
+                    Divider().padding(.vertical, 7)
+                    Text("↑ ↓  or  J K  to move     ↩  to open")
+                        .font(.caption).foregroundStyle(Ink.muted).padding(.horizontal, 8)
+                }.padding(12).frame(maxWidth: 315).frame(maxWidth: .infinity)
+            }.defaultScrollAnchor(.center, for: .alignment)
+                .onChange(of: choice) { proxy.scrollTo(choice) }
+        }.font(.system(size: 13)).foregroundStyle(Ink.text).background(Ink.base)
+    }
+}
+
+struct SwitchToBrowser: View {
+    @ObservedObject var workspace: Workspace
+    let node: Node
+
+    var body: some View {
+        ToolButton("globe", "Switch to Browser · Keep terminal in the next tab", size: 22) {
+            workspace.selectPanel(.browser, in: node)
+        }
+    }
+}
+
+struct DefaultPanelPicker: View {
+    @ObservedObject var workspace: Workspace
+    var body: some View {
+        Picker("New panels", selection: Binding(get: { workspace.settings.defaultPanel ?? "selector" },
+                                                set: { workspace.settings.defaultPanel = $0 })) {
+            Text("Panel selector").tag("selector")
+            ForEach(PanelOption.allCases.filter { ![.window, .preset, .review].contains($0) }, id: \.self) { option in
+                Text(option.title).tag(option.rawValue)
+            }
+        }
+    }
+}
+
+struct PanelPreferences: View {
+    @ObservedObject var workspace: Workspace
+
+    var body: some View {
+        let options = workspace.settings.options
+        VStack(alignment: .leading, spacing: 9) {
+            DefaultPanelPicker(workspace: workspace)
+            Text("Applies to new spaces, tabs and splits. Hold Option with a creation shortcut to choose a preset instead.")
+                .foregroundStyle(Ink.muted).font(.callout).fixedSize(horizontal: false, vertical: true)
+            Divider()
+            HStack {
+                Text("Selector order").fontWeight(.medium)
+                Spacer()
+                Button("Reset Order") {
+                    workspace.settings.panelOrder = nil
+                    workspace.selectorChoices.removeAll()
+                }.disabled(options == PanelOption.allCases)
+            }
+            ForEach(Array(options.enumerated()), id: \.element) { index, item in
+                HStack {
+                    Image(systemName: item.icon).frame(width: 21).foregroundStyle(Ink.muted)
+                    Text(item.title)
+                    Spacer()
+                    if index == 0 { Text("Selected first").font(.caption).foregroundStyle(Ink.muted) }
+                    ForEach([-1, 1], id: \.self) { delta in
+                        let direction = delta < 0 ? "up" : "down"
+                        let available = options.indices.contains(index + delta)
+                        ToolButton("chevron." + direction, "Move \(item.title) \(direction)", size: 22) {
+                            var updated = options
+                            updated.swapAt(index, index + delta)
+                            workspace.settings.panelOrder = updated.map(\.rawValue)
+                            workspace.selectorChoices.removeAll()
+                        }.disabled(!available).opacity(available ? 1 : 0.25)
+                    }
+                }
+            }
+        }.padding(5)
+    }
+}

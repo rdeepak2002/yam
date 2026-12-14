@@ -146,8 +146,10 @@ struct WorkspaceView: View {
                     Button(space.name) { workspace.focus(space.id) }
                 }
                 Divider()
-                Button("New Space…") { workspace.chooser = "space" }
-                Button("Rename Space…") { workspace.rename(state.space.id, state.space.name) }
+                Button("New Space    ⌘N") { workspace.create("space") }
+                Button("New Space with Preset…    ⌥⌘N") { workspace.chooser = "space" }
+                Button("Rename Space…    ⇧⌘R") { workspace.rename(state.space.id, state.space.name) }
+                Button("Close Space    ⇧⌘W") { workspace.close(state.space.id) }
             } label: {
                 Text(state.space.name).fontWeight(.medium).lineLimit(1).truncationMode(.tail).frame(maxWidth: 210, alignment: .leading)
             }.menuStyle(.borderlessButton).fixedSize()
@@ -213,7 +215,10 @@ struct WorkspaceView: View {
             HStack(spacing: 3) {
                 Text("Spaces").fontWeight(.semibold)
                 Spacer()
-                ToolButton("plus", "New Space with Preset  ⌥⌘N") { workspace.chooser = "space" }
+                ToolButton("plus", "New Space  ⌘N\nChoose Preset  ⌥⌘N") {
+                    if NSEvent.modifierFlags.contains(.option) { workspace.chooser = "space" }
+                    else { workspace.create("space") }
+                }
             }.frame(height: 35).padding(.leading, 8).padding(.trailing, 3)
             ScrollView {
                 VStack(alignment: .leading, spacing: 3) {
@@ -345,8 +350,8 @@ struct SpaceRow: View {
             }.padding(.trailing, 6)
                 .reorderHandle(space.id, in: workspace.state?.spaces.map(\.id) ?? [], order: order, workspace: workspace)
                 .contextMenu {
-                    Button("Rename Space…") { workspace.rename(space.id, space.name) }
-                    Button("Close Space") { workspace.close(space.id) }
+                    Button("Rename Space…    ⇧⌘R") { workspace.rename(space.id, space.name) }
+                    Button("Close Space    ⇧⌘W") { workspace.close(space.id) }
                 }
             if expanded {
                 ForEach(space.tabs) { tab in

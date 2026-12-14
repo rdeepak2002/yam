@@ -1,6 +1,6 @@
 import AppKit
 
-let source = URL(fileURLWithPath: "assets/yam.svg")
+let source = URL(fileURLWithPath: "docs/yam.svg")
 let folder = URL(fileURLWithPath: ".build/YAM.iconset", isDirectory: true)
 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 guard let image = NSImage(contentsOf: source) else { fatalError("Unable to read the YAM symbol") }

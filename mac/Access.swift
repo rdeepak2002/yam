@@ -8,9 +8,9 @@ enum Permission: String, CaseIterable, Identifiable {
     var id: Self { self }
     var reason: String {
         switch self {
-        case .screen: "Display live windows you attach to panes. YAM requests video frames for those windows and does not record audio."
-        case .accessibility: "Fit the selected window to its pane and send it your clicks, drags, scrolls and keyboard shortcuts."
-        case .chrome: "Show and control the Chrome tab you choose. YAM may launch Google Chrome in the background to check access."
+        case .screen: "macOS grants screen access. YAM uses it to list windows and show a live view of the ones you attach. YAM doesn’t save a video or capture audio."
+        case .accessibility: "macOS allows control of other apps. YAM uses this to fit attached windows to their panels and send your clicks, drags and keystrokes to the app you’re using."
+        case .chrome: "This lets YAM control Chrome, including reading open tab titles and URLs. YAM uses them to list tabs, display the one you choose and reopen saved pages. Chrome may start in the background."
         }
     }
     var settingsID: String {

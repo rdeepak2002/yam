@@ -12,6 +12,7 @@ fn id() -> String {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
+    Selector,
     Shell,
     Codex,
     Claude,
@@ -37,6 +38,9 @@ impl Kind {
 pub struct Preset {
     #[arg(value_enum)]
     kind: Option<Kind>,
+    /// Use the desktop's current new-panel preference.
+    #[arg(long, conflicts_with = "kind")]
+    default_panel: bool,
     #[arg(long)]
     ssh: Option<String>,
     #[arg(long, conflicts_with = "ssh")]
@@ -62,34 +66,86 @@ pub struct Request {
     pub command: Action,
 }
 
-impl Request {
-    pub fn set_browser_default(&mut self, settings: &Path) {
-        let (Action::Split(preset) | Action::Tab(preset) | Action::Space(preset)) =
-            &mut self.command
-        else {
-            return;
-        };
-        if preset.kind != Some(Kind::Browser) || preset.value.is_some() {
-            return;
-        }
-        #[derive(Deserialize)]
-        struct Defaults {
-            #[serde(rename = "browserURL")]
-            address: String,
-        }
-        let Some(address) = std::fs::read(settings)
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PanelSettings {
+    default_panel: Option<Kind>,
+    #[serde(rename = "browserURL")]
+    browser_url: Option<String>,
+    browser: Option<String>,
+    editor: Option<serde_json::Value>,
+}
+
+impl PanelSettings {
+    fn load(path: &Path) -> Self {
+        std::fs::read(path)
             .ok()
-            .and_then(|bytes| serde_json::from_slice::<Defaults>(&bytes).ok())
-            .and_then(|d| url::Url::parse(&d.address).ok())
-        else {
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    }
+
+    fn configure(self, preset: &mut Preset, choosing: bool) {
+        if preset.default_panel {
+            preset.kind = Some(match self.default_panel {
+                Some(
+                    kind @ (Kind::Shell
+                    | Kind::Browser
+                    | Kind::Editor
+                    | Kind::Codex
+                    | Kind::Claude
+                    | Kind::Pi),
+                ) => kind,
+                _ => Kind::Selector,
+            });
+        }
+        if preset.value.is_some() {
             return;
-        };
-        if matches!(address.scheme(), "http" | "https")
+        }
+        if preset.kind == Some(Kind::Editor)
+            && (choosing || preset.default_panel)
+            && let Some(editor) = self.editor
+            && editor["custom"] == true
+            && let Some(program) = editor["program"].as_str().filter(|s| !s.trim().is_empty())
+        {
+            preset.kind = Some(Kind::Tool);
+            preset.name = Some(program.to_string());
+            preset.value = Some(
+                serde_json::json!({
+                    "program": program, "arguments": editor["arguments"].as_str().unwrap_or("")
+                })
+                .to_string(),
+            );
+        }
+        if preset.kind == Some(Kind::Browser)
+            && let Some(address) = self
+                .browser_url
+                .or_else(|| {
+                    (self.browser.as_deref() != Some("chrome"))
+                        .then(|| "https://www.google.com/".into())
+                })
+                .and_then(|v| url::Url::parse(&v).ok())
+            && matches!(address.scheme(), "http" | "https")
             && address.has_host()
             && address.username().is_empty()
             && address.password().is_none()
         {
             preset.value = Some(address.into());
+        }
+    }
+}
+
+impl Request {
+    pub fn set_defaults(&mut self, path: &Path) {
+        let choosing = matches!(self.command, Action::Choose(_));
+        let (Action::Split(preset)
+        | Action::Tab(preset)
+        | Action::Space(preset)
+        | Action::Choose(preset)) = &mut self.command
+        else {
+            return;
+        };
+        if preset.default_panel || preset.kind == Some(Kind::Browser) || choosing {
+            PanelSettings::load(path).configure(preset, choosing);
         }
     }
 }
@@ -112,6 +168,8 @@ pub enum Action {
     Space(Preset),
     Tab(Preset),
     Split(Preset),
+    /// Fill a selector, or switch a terminal to a browser and keep it in an adjacent tab.
+    Choose(Preset),
     Focus {
         id: String,
     },
@@ -437,6 +495,24 @@ impl Workspace {
         }
     }
 
+    // Only a brand-new workspace uses this preference. Restoring a snapshot
+    // must never start another agent, even if the user changed the default.
+    pub fn set_first_panel(&mut self, settings: &Path) -> Result<()> {
+        let options = PanelSettings::load(settings);
+        if options.default_panel.is_none() {
+            return Ok(());
+        }
+        let mut preset = Preset {
+            default_panel: true,
+            ..Default::default()
+        };
+        options.configure(&mut preset, true);
+        let pane = Pane::from_preset(&preset, Some(self.selected()))?;
+        self.spaces[0].tabs[0] = Tab::new(pane);
+        self.spaces[0].active = self.spaces[0].tabs[0].id.clone();
+        Ok(())
+    }
+
     pub fn validate(&self) -> Result<()> {
         ensure!(
             self.version == 1,
@@ -727,9 +803,21 @@ impl Workspace {
                 let id = self.selected().id.clone();
                 self.pane_mut(&id)?.via = via;
             }
-            Action::Space(preset) | Action::Tab(preset) | Action::Split(preset) => {
+            Action::Choose(preset)
+            | Action::Space(preset)
+            | Action::Tab(preset)
+            | Action::Split(preset) => {
                 self.focus(&key)?;
                 let mut pane = Pane::from_preset(preset, Some(self.selected()))?;
+                let choosing = matches!(request.command, Action::Choose(_));
+                let keep = self.selected().kind.is_terminal() && pane.kind == Kind::Browser;
+                if choosing {
+                    ensure!(
+                        self.selected().kind == Kind::Selector || keep,
+                        "Choose a new panel or switch a terminal to a browser"
+                    );
+                    ensure!(pane.kind != Kind::Selector, "Select a panel type");
+                }
                 let space = self
                     .spaces
                     .iter_mut()
@@ -753,9 +841,29 @@ impl Workspace {
                     if pane.kind == Kind::Review && !pane.value.is_empty() {
                         self.pane_mut(&target)?.value = pane.value;
                     }
+                    if choosing {
+                        self.close(&key)?;
+                    }
                     return self.focus(&target);
                 }
                 match request.command {
+                    Action::Choose(_) => {
+                        let index = space
+                            .tabs
+                            .iter()
+                            .position(|t| t.id == space.active)
+                            .unwrap();
+                        let tab = &mut space.tabs[index];
+                        let Some(Layout::Leaf(target)) = tab.root.find_mut(&key) else {
+                            bail!("Panel closed")
+                        };
+                        tab.active.clone_from(&pane.id);
+                        let previous = std::mem::replace(target, pane);
+                        if keep {
+                            space.tabs.insert(index + 1, Tab::new(previous));
+                        }
+                    }
+
                     Action::Space(_) => {
                         let automatic = pane.name.is_empty();
                         let name = if automatic {

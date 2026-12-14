@@ -67,6 +67,7 @@ struct Node: Decodable, Identifiable {
             return title
         }
         switch type {
+        case "selector": return "New Panel"
         case "shell": return "Terminal"
         case "editor": return ((source.isEmpty ? directory : source) as NSString).lastPathComponent
         case "review":
@@ -78,6 +79,7 @@ struct Node: Decodable, Identifiable {
     }
     var symbol: String {
         switch type {
+        case "selector": "square.grid.2x2"
         case "codex": "hexagon"
         case "claude": "sun.max"
         case "pi": "pi"
@@ -204,6 +206,7 @@ final class Workspace: ObservableObject {
     let mobile = MobileSharing()
     enum Section: String, CaseIterable {
         case general = "General"
+        case panels = "Panels"
         case appearance = "Appearance"
         case machines = "Machines"
         case notifications = "Notifications"
@@ -212,6 +215,7 @@ final class Workspace: ObservableObject {
         var icon: String {
             switch self {
             case .general: "gearshape"
+            case .panels: "rectangle.split.2x1"
             case .appearance: "paintpalette"
             case .machines: "desktopcomputer"
             case .notifications: "bell"
@@ -260,7 +264,9 @@ final class Workspace: ObservableObject {
     @Published var sidebarWidth: CGFloat = 222 { didSet { scheduleLayoutSave() } }
     @Published var collapsed = Set<String>() { didSet { scheduleLayoutSave() } }
     @Published var zoom: String? { didSet { scheduleLayoutSave() } }
-    @Published var chooser: String?
+    @Published var selectorChoices = [String: PanelOption]()
+    var chooserTarget: String?
+    @Published var chooser: String? { didSet { if chooser == nil { chooserTarget = nil } } }
     @Published var modifier: NSEvent.ModifierFlags = []
     @Published var searching = false
     @Published var banner: Node?
@@ -404,6 +410,7 @@ final class Workspace: ObservableObject {
         }
         connections = connections.filter { ids.contains($0.key) }
         mobile.retain(ids)
+        selectorChoices = selectorChoices.filter { ids.contains($0.key) }
         agents = agents.filter { ids.contains($0.key) }
         for (id, view) in views where !ids.contains(id) { release(view) }
         if let leases = settings.leases, leases.keys.contains(where: { !ids.contains($0) }) {
@@ -487,7 +494,8 @@ final class Workspace: ObservableObject {
     func focusView(_ id: String) {
         DispatchQueue.main.async { [weak self] in
             guard self?.state?.pane.id == id, let view = self?.views[id], let window = view.window else { return }
-            if let terminal = view as? TerminalView { window.makeFirstResponder(terminal) }
+            if self?.state?.pane.type == "selector" { window.makeFirstResponder(nil) }
+            else if let terminal = view as? TerminalView { window.makeFirstResponder(terminal) }
             else if let editor = self?.editors[id] { editor.focusEditor() }
             else if let browser = view as? BrowserView { window.makeFirstResponder(browser.web) }
             else if let embedded = view as? EmbeddedWindow { window.makeFirstResponder(embedded) }
@@ -517,9 +525,13 @@ final class Workspace: ObservableObject {
     func toggle(_ name: String) { sidebar = sidebar == name ? nil : name }
 
     func create(_ operation: String, _ args: [String] = []) {
+        create(operation, args, from: chooserTarget)
         chooser = nil
+    }
+
+    func create(_ operation: String, _ args: [String] = [], from id: String?) {
         let prefix = operation == "down" ? ["split", "--down"] : [operation]
-        send(prefix + args)
+        send((id.map { ["--from", $0] } ?? []) + prefix + (args.isEmpty ? ["--default-panel"] : args))
     }
 
     func rename(_ id: String, _ name: String) {
@@ -552,10 +564,16 @@ final class Workspace: ObservableObject {
             return
         }
         let dirty = documents.filter(\.dirty)
-        if !dirty.isEmpty || panes.contains(where: \.isTerminal) {
+        let space = state.spaces.first { $0.id == id }
+        let confirm = space == nil ? settings.confirmClose == true : settings.confirmSpaceClose != false
+        if !dirty.isEmpty || confirm {
             let alert = NSAlert()
             alert.messageText = "Close \(panes.count == 1 ? panes[0].display : "\(panes.count) panes")?"
             var reasons: [String] = []
+            if let space {
+                alert.messageText = "Close space “\(space.name)”?"
+                reasons.append("This closes every tab and panel in the space (\(panes.count) total).")
+            }
             if panes.contains(where: \.isTerminal) { reasons.append("Closing ends the selected terminal sessions. Quitting YAM keeps them running.") }
             if !dirty.isEmpty { reasons.append("Unsaved edits will be discarded in " + dirty.map { $0.pane.display }.joined(separator: ", ") + ".") }
             alert.informativeText = reasons.joined(separator: "\n")
@@ -568,12 +586,13 @@ final class Workspace: ObservableObject {
     }
 
     private func release(_ view: NSView) {
-        (view as? BrowserView)?.stop()
-        (view as? EmbeddedWindow)?.stop()
+        (view as? BrowserView)?.stop(preserving: stopping)
+        (view as? EmbeddedWindow)?.stop(preserving: stopping)
     }
 
     func stop() {
         stopping = true
+        guard state != nil || process.isRunning else { return }
         mobile.stop()
         themeRunner.stop()
         saveLayoutTask?.cancel()

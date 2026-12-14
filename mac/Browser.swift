@@ -88,7 +88,8 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate {
     }
     required init?(coder: NSCoder) { nil }
 
-    func stop() {
+    func stop(preserving: Bool) {
+        if preserving { recordLocation() }
         urlObserver?.invalidate()
         titleObserver?.invalidate()
         route.stop()

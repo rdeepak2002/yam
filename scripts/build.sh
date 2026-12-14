@@ -28,7 +28,7 @@ ghostty=.build/ghostty-1.4.0
 kit=$ghostty/macos/GhosttyKit.xcframework/macos-arm64
 mkdir -p "$app/MacOS" "$app/Helpers" "$app/Resources"
 cp mac/Info.plist "$app/"
-if [[ ! -e .build/YAM.icns || assets/yam.svg -nt .build/YAM.icns || scripts/icon.swift -nt .build/YAM.icns ]]; then
+if [[ ! -e .build/YAM.icns || docs/yam.svg -nt .build/YAM.icns || scripts/icon.swift -nt .build/YAM.icns ]]; then
     xcrun swift scripts/icon.swift
     iconutil --convert icns .build/YAM.iconset -o .build/YAM.icns
 fi
@@ -44,7 +44,7 @@ if [[ $name != YAM ]]; then
     plutil -replace CFBundleName -string "$name" "$app/Info.plist"
 fi
 cp "target/$mode/yam" "$app/Helpers/yam"
-cp mac/terminal.conf "$app/Resources/"
+cp docs/migrate-herdr.md mac/terminal.conf "$app/Resources/"
 cp runtime/AGENTS.md runtime/theme_host.py themes/skyport.py "$app/Resources/"
 cp -R "$ghostty"/zig-out/share/{terminfo,ghostty} "$app/Resources/"
 cp "$ghostty/LICENSE" "$app/Resources/Ghostty-LICENSE"

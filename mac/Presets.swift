@@ -18,6 +18,7 @@ struct PresetSheet: View {
     ]
     private var title: String {
         switch operation {
+        case "choose": "Choose Preset"
         case "tab": "New Tab"
         case "down": "Split Down"
         case "remote": "Connect via SSH"

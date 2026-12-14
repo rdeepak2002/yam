@@ -21,7 +21,7 @@ enum Appearance: String, CaseIterable, Codable {
 
 struct Theme: Equatable, Codable {
     var style: Style = .intellij
-    var appearance: Appearance = .system
+    var appearance: Appearance = .light
     var script: ThemeScript?
 }
 

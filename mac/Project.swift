@@ -200,8 +200,8 @@ extension Workspace {
         send(["--from", key.pane, "tab", "editor", "--value", path])
     }
 
-    func openReview() {
-        guard let pane = state?.pane else { return }
+    func openReview(from selector: Node? = nil) {
+        guard let pane = selector ?? state?.pane else { return }
         if pane.type == "review" {
             reviewRefresh += 1
             return
@@ -214,7 +214,7 @@ extension Workspace {
             do {
                 let reply = try await ProjectService(key).request("root")
                 guard openingReview == key, state?.pane.id == key.pane, let directory = reply.repo else { return }
-                send(["--from", key.pane, "tab", "review", "--cwd", directory])
+                send(["--from", key.pane, selector == nil ? "tab" : "choose", "review", "--cwd", directory])
             } catch {
                 if openingReview == key && state?.pane.id == key.pane { self.error = error.localizedDescription }
             }

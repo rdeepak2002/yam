@@ -35,11 +35,11 @@ Use **+ → Attach Window or Chrome Tab** in the title bar. For an existing Chro
 
 ![An existing Google Chrome tab with an unsaved note alongside a Ghostty terminal](docs/chrome-tab.png)
 
-For new panes and agent previews, choose **Settings → Browser**. The default is WebKit. Set an optional **Start page** for panes opened without a URL. Agent previews and restored pages keep their own addresses. Google Chrome uses the installed app in a dedicated window. Changing the default leaves existing panes alone. You can switch tabs inside an attached Chrome window. The pane remembers selected pages, their order and the active tab. YAM closes the specific tabs it created on pane close or quit. Manually opened Chrome tabs stay open.
+For new panes and agent previews, choose **Settings → General → Browser**. WebKit starts at Google by default. Chrome uses its own New Tab page. Set an optional **Start page** to override this behavior. Agent previews and restored pages keep their own addresses. Google Chrome uses the installed app in a dedicated window. Changing the default leaves existing panes alone. You can switch tabs inside an attached Chrome window. The pane remembers selected pages, their order and the active tab. YAM closes the specific tabs it created on pane close or quit. Manually opened Chrome tabs stay open.
 
 ![WebSocket live reload in the installed Google Chrome browser with a Linux terminal](docs/chrome-ssh.png)
 
-Safari and Firefox can also serve as the default browser. Both reopened the navigated route after YAM restarted and returned a successful server response when clicked. Arc uses the same installed-window path when available. It was absent from the test Mac. Native window support depends on each browser’s accessibility information and handling of external URLs. Chrome has separate tab-level support.
+Safari and Firefox can also serve as the default browser. Both reopened the navigated route after YAM restarted and returned a successful server response when clicked. Arc uses the same installed-window path when available. Its bundle was detected after installation. A live Arc session still needs verification. Native window support depends on each browser’s accessibility information and handling of external URLs. Chrome has separate tab-level support.
 
 ![Installed Safari and Firefox after a restart with Ghostty showing a local test run](docs/safari-firefox.png)
 
@@ -56,7 +56,9 @@ dist/YAM.app/Contents/MacOS/YAM
 
 YAM has been tested on Apple silicon with macOS 26.5.2. On other versions that meet the macOS 15 minimum, setup names your macOS version and explains which features may behave differently. **Continue anyway** applies once unless you choose to remember this version.
 
-Startup checks Screen Recording and Accessibility before opening a workspace. When Google Chrome is installed, it also checks Automation before starting. Chrome may start in the background for this check. The setup screen explains why each permission is needed and offers System Settings and Relaunch. [Permission details](docs/architecture/05-permissions.md)
+On first launch, choose a theme, default panel, browser, start page, editor and agent notifications. You can preview or copy the [Herdr migration prompt](docs/migrate-herdr.md) here or in Settings → General. It asks a local agent to plan a copy and fork supported conversations while keeping Herdr intact. YAM never imports anything just by opening setup.
+
+After onboarding, startup checks Screen Recording and Accessibility before opening a workspace. When Google Chrome is installed, it also checks Automation before starting. Chrome may start in the background for this check. The setup screen explains why each permission is needed and offers System Settings and Relaunch. [Permission details](docs/architecture/05-permissions.md)
 
 <details>
 <summary>See the simulated compatibility notice and permission setup</summary>
@@ -65,7 +67,7 @@ Startup checks Screen Recording and Accessibility before opening a workspace. Wh
 
 </details>
 
-**Settings → Appearance** offers IntelliJ (default) and VS Code styles. Follow the system or select Light or Dark. Open editors and Ghostty terminals update in place. See [live appearance](docs/architecture/08-appearance.md).
+**Settings → Appearance** offers IntelliJ (default) and VS Code styles. The default is Light. Choose Dark or System to follow the Mac. Open editors and Ghostty terminals update in place. See [live appearance](docs/architecture/08-appearance.md).
 
 **Skyport** is a working [Python theme](docs/themes.md). Switch spaces for a new landscape. Agent balloons flag attention requests. The train button runs Python and the native renderer animates the scene.
 
@@ -74,7 +76,11 @@ Startup checks Screen Recording and Accessibility before opening a workspace. Wh
   <img src="docs/gallery/skyport-light.gif" alt="Skyport’s moving railway over a live Rust mixer, test run and source editor">
 </picture>
 
-YAM starts with a Ghostty terminal in the launch folder. Use ⌘N for a space, ⌘T for a tab, ⌘D for a right split or ⇧⌘D for a downward split. Add Option to pick a preset. Switch spaces with ⌘1–9, tabs with ⌥1–9 and panes with ⌘[ or ⌘]. Drag a divider to resize. Select shell output and use ⌘C to copy. Hold Shift while dragging to select locally inside a mouse-aware terminal program. Quit preserves running tmux sessions, the last WebKit address, the workspace layout and each pane’s launch details. Closing a terminal ends its session.
+New panels open a selector. Press Return for Terminal (Ghostty), or use ↑/↓ or J/K and Return. Choose **Settings → Panels** to reorder choices or skip the list with another default. The globe in a terminal header opens your chosen browser in place and keeps the terminal running in the next tab.
+
+Use ⇧⌘R to rename and ⇧⌘W to close a space. ⌘W closes only the current panel. In **Settings → General**, panel and tab confirmation defaults to off, and space confirmation defaults to on. Unsaved editor changes always trigger a warning.
+
+Use ⌘N for a space, ⌘T for a tab, ⌘D for a right split or ⇧⌘D for a downward split. Add Option to pick a preset. Switch spaces with ⌘1–9, tabs with ⌥1–9 and panes with ⌘[ or ⌘]. Drag a divider to resize. Select shell output and use ⌘C to copy. Hold Shift while dragging to select locally inside a mouse-aware terminal program. Quit preserves running tmux sessions, the last WebKit address, the workspace layout and each pane’s launch details. Closing a terminal ends its session.
 
 If the work machine restarted, YAM restores recent terminal output and per-pane zsh or bash history. Interactive `nvim` can also restore tabs, splits, cursor position and unsaved edits. See [recovery limits and storage](docs/architecture/06-terminal-recovery.md).
 
@@ -178,40 +184,42 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 ### Project root
 
 - [ ] [`.gitignore`](.gitignore) · AI-generated <!-- 984779415fcfcc31b04475794cf6778852408c47 -->
-- [ ] [`AGENTS.md`](AGENTS.md) · AI-generated <!-- 8c5433bd9b5c7cc3918fcf194373236e8a4e4036 -->
+- [ ] [`AGENTS.md`](AGENTS.md) · AI-generated <!-- 207cc526c5b8bda23b76a4ff34b9d85f3c2aeb03 -->
 - [ ] [`Cargo.lock`](Cargo.lock) · Generated by Cargo <!-- 2a05f03178ee26837812b43f00891b2df3436cdf -->
 - [ ] [`Cargo.toml`](Cargo.toml) · AI-generated <!-- e04c6ccd9fd0ff7286cf505374fc948d3ffeccfe -->
-- [ ] [`README.md`](README.md) · AI-generated <!-- 47149517ae20fd571d9707ccb273df7a69a7659225b3fdeeed819dbcd5fbfcd0 -->
+- [ ] [`README.md`](README.md) · AI-generated <!-- 29ea3e56f3680236fc261cb9847f7deeb3265317ab2411843cb9268233f1a0a6 -->
 - [ ] [`rust-toolchain.toml`](rust-toolchain.toml) · AI-generated <!-- 773014d59100149157dabbdd4d90a492701edebe -->
-
-### assets/
-
-- [ ] [`assets/yam.svg`](assets/yam.svg) · AI-generated <!-- 2b1aaa22528b01ce029322f72a650d925d77bf8a -->
 
 ### docs/
 
+- [ ] [`docs/.nojekyll`](docs/.nojekyll) · AI-generated <!-- e69de29bb2d1d6434b8b29ae775ad8c2e48c5391 -->
 - [ ] [`docs/agent-inspection.png`](docs/agent-inspection.png) · Demo capture <!-- b03b50e889974b891f99e97487d083a5595f86fc -->
 - [ ] [`docs/chrome-ssh.png`](docs/chrome-ssh.png) · Demo capture <!-- 5bf13296123f2a68105401f402802e7f713f7739 -->
 - [ ] [`docs/chrome-tab.png`](docs/chrome-tab.png) · Demo capture <!-- a8a25ed05925fc90db5f08179140ec136265b64f -->
+- [ ] [`docs/index.html`](docs/index.html) · AI-generated <!-- 2802aa7b97114ce9a20103652e6f31b20ca6534d -->
 - [ ] [`docs/live-reload.png`](docs/live-reload.png) · Demo capture <!-- e28e0ada2c3a16118a3ed824e0e3adea133345f2 -->
+- [ ] [`docs/migrate-herdr.md`](docs/migrate-herdr.md) · AI-generated <!-- 1942967ec554e6c7b282254856c12a293c941e0b -->
 - [ ] [`docs/nvim-recovered.png`](docs/nvim-recovered.png) · Demo capture <!-- dcc9cdff289a7e4d7fd2a0a668159948ff8c403a -->
 - [ ] [`docs/remote-editor.png`](docs/remote-editor.png) · Demo capture <!-- ee4593dcd800fc66125e8e368336e453b14b93a4 -->
 - [ ] [`docs/safari-firefox.png`](docs/safari-firefox.png) · Demo capture <!-- d6b3daacc853257e018d68eb9b2cb2d242e8c7db -->
+- [ ] [`docs/site.css`](docs/site.css) · AI-generated <!-- 1d72cb8093813b7559c1e119fb0ed8ba936232eb -->
+- [ ] [`docs/site.js`](docs/site.js) · AI-generated <!-- 3229125bfac99ee2968a8590a952e8c912cf6a1b -->
 - [ ] [`docs/ssh-preview.png`](docs/ssh-preview.png) · Demo capture <!-- e16d3ffb5a2a79625a6b75883b8a1dcc3f4dfb04 -->
-- [ ] [`docs/startup.png`](docs/startup.png) · Demo capture <!-- a9fb42e6a2f604c038225ab3096e5bbaa3f95c7f -->
+- [ ] [`docs/startup.png`](docs/startup.png) · Demo capture <!-- 34067a9cc477155732b25e0a58fd0b398471cb52 -->
 - [ ] [`docs/themes.md`](docs/themes.md) · AI-generated <!-- 94dbdd1162fce1b28c67a8a60d6c783ad21fc5c7 -->
 - [ ] [`docs/window-tests.md`](docs/window-tests.md) · AI-generated <!-- 5973974c69f3d4568a9c09288725278a907c3e91 -->
+- [ ] [`docs/yam.svg`](docs/yam.svg) · AI-generated <!-- 2b1aaa22528b01ce029322f72a650d925d77bf8a -->
 
 ### docs/architecture/
 
-- [ ] [`docs/architecture/01-workspace.md`](docs/architecture/01-workspace.md) · AI-generated <!-- 100255ecc9461972146e17e1baba40758fcc7414 -->
+- [ ] [`docs/architecture/01-workspace.md`](docs/architecture/01-workspace.md) · AI-generated <!-- 9dd422e6096b8ad828e5066e0c2d77c2733fbf68 -->
 - [ ] [`docs/architecture/02-embedding.md`](docs/architecture/02-embedding.md) · AI-generated <!-- f69349eb553c35d90572a57a57d56913daf44815 -->
 - [ ] [`docs/architecture/03-sessions.md`](docs/architecture/03-sessions.md) · AI-generated <!-- 5a884a205df6b84db66aeab3af4473494fda3a68 -->
 - [ ] [`docs/architecture/04-agent-control.md`](docs/architecture/04-agent-control.md) · AI-generated <!-- 2b91f0e6b803955f3931f173a4a6553463da5a28 -->
-- [ ] [`docs/architecture/05-permissions.md`](docs/architecture/05-permissions.md) · AI-generated <!-- cade11316035ad87408a3682518c9cfdc7cc6f9d -->
+- [ ] [`docs/architecture/05-permissions.md`](docs/architecture/05-permissions.md) · AI-generated <!-- a904e121a400ef2953a466f97932bc09befc1807 -->
 - [ ] [`docs/architecture/06-terminal-recovery.md`](docs/architecture/06-terminal-recovery.md) · AI-generated <!-- 20b263a3c6330e38170d69904f86c95e49eae8aa -->
 - [ ] [`docs/architecture/07-projects.md`](docs/architecture/07-projects.md) · AI-generated <!-- 9e5d2b3fc32862fa1c0a0f24b210517e5e379e08 -->
-- [ ] [`docs/architecture/08-appearance.md`](docs/architecture/08-appearance.md) · AI-generated <!-- f138dd8a33eaf9f34af41e7023b94d719920b22d -->
+- [ ] [`docs/architecture/08-appearance.md`](docs/architecture/08-appearance.md) · AI-generated <!-- e6da430a0b2f4255285d9da69a865337cc4816ab -->
 - [ ] [`docs/architecture/09-language-tools.md`](docs/architecture/09-language-tools.md) · AI-generated <!-- 5e92c5793ef7c11d94d53511989351e3674faed2 -->
 - [ ] [`docs/architecture/10-mobile.md`](docs/architecture/10-mobile.md) · AI-generated <!-- 3a46c4178893a0f2bad7af6dcb7a7db93bf33686 -->
 - [ ] [`docs/architecture/11-delivery.md`](docs/architecture/11-delivery.md) · AI-generated <!-- 745b932924105f75716b870c0336f179edb92775 -->
@@ -247,10 +255,10 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 
 ### mac/
 
-- [ ] [`mac/Access.swift`](mac/Access.swift) · AI-generated <!-- 4f5b6501f51553f739a129027369fd8fcc299ddf -->
+- [ ] [`mac/Access.swift`](mac/Access.swift) · AI-generated <!-- 5133621f66ae9ff35266dc55f2597645d6eb3418 -->
 - [ ] [`mac/ActivityList.swift`](mac/ActivityList.swift) · AI-generated <!-- f3deaa19643b4ced0b5d3ebd37d030b28112b23b -->
 - [ ] [`mac/ApplicationSource.swift`](mac/ApplicationSource.swift) · AI-generated <!-- 782b5aa785dda228eb632a994648a8545f4bd0b2 -->
-- [ ] [`mac/Browser.swift`](mac/Browser.swift) · AI-generated <!-- 57cbdc839a5787f89de4b2e22387b9f149764a57 -->
+- [ ] [`mac/Browser.swift`](mac/Browser.swift) · AI-generated <!-- 205dcf3871a213c4b8eae65b8d581dcc09c46887 -->
 - [ ] [`mac/BrowserEngine.swift`](mac/BrowserEngine.swift) · AI-generated <!-- 7ce7cd79ee99127a300d27ec7842735076ecd8d5 -->
 - [ ] [`mac/Chrome.swift`](mac/Chrome.swift) · AI-generated <!-- 79313b78cc950a15077f815373c1746e7a57e2b5 -->
 - [ ] [`mac/ChromeGroup.swift`](mac/ChromeGroup.swift) · AI-generated <!-- af4afb821e45e7811e788a79bf457ff700434238 -->
@@ -260,36 +268,38 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`mac/Design.swift`](mac/Design.swift) · AI-generated <!-- bc7b77c4ad8b954b8c1298cf88acfb87a75f9a7d -->
 - [ ] [`mac/Divider.swift`](mac/Divider.swift) · AI-generated <!-- 5e73bae5f079aa8289213d210aca3c94b4840eca -->
 - [ ] [`mac/Editor.swift`](mac/Editor.swift) · AI-generated <!-- aa3bdd69e7859a0a10638ffdf8f1bce12934c4fc -->
-- [ ] [`mac/EmbeddedWindow.swift`](mac/EmbeddedWindow.swift) · AI-generated <!-- 66ab72c4f0a11c31910347fceadb6cc4ac53643d -->
+- [ ] [`mac/EmbeddedWindow.swift`](mac/EmbeddedWindow.swift) · AI-generated <!-- eaecfa18d45d5bff6ba9d094f52b3ba85d561005 -->
 - [ ] [`mac/Info.plist`](mac/Info.plist) · AI-generated <!-- 15deb45498c23d4a1d08221fb15d66dd1097fece -->
 - [ ] [`mac/Machines.swift`](mac/Machines.swift) · AI-generated <!-- 94f99c1c6c47c0962f545e7ec44fc14cbc746236 -->
 - [ ] [`mac/Mobile.swift`](mac/Mobile.swift) · AI-generated <!-- b98106aeaee28fde02a37574e78791a17fde299c -->
 - [ ] [`mac/MobileServer.swift`](mac/MobileServer.swift) · AI-generated <!-- 8b4e818d6db2892194b9af3e8b87cc51943bf1d2 -->
-- [ ] [`mac/Panes.swift`](mac/Panes.swift) · AI-generated <!-- 87585cf9a8388ca2bc59ec009c6db9c6e0d357a3 -->
+- [ ] [`mac/Onboarding.swift`](mac/Onboarding.swift) · AI-generated <!-- 7f753fd833164a9784017d8e8734bbaa1a61ce8c -->
+- [ ] [`mac/PanelSelector.swift`](mac/PanelSelector.swift) · AI-generated <!-- 87a1a7e2d965819d9c9a44ab9d319214fb81c353 -->
+- [ ] [`mac/Panes.swift`](mac/Panes.swift) · AI-generated <!-- 4280312c8d8072a41dc0fc29c66fae1f9fac05ab -->
 - [ ] [`mac/Patch.swift`](mac/Patch.swift) · AI-generated <!-- 042c8a6ec25adede898918dca42d4fc6af0e0801 -->
 - [ ] [`mac/PatchView.swift`](mac/PatchView.swift) · AI-generated <!-- 02794db155645fd4e7f307b696bee2b0a6121b53 -->
-- [ ] [`mac/Permissions.swift`](mac/Permissions.swift) · AI-generated <!-- d036b008f8e5324dd37dbe1fb6477aeaed624dc8 -->
-- [ ] [`mac/Presets.swift`](mac/Presets.swift) · AI-generated <!-- 670ac4a135ad75aa71aece447ac81a2d7495c046 -->
+- [ ] [`mac/Permissions.swift`](mac/Permissions.swift) · AI-generated <!-- dec519ebabcf71d0aa3674df926091d1bddc18b3 -->
+- [ ] [`mac/Presets.swift`](mac/Presets.swift) · AI-generated <!-- 49900dc48c1a231d8c1aae932339a174bf1aa76d -->
 - [ ] [`mac/PreviewRoute.swift`](mac/PreviewRoute.swift) · AI-generated <!-- d44285f2ad6c354858be8ec2e023196e6bd328ab -->
-- [ ] [`mac/Project.swift`](mac/Project.swift) · AI-generated <!-- e5e3186288fd8f9504d4d73cfb758cf6cdd0fd9e -->
+- [ ] [`mac/Project.swift`](mac/Project.swift) · AI-generated <!-- 46295102fca22455782624578b59b635c2e63d02 -->
 - [ ] [`mac/ProjectSearch.swift`](mac/ProjectSearch.swift) · AI-generated <!-- 673211e66d343586b1c17947ace97bdd0c3be788 -->
 - [ ] [`mac/ProjectSidebar.swift`](mac/ProjectSidebar.swift) · AI-generated <!-- 4acffcaca9306a55ec4b64da43708ed055d1ff88 -->
 - [ ] [`mac/Reordering.swift`](mac/Reordering.swift) · AI-generated <!-- 68e348fac0bf0018aa9c405e7eef80327fb55508 -->
 - [ ] [`mac/Review.swift`](mac/Review.swift) · AI-generated <!-- 8ccb5935a27be2f0761c7c44f5e75f9d525f76d7 -->
 - [ ] [`mac/Scene.swift`](mac/Scene.swift) · AI-generated <!-- 763115a076abd7066b657740333d89ef13be4ca4 -->
-- [ ] [`mac/Settings.swift`](mac/Settings.swift) · AI-generated <!-- ab3d2835bb884162f59f255f6b9b55e9646dca9d -->
+- [ ] [`mac/Settings.swift`](mac/Settings.swift) · AI-generated <!-- 81bce0730cd961481589d4e078fe39eeb5b05e78 -->
 - [ ] [`mac/SourceLease.swift`](mac/SourceLease.swift) · AI-generated <!-- 8d9d794e26da369257810dd8aabc536dccccc9a7 -->
 - [ ] [`mac/SourceView.swift`](mac/SourceView.swift) · AI-generated <!-- 1426cd8e1f28e5c2afc320e1dcc54aba641bc352 -->
 - [ ] [`mac/Terminal.swift`](mac/Terminal.swift) · AI-generated <!-- 01fefd50d59f0d23167490956d51c781b4562a44 -->
-- [ ] [`mac/Theme.swift`](mac/Theme.swift) · AI-generated <!-- 8cd2ee8b1d0fd6ced4da0580c1fec856f88de9aa -->
+- [ ] [`mac/Theme.swift`](mac/Theme.swift) · AI-generated <!-- 6837a5c8cb7eed38a9204033546f9f4ece02e9cf -->
 - [ ] [`mac/ThemeRunner.swift`](mac/ThemeRunner.swift) · AI-generated <!-- 2e6728fc38bed2d417f3b295e2fc8a058f99eb8b -->
 - [ ] [`mac/Updates.swift`](mac/Updates.swift) · AI-generated <!-- 931c97c300ae0a708bf0da12c1c80cf664f8c266 -->
 - [ ] [`mac/WindowInput.swift`](mac/WindowInput.swift) · AI-generated <!-- 9e3f3f833e5e19a01a1347bfd7ce3a163eeff076 -->
 - [ ] [`mac/WindowPlacement.swift`](mac/WindowPlacement.swift) · AI-generated <!-- 8ac65e04b77ce0a825059268baea0fe06883ff68 -->
 - [ ] [`mac/WindowSources.swift`](mac/WindowSources.swift) · AI-generated <!-- e9cae83778bbfc206de0b85dc43e94d98fab945c -->
-- [ ] [`mac/Workspace.swift`](mac/Workspace.swift) · AI-generated <!-- 32926146852a8a79e6035d38bfa2232ee3a3e9a3 -->
-- [ ] [`mac/WorkspaceView.swift`](mac/WorkspaceView.swift) · AI-generated <!-- 35f395c1a469213578a06eeb346d6e8c0153e3c6 -->
-- [ ] [`mac/main.swift`](mac/main.swift) · AI-generated <!-- 71643234f020acb80b0253a1f7006cd0eb10aa0a -->
+- [ ] [`mac/Workspace.swift`](mac/Workspace.swift) · AI-generated <!-- 8183323774c787c5cc9e8258bf69c054cf9f8f92 -->
+- [ ] [`mac/WorkspaceView.swift`](mac/WorkspaceView.swift) · AI-generated <!-- 41a805cbee10feaba792255973e45ad8821e60d1 -->
+- [ ] [`mac/main.swift`](mac/main.swift) · AI-generated <!-- 38263f140acc0ede6b61c87cade40826476b6454 -->
 - [ ] [`mac/terminal.conf`](mac/terminal.conf) · AI-generated <!-- 6f409e9f6c8ba86ff33c64d6a2d6c4dea181c93a -->
 
 ### runtime/
@@ -306,11 +316,11 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 
 ### scripts/
 
-- [ ] [`scripts/build.sh`](scripts/build.sh) · AI-generated <!-- ee8018b3438ed3d4d921a4e97ccf4ed150dd2e1c -->
+- [ ] [`scripts/build.sh`](scripts/build.sh) · AI-generated <!-- 0d1427968cb3314ec85c3cfb41cd8aff79ff8198 -->
 - [ ] [`scripts/bundle.sh`](scripts/bundle.sh) · AI-generated <!-- a4e80b0423a19b1d75bd1e1a2b8fec30d9740226 -->
 - [ ] [`scripts/fetch.sh`](scripts/fetch.sh) · AI-generated <!-- 655c5bd87335e57ebf5e51f6e392513109c1cbd7 -->
 - [ ] [`scripts/ghostty.sh`](scripts/ghostty.sh) · AI-generated <!-- 8268913c3cabb885f2b51fd1578dc615765a4a70 -->
-- [ ] [`scripts/icon.swift`](scripts/icon.swift) · AI-generated <!-- e2bd0f5326c9f40912d0673b11d2acaa0568f8c7 -->
+- [ ] [`scripts/icon.swift`](scripts/icon.swift) · AI-generated <!-- 9192b2faedb671d7dd636dae08ea8ceab5ada1b8 -->
 - [ ] [`scripts/package.sh`](scripts/package.sh) · AI-generated <!-- e8659ab4d992bf7b1483e6190da4d99912a471d5 -->
 - [ ] [`scripts/release-deps.sh`](scripts/release-deps.sh) · AI-generated <!-- 59e64afc458df6fb6484f80568f1106d0fdab05b -->
 - [ ] [`scripts/review.py`](scripts/review.py) · AI-generated <!-- 4aa21608e2498d5fa54f395325ba5c5c018b22b8 -->
@@ -322,9 +332,9 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 ### src/
 
 - [ ] [`src/main.rs`](src/main.rs) · AI-generated <!-- 7c09a9a0c599f55a9572a8ecfb5b2c726c0035f3 -->
-- [ ] [`src/server.rs`](src/server.rs) · AI-generated <!-- 51567e5651fbef12be9f5b5b0c81462a55d9d970 -->
+- [ ] [`src/server.rs`](src/server.rs) · AI-generated <!-- c0be37f86d47dc3541a29f29fa6c1ae2e589b6e0 -->
 - [ ] [`src/session.rs`](src/session.rs) · AI-generated <!-- ea80ee6c7ae3b56f519da5c68978b842685fb872 -->
-- [ ] [`src/workspace.rs`](src/workspace.rs) · AI-generated <!-- 5bcd0f61d80db4cccaf869b4f175aa612cfd284a -->
+- [ ] [`src/workspace.rs`](src/workspace.rs) · AI-generated <!-- e7eb3af89e85ac6448fdf7a0883857c8aaf9da1f -->
 
 ### tests/
 

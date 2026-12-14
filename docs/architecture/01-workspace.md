@@ -42,3 +42,21 @@ sequenceDiagram
 The CLI and GUI use the same parser and mutation path. One writer validates a candidate snapshot, writes a temporary sibling, syncs it and atomically replaces the file before publishing. Invalid state must surface an error without replacing the user's file. Only explicit close terminates a pane session. UI teardown detaches.
 
 Run `cargo test --locked` for tree restoration, focus, title precedence and invalid-state cases. Verify active processes independently by detaching and reconnecting to a running session.
+
+### A new panel and switching to a browser
+
+```mermaid
+flowchart LR
+    New[New space, tab or split] --> Choice{Panel setting}
+    Choice -->|Selector| Empty[Persist host and folder]
+    Choice -->|Preset| Destination[Open chosen type]
+    Empty -->|Keys or click| Destination
+    Destination --> Terminal
+    Terminal -->|Globe| Switch[Atomic layout edit]
+    Switch --> Browser[Browser in same split]
+    Switch --> Kept[Terminal in adjacent tab]
+```
+
+A selector is a saved leaf without a process. Choosing an item targets the leaf ID even if another agent changed focus. Rust opens the chosen type in place and keeps the split ratios. Repeated Changes requests select the existing review. Switching to a browser moves the existing terminal ID, so cleanup cannot kill its tmux server. First launch and closing the final space use the same panel defaults. Existing saved work takes precedence over new defaults. An explicit agent or CLI request keeps its own type.
+
+On macOS the first-run test opened a terminal with Return, navigated a selector with arrows and J/K and moved Browser to the first row in Settings. The new order survived app restart. Switching a live terminal loaded Google. Navigating WebKit to a local service, following a link and relaunching restored the full address with its query and fragment and preserved the original terminal ID.

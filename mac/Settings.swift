@@ -15,6 +15,11 @@ struct WorkspaceLayout: Codable, Equatable {
 }
 
 struct Settings: Codable {
+    var confirmSpaceClose: Bool?
+    var confirmClose: Bool?
+    var onboardingComplete: Bool?
+    var defaultPanel: String?
+    var panelOrder: [String]?
     var theme: Theme?
     var layout: WorkspaceLayout?
     var leases: [String: SourceLease]?
@@ -46,20 +51,69 @@ struct Settings: Codable {
         else { return Settings() }
         return result
     }
+    static func startPage(_ home: String) -> String? {
+        let value = home.trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.isEmpty { return "" }
+        guard !value.contains(where: \.isWhitespace) else { return nil }
+        return ChromeGroup.safeAddress(value.contains("://") ? value : "https://" + value)
+    }
     func save() throws {
+        if !FileManager.default.fileExists(atPath: Paths.root.path) {
+            try FileManager.default.createDirectory(at: Paths.root, withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
+        }
         try JSONEncoder().encode(self).write(to: Self.url, options: .atomic)
+    }
+}
+
+struct WorkspaceDefaults: View {
+    @ObservedObject var workspace: Workspace
+    @Binding var home: String
+    private var editor: Binding<EditorPreference> {
+        Binding(get: { workspace.settings.editor ?? EditorPreference() }, set: { workspace.settings.editor = $0 })
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            DefaultPanelPicker(workspace: workspace)
+            Picker("Browser", selection: Binding(
+                get: { workspace.settings.browser ?? .webKit },
+                set: { workspace.settings.browser = $0 }
+            )) {
+                ForEach(BrowserEngine.allCases, id: \.self) { engine in
+                    Text(engine.installed ? engine.label : "\(engine.label) (not installed)")
+                        .tag(engine).disabled(!engine.installed)
+                }
+            }
+            HStack {
+                Text("Start page")
+                TextField(workspace.settings.browser == .chrome ? "Chrome New Tab page" : "https://www.google.com/", text: $home)
+                    .textFieldStyle(.roundedBorder)
+            }
+            if Settings.startPage(home) == nil {
+                Text("Enter an HTTP or HTTPS address without credentials.").foregroundStyle(Ink.amber)
+            }
+            Text("Leave blank for the default. Restored panels keep the last page you visited.")
+                .foregroundStyle(Ink.muted).font(.callout).fixedSize(horizontal: false, vertical: true)
+            Picker("Editor", selection: editor.custom) {
+                Text("Built-in editor").tag(false)
+                Text("Terminal command (e.g. nvim .)").tag(true)
+            }
+            if editor.wrappedValue.custom {
+                HStack {
+                    TextField("Executable", text: editor.program)
+                    TextField("Arguments", text: editor.arguments)
+                }.textFieldStyle(.roundedBorder)
+                Text("Run on the project machine. For example, enter nvim and . to open the directory. Selecting a file replaces the dot or appends its path.")
+                    .foregroundStyle(Ink.muted).font(.callout).fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }
 
 struct SettingsSheet: View {
     @ObservedObject var workspace: Workspace
     @State private var home = ""
-    private var homeURL: String? {
-        let value = home.trimmingCharacters(in: .whitespacesAndNewlines)
-        if value.isEmpty { return "" }
-        guard !value.contains(where: \.isWhitespace) else { return nil }
-        return ChromeGroup.safeAddress(value.contains("://") ? value : "https://" + value)
-    }
+    private var homeURL: String? { Settings.startPage(home) }
     private var editor: Binding<EditorPreference> {
         Binding(get: { workspace.settings.editor ?? EditorPreference() }, set: { workspace.settings.editor = $0 })
     }
@@ -79,6 +133,7 @@ struct SettingsSheet: View {
                 Text(workspace.settingsSection.rawValue).font(.title3.weight(.semibold)).padding(.leading, 5)
                 ScrollView {
                     switch workspace.settingsSection {
+                    case .panels: PanelPreferences(workspace: workspace)
                     case .machines: MachinePreferences(workspace: workspace)
                     case .mobile: MobilePreferences(workspace: workspace, sharing: workspace.mobile)
                     case .appearance: ThemePreferences(workspace: workspace)
@@ -147,7 +202,9 @@ struct SettingsSheet: View {
     private var shortcuts: some View {
         let keys = [
             ("Switch space", "⌘1–9"), ("Switch tab", "⌥1–9"), ("Previous or next pane", "⌘[   ⌘]"),
+            ("Rename space", "⇧⌘R"), ("Close space", "⇧⌘W"),
             ("New space", "⌘N"), ("New tab", "⌘T"), ("Split right", "⌘D"), ("Split down", "⇧⌘D"),
+            ("Select panel", "↑ ↓  or  J K  then  ↩"),
             ("Choose preset", "Add ⌥ when creating"), ("Zoom pane", "⌘↩"), ("Search spaces and panes", "⌘P"),
             ("Close pane", "⌘W"), ("Toggle Spaces", "⌥⌘B"), ("Files", "⌘⇧E"), ("Changes", "⌘⇧G"),
             ("Save file", "⌘S"), ("Find in file", "⌘F"), ("Find in files", "⌘⇧F"), ("Go to file", "⌘⇧O"),
@@ -168,40 +225,15 @@ struct SettingsSheet: View {
 
     private var general: some View {
         VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 9) {
-                Label("Defaults", systemImage: "slider.horizontal.3").fontWeight(.medium)
-                Picker("Browser", selection: Binding(
-                    get: { workspace.settings.browser ?? .webKit },
-                    set: { workspace.settings.browser = $0 }
-                )) {
-                    ForEach(BrowserEngine.allCases, id: \.self) { engine in
-                        Text(engine.installed ? engine.label : "\(engine.label) (not installed)")
-                            .tag(engine).disabled(!engine.installed)
-                    }
-                }
-                HStack {
-                    Text("Start page")
-                    TextField("Default browser URL (optional)", text: $home)
-                        .textFieldStyle(.roundedBorder)
-                }
-                if homeURL == nil {
-                    Text("Enter an HTTP or HTTPS address without credentials.").foregroundStyle(Ink.amber)
-                }
-                Text("Used for new panes without a URL. Agent previews and restored pages keep their own addresses.")
-                    .foregroundStyle(Ink.muted).font(.callout).fixedSize(horizontal: false, vertical: true)
-                Picker("Editor", selection: editor.custom) {
-                    Text("Built-in editor").tag(false)
-                    Text("Terminal command").tag(true)
-                }
-                if editor.wrappedValue.custom {
-                    HStack {
-                        TextField("Executable", text: editor.program)
-                        TextField("Arguments", text: editor.arguments)
-                    }.textFieldStyle(.roundedBorder)
-                    Text("Run on the project machine. For example, enter nvim and . to open the directory. Selecting a file replaces the dot or appends its path.")
-                        .foregroundStyle(Ink.muted).font(.callout).fixedSize(horizontal: false, vertical: true)
-                }
-            }
+            WorkspaceDefaults(workspace: workspace, home: $home)
+            Toggle("Confirm before closing a panel or tab",
+                   isOn: Binding(get: { workspace.settings.confirmClose ?? false },
+                                 set: { workspace.settings.confirmClose = $0 }))
+            Toggle("Confirm before closing an entire space",
+                   isOn: Binding(get: { workspace.settings.confirmSpaceClose ?? true },
+                                 set: { workspace.settings.confirmSpaceClose = $0 }))
+            Text("Closing a terminal ends its session. Quitting YAM keeps it running. Unsaved editor changes always get a warning.")
+                .foregroundStyle(Ink.muted).font(.callout).fixedSize(horizontal: false, vertical: true)
             Divider()
             VStack(alignment: .leading, spacing: 12) {
                 Label("Embedded applications", systemImage: "macwindow").fontWeight(.medium)
@@ -212,6 +244,8 @@ struct SettingsSheet: View {
                 Text("YAM restores the original size and position when you detach a window. Apps may enforce a minimum size.")
                     .foregroundStyle(Ink.muted).font(.callout).fixedSize(horizontal: false, vertical: true)
             }
+            Divider()
+            MigrationPrompt()
             #if canImport(Sparkle)
             Divider()
             UpdatePreferences()

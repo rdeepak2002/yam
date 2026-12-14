@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>YAM · Yet Another (Agent) Multiplexer</title>
+    <meta
+      name="description"
+      content="Run agents on your Mac and over SSH. Work with real apps, terminals, project files and live previews side by side."
+    />
+    <link rel="icon" href="yam.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="site.css" />
+    <script src="site.js" defer></script>
+  </head>
+  <body>
+    <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="sun" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4" />
+        <path
+          d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"
+        />
+      </symbol>
+      <symbol id="moon" viewBox="0 0 24 24">
+        <path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10Z" />
+      </symbol>
+      <symbol id="auto" viewBox="0 0 24 24">
+        <rect x="2" y="3" width="20" height="14" rx="2" />
+        <path d="M12 17v4m-5 0h10" />
+      </symbol>
+      <symbol id="arrow" viewBox="0 0 24 24">
+        <path d="M6 18 18 6M7 6h11v11" />
+      </symbol>
+    </svg>
+    <header>
+      <nav aria-label="Main">
+        <a class="brand" href="index.html"
+          ><img src="yam.svg" width="36" height="36" alt="" />YAM</a
+        >
+        <a class="wide" href="#features">Features</a
+        ><a class="wide" href="#start">Get started</a>
+        <a class="github" href="https://github.com/rdeepak2002/yam"
+          >GitHub <svg><use href="#arrow" /></svg
+        ></a>
+        <div class="switch" role="group" aria-label="Appearance">
+          <button data-mode="light" title="Light" aria-label="Light">
+            <svg><use href="#sun" /></svg>
+          </button>
+          <button
+            data-mode="auto"
+            title="Follow system"
+            aria-label="Follow system"
+          >
+            <svg><use href="#auto" /></svg>
+          </button>
+          <button data-mode="dark" title="Dark" aria-label="Dark">
+            <svg><use href="#moon" /></svg>
+          </button>
+        </div>
+      </nav>
+    </header>
+    <main>
+      <section class="hero">
+        <div class="kicker"><i></i> Yet Another (Agent) Multiplexer</div>
+        <h1>Every agent.<br /><span>One workspace.</span></h1>
+        <p>
+          Run agents on your Mac and over SSH. Put the terminal, a live browser
+          and the app you’re building in the same split.
+        </p>
+        <div class="actions">
+          <a class="primary" href="#start"
+            >Build for macOS
+            <svg viewBox="0 0 24 24"><path d="M12 3v17m-7-7 7 7 7-7" /></svg
+          ></a>
+          <a class="secondary" href="https://github.com/rdeepak2002/yam#readme"
+            >Read the docs <svg><use href="#arrow" /></svg
+          ></a>
+        </div>
+      </section>
+      <figure id="showcase">
+        <div class="stage">
+          <button id="expand" aria-label="Enlarge screenshot">
+            <img
+              id="screen"
+              data-art="blender"
+              src="gallery/blender-light.png"
+              alt="A live Blender scene and a Ghostty terminal in a YAM split"
+              fetchpriority="high"
+              width="1920"
+              height="1196"
+            />
+          </button>
+        </div>
+        <figcaption>
+          <div class="examples" aria-label="Workspace examples" role="group">
+            <button data-view="blender" aria-pressed="true">Live apps</button>
+            <button data-view="skyport">Custom themes</button>
+            <button data-view="mobile">Mobile</button>
+          </div>
+          <p id="caption" aria-live="polite">
+            Move a control in Blender, then click back into the terminal to run
+            tests.
+          </p>
+        </figcaption>
+      </figure>
+      <section id="features" class="block">
+        <div class="eyebrow">Inside YAM</div>
+        <h2>A machine for each pane.</h2>
+        <p class="lede">
+          An agent on Linux can open a preview on your Mac. The service stays on
+          the remote machine. YAM handles the SSH tunnel.
+        </p>
+        <div class="features">
+          <article>
+            <span>01 / CONTROL</span>
+            <h3>Ask for a preview</h3>
+            <p>
+              Codex and Claude can inspect the current space and open a browser,
+              app or file beside their own terminal. Pi and custom tools can use
+              the same commands.
+            </p>
+            <code>yam preview http://127.0.0.1:3000</code>
+          </article>
+          <article>
+            <span>02 / RECOVERY</span>
+            <h3>Pick up after a reboot</h3>
+            <p>
+              Reconnect to surviving sessions. If the host restarted, YAM uses
+              saved conversation IDs to resume supported agents. The sidebar
+              shows who needs your input.
+            </p>
+            <a
+              href="https://github.com/rdeepak2002/yam/blob/main/docs/architecture/03-sessions.md"
+              >See what survives <svg><use href="#arrow" /></svg
+            ></a>
+          </article>
+          <article>
+            <span>03 / DESKTOP</span>
+            <h3>Keep the actual app</h3>
+            <p>
+              Choose an existing Chrome tab or attach a Mac window. Interact
+              with the original document, drag a divider to resize it and return
+              it to your desktop.
+            </p>
+            <a
+              href="https://github.com/rdeepak2002/yam/blob/main/docs/architecture/02-embedding.md"
+              >How window capture works <svg><use href="#arrow" /></svg
+            ></a>
+          </article>
+          <article>
+            <span>04 / REVIEW</span>
+            <h3>Follow a change to the source</h3>
+            <p>
+              Browse local and SSH folders, jump to definitions and edit in
+              place or use Neovim. Compare unified or split patches. A viewed
+              file reopens for review if its patch changes.
+            </p>
+            <a
+              href="https://github.com/rdeepak2002/yam/blob/main/docs/architecture/07-projects.md"
+              >Explore the editor <svg><use href="#arrow" /></svg
+            ></a>
+          </article>
+        </div>
+      </section>
+      <section id="start" class="block">
+        <div class="eyebrow">Developer preview</div>
+        <h2>Build YAM for your Mac.</h2>
+        <p class="lede">
+          Tested on Apple silicon with macOS 26.5.2. This AI-generated proof of
+          concept is awaiting human review. Read the setup notes and permissions
+          before running it.
+        </p>
+        <pre><code>git clone https://github.com/rdeepak2002/yam.git
+cd yam
+bash scripts/build.sh release
+bash scripts/package.sh</code></pre>
+        <p>
+          Open the disk image in <code>dist/</code> and drag YAM to
+          Applications. Local builds use ad-hoc signing. A notarized download is
+          pending.
+        </p>
+        <a href="https://github.com/rdeepak2002/yam#run-on-macos"
+          >Setup and permissions <svg><use href="#arrow" /></svg
+        ></a>
+      </section>
+    </main>
+    <footer>
+      <a class="brand" href="index.html"
+        ><img src="yam.svg" width="28" height="28" alt="" />YAM</a
+      ><a href="https://github.com/rdeepak2002/yam/tree/main/docs/architecture"
+        >Architecture</a
+      ><a href="https://github.com/rdeepak2002/yam/blob/main/docs/themes.md"
+        >Theme guide</a
+      ><a href="https://github.com/rdeepak2002/yam">Source</a>
+    </footer>
+    <dialog>
+      <form method="dialog">
+        <button aria-label="Close screenshot">×</button>
+      </form>
+      <img alt="" />
+    </dialog>
+  </body>
+</html>
