@@ -190,11 +190,17 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
             if bufferedKeys.count < 32 { bufferedKeys.append(event) }
             return true
         }
+        // Leave a route back to the desktop even when an attached app
+        // owns the usual shortcuts. Never put just its source in full screen.
+        let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if event.type != .flagsChanged, mods == [.control, .command], event.charactersIgnoringModifiers?.lowercased() == "f" {
+            if event.type == .keyDown && !event.isARepeat { window.toggleFullScreen(nil) }
+            return true
+        }
         if let embedded = window.firstResponder as? EmbeddedWindow, embedded.intercept(event) {
             return true
         }
         if event.type == .keyUp { return false }
-        let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
         if event.type == .flagsChanged {
             workspace.modifier = mods
             return false
@@ -309,6 +315,8 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let windows = menu("Window")
         windows.addItem(withTitle: "Minimize", action: #selector(NSWindow.miniaturize(_:)), keyEquivalent: "m")
         windows.addItem(withTitle: "Zoom", action: #selector(NSWindow.zoom(_:)), keyEquivalent: "")
+        let screen = windows.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
+        screen.keyEquivalentModifierMask = [.control, .command]
         NSApp.windowsMenu = windows
         NSApp.mainMenu = bar
     }

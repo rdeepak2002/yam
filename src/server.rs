@@ -54,30 +54,57 @@ fn initialize(root: &Path) -> Result<Workspace> {
     Ok(state)
 }
 
-fn apply(root: &Path, state: &mut Workspace, line: &str) -> Result<bool> {
+// Only the GUI observes incremental events. Independent CLI clients
+// always receive a complete, authoritative snapshot after the edit.
+fn event_for(
+    root: &Path,
+    state: &mut Workspace,
+    line: &str,
+    from_gui: bool,
+) -> Result<Option<Value>> {
     let args: Vec<String> = serde_json::from_str(line)?;
     if let [kind, id, mode] = args.as_slice()
         && kind == "_mouse"
     {
         ensure!(state.pane(id).is_some(), "Pane closed");
-        publish(&json!({"mouse":{"id":id, "captured":mode == "1"}}))?;
-        return Ok(false);
+        return Ok(Some(json!({"mouse":{"id":id, "captured":mode == "1"}})));
     }
     if let [kind, id, name] = args.as_slice()
         && kind == "_agent"
     {
         ensure!(state.pane(id).is_some() && name.len() < 64, "Invalid agent");
-        publish(&json!({"agent":{"id":id,"name":name}}))?;
-        return Ok(false);
+        return Ok(Some(json!({"agent":{"id":id,"name":name}})));
     }
     if let [kind, id, phase, delay] = args.as_slice()
         && kind == "_connection"
     {
         ensure!(state.pane(id).is_some(), "Pane closed");
-        publish(&json!({"connection":{"id":id,"phase":phase,"delay":delay.parse::<u32>()?}}))?;
-        return Ok(false);
+        return Ok(Some(
+            json!({"connection":{"id":id,"phase":phase,"delay":delay.parse::<u32>()?}}),
+        ));
     }
     let mut request = Request::try_parse_from(std::iter::once("yam".to_string()).chain(args))?;
+    use crate::workspace::Action;
+    // A closing terminal can emit its final title or exit notification
+    // after the pane was removed. Do not turn it into a modal or redirect
+    // it to the new selection. Keep stale user or CLI requests observable.
+    if from_gui
+        && matches!(
+            request.command,
+            Action::Caption { .. }
+                | Action::Title { .. }
+                | Action::Notify { .. }
+                | Action::Clear
+                | Action::Cwd { .. }
+                | Action::Navigate { .. }
+        )
+        && request
+            .from
+            .as_ref()
+            .is_some_and(|id| state.pane(id).is_none())
+    {
+        return Ok(None);
+    }
     request.set_defaults(&root.join("settings.json"))?;
     let mut next = state.clone();
     next.apply(&request)?;
@@ -87,7 +114,7 @@ fn apply(root: &Path, state: &mut Workspace, line: &str) -> Result<bool> {
         next.set_first_panel(&root.join("settings.json"))?;
     }
     if next == *state {
-        return Ok(false);
+        return Ok(None);
     }
     save(root, &next)?;
     for id in state.pane_ids() {
@@ -103,7 +130,10 @@ fn apply(root: &Path, state: &mut Workspace, line: &str) -> Result<bool> {
         }
     }
     *state = next;
-    Ok(true)
+    Ok(Some(match request.command {
+        Action::Resize { id, ratio } => json!({"resize":{"id":id, "ratio":ratio}}),
+        _ => json!({"state":state}),
+    }))
 }
 
 fn publish(event: &Value) -> Result<()> {
@@ -177,26 +207,21 @@ pub fn serve(root: PathBuf) -> Result<()> {
     });
     publish(&json!({"state":state}))?;
     while let Ok(Message::Request(line, client)) = receiver.recv() {
-        let reply = match apply(&root, &mut state, &line) {
-            Ok(changed) => {
-                let event = json!({"state":state});
-                if changed {
-                    publish(&event)?;
-                }
-                event
-            }
-            Err(error) => {
-                let event = json!({"error":error.to_string()});
-                if client.is_none() {
-                    publish(&event)?;
-                }
-                event
-            }
-        };
+        let change = event_for(&root, &mut state, &line, client.is_none());
+        if let Ok(Some(event)) = &change {
+            publish(event)?;
+        }
         if let Some(mut stream) = client {
+            let reply = match change {
+                Ok(Some(event)) if event.get("state").is_some() => event,
+                Ok(_) => json!({"state":state}),
+                Err(error) => json!({"error":error.to_string()}),
+            };
             thread::spawn(move || {
                 let _ = serde_json::to_writer(&mut stream, &reply);
             });
+        } else if let Err(error) = change {
+            publish(&json!({"error":error.to_string()}))?;
         }
     }
     fs::remove_file(socket_path)?;
@@ -232,6 +257,30 @@ pub fn client(root: &Path, args: &[String]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn apply(root: &Path, state: &mut Workspace, line: &str) -> Result<Option<Value>> {
+        event_for(root, state, line, false)
+    }
+
+    #[test]
+    fn resize_is_incremental_and_closed_terminal_events_cannot_reach_a_neighbor() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let root = temp.path();
+        let mut state = initialize(root)?;
+        apply(root, &mut state, r#"["split","shell"]"#)?;
+        let pane = state.selected().id.clone();
+        let tree = json!(&state)["spaces"][0]["tabs"][0]["root"].clone();
+        let resize = json!(["resize", tree["id"], "0.37"]).to_string();
+        let event = apply(root, &mut state, &resize)?.unwrap();
+        assert_eq!(event, json!({"resize":{"id":tree["id"], "ratio":0.37}}));
+        assert_eq!(load(root)?, state);
+        apply(root, &mut state, &json!(["close", pane]).to_string())?;
+        let notify = json!(["--from", pane, "notify", "Session ended"]).to_string();
+        assert!(event_for(root, &mut state, &notify, true)?.is_none());
+        assert!(apply(root, &mut state, &notify).is_err());
+        assert!(state.selected().alert.is_empty());
+        Ok(())
+    }
     use crate::workspace::Kind;
 
     #[test]

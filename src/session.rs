@@ -80,6 +80,19 @@ fn shell(pane: &Pane, script: &str, tty: bool) -> Command {
                 let python = contents.join("Resources/Runtime/bin/python3");
                 if python.is_file() {
                     command.env("YAM_PYTHON", python);
+                    // A CLI launched outside the GUI can inherit a different
+                    // tmux protocol version, or no tmux at all.
+                    let helpers = contents.join("Helpers");
+                    if helpers.join("tmux").is_file() {
+                        let inherited =
+                            std::env::var_os("PATH").unwrap_or_else(|| "/usr/bin:/bin".into());
+                        let paths = std::iter::once(helpers.clone()).chain(
+                            std::env::split_paths(&inherited).filter(|path| *path != helpers),
+                        );
+                        if let Ok(path) = std::env::join_paths(paths) {
+                            command.env("PATH", path);
+                        }
+                    }
                 }
             }
             command.env("YAM_EXECUTABLE", executable);

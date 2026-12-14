@@ -1,0 +1,26 @@
+# Mac performance measurements
+
+A divider drag used to decode a new copy of every space and publish the entire workspace on every change. The Rust service now sends the affected divider ID and fraction to the UI. SwiftUI observes that fraction at its split. Layout changes still reach disk, and callers of `yam list` see the full updated tree. An attached window also reuses the frame measured during its placement check.
+
+[Baseline flame graphs](baseline.svg) · [After the change](optimized.svg)
+
+| Five-second workload | CPU before → after | Resident MiB at end, before → after |
+| --- | ---: | ---: |
+| Idle terminal | 0.2% → 0.2% | 111.0 → 107.6 |
+| Ten shell commands | 0.8% → 0.8% | 111.1 → 107.9 |
+| 110 divider changes | 28.4% → 18.8% | 124.5 → 121.5 |
+| Static Calculator capture | 3.8% → 2.8% | 129.2 → 122.3 |
+| Relaunch with Calculator and a terminal | 11.0% → 11.4% | 116.6 → 116.8 |
+
+One paired run on an Apple M1 Pro, macOS 26.5.2, 1300 × 810 pt at 2×. Release builds starting from `e607970`. The divider command took 15.2 → 15.0 ms at the median and 21.8 → 17.2 ms at the 95th percentile, including starting the CLI and receiving a reply. This measures command handling. Rendering, monitor latency and perceived typing speed require separate measurements. The CPU change during resize was about 34% relative. The small increase on restore is within the range that needs repeated runs before drawing conclusions.
+
+## Repeat the comparison
+
+1. Use `YAM_BUILD_DIR=.build/profile bash scripts/build.sh release` on each revision. Run its executable with a separate temporary `YAM_HOME`, the same screen scale, one shell, and the same window bounds. Use that home for CLI commands as well. Finish onboarding before profiling.
+2. Record `ps -p "$pid" -o time= -o rss=` at the start and end of each interval. Divide the difference in CPU seconds by elapsed wall seconds and multiply by 100 for percent of one core. Divide RSS in KiB by 1024. These are YAM GUI process measurements. Helper, shell and Calculator processes are excluded.
+3. Start `sample "$pid" 5 2 -file ".build/After-$task.sample"` in parallel. Use the names `idle`, `typing`, `resize`, `live` and `restore`. For typing and resize start 200 ms in and space commands evenly over 4.3 seconds.
+4. Leave the shell alone. Next send ten numbered `echo render-pass-00` commands via `yam send PANE COMMAND --enter` and verify the last with `yam capture`. Add a second shell with `yam split shell`, wait two seconds, then run `yam resize SPLIT FRACTION` for indices 0 through 109 with the fraction rounded to four decimals from `0.5 + 0.12 * sin(i * π / 18)`. Get pane and split IDs from `yam list`. Confirm both shells still exist and close the new shell.
+5. With Calculator initially closed, use `yam app Calculator`, wait three seconds and sample the still panel. Quit the test build and sample the new process as it restores. Check the actual two panels, then close the disposable session.
+6. Run `python3 scripts/flame.py .build/After docs/optimized.svg`. Use prefix `.build/Before` and `--baseline` for the first revision. Keep raw traces local.
+
+Graphs group adjacent frames by framework and omit the main run loop waiting for input. Other waits can remain. The counts are main-thread wall samples, scaled separately for each scenario. Hover over blocks to see their grouped stack. Zero retained idle samples means the thread was in the omitted wait at every sample.

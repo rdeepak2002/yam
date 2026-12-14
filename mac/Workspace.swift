@@ -40,6 +40,15 @@ struct Tab: Decodable, Identifiable {
     }
 }
 
+/// Retain SwiftUI observation at one divider. A geometry event must not
+/// invalidate tabs, editor models, terminal subscriptions or the sidebar.
+@Observable final class SplitRatio: Decodable {
+    var value: Double
+    init(from decoder: Decoder) throws {
+        value = try decoder.singleValueContainer().decode(Double.self)
+    }
+}
+
 struct Node: Decodable, Identifiable {
     struct Launch: Decodable {
         let application: String
@@ -49,9 +58,17 @@ struct Node: Decodable, Identifiable {
     let id: String
     let children: [Node]?
     let down: Bool?
-    let ratio: Double?
+    let ratio: SplitRatio?
     let via: String?
     private let kind, host, cwd, name, title, alert, value: String?
+
+    func divider(_ target: String) -> SplitRatio? {
+        if id == target { return ratio }
+        for child in children ?? [] {
+            if let found = child.divider(target) { return found }
+        }
+        return nil
+    }
 
     var leaves: [Node] { children?.flatMap(\.leaves) ?? [self] }
     var type: String { kind ?? "shell" }
@@ -321,6 +338,8 @@ final class Workspace: ObservableObject {
     private struct Event: Decodable {
         struct Agent: Decodable { let id, name: String }
         struct Mouse: Decodable { let id: String; let captured: Bool }
+        struct Resize: Decodable { let id: String; let ratio: Double }
+        let resize: Resize?
         let mouse: Mouse?
         let agent: Agent?
         let state: WorkspaceSnapshot?
@@ -366,6 +385,14 @@ final class Workspace: ObservableObject {
                     connections[connection.id] = connection
                     if connection.phase != "ready" { agents.removeValue(forKey: connection.id) }
                 }
+                if let change = event.resize, let state {
+                    for tab in state.spaces.lazy.flatMap(\.tabs) {
+                        if let divider = tab.root.divider(change.id) {
+                            divider.value = change.ratio
+                            break
+                        }
+                    }
+                }
                 if let mouse = event.mouse {
                     (views[mouse.id] as? TerminalView)?.programCapturesMouse = mouse.captured
                 }
@@ -404,10 +431,11 @@ final class Workspace: ObservableObject {
             editor.treeKeys.removeAll()
         }
         if let zoom, zoom != next.pane.id || next.tab.root.children == nil { self.zoom = nil }
-        let ids = Set(next.panes.map(\.id))
+        let panes = next.panes
+        let ids = Set(panes.map(\.id))
         let spaces = Set(next.spaces.map(\.id))
         if !collapsed.isSubset(of: spaces) { collapsed.formIntersection(spaces) }
-        let browsers = Set(next.panes.filter { $0.type == "browser" }.map(\.id))
+        let browsers = Set(panes.filter { $0.type == "browser" }.map(\.id))
         if Set(settings.browsers?.keys.map { $0 } ?? []) != browsers {
             var choices = (settings.browsers ?? [:]).filter { browsers.contains($0.key) }
             for id in browsers where choices[id] == nil {
@@ -418,7 +446,7 @@ final class Workspace: ObservableObject {
         if settings.fitApps && settings.access.windows {
             // Chrome refuses widths below 500 pt on the current test machine.
             // Reserve that width before the first native frame arrives.
-            for pane in next.panes where minimums[pane.id] == nil
+            for pane in panes where minimums[pane.id] == nil
                 && (settings.browserEngine(pane.id) == .chrome || pane.appSource?.bundle == Permission.chromeID) {
                 minimums[pane.id] = CGSize(width: 500, height: 0)
             }
@@ -438,10 +466,16 @@ final class Workspace: ObservableObject {
         if let idsWithTrees = settings.fileTrees, idsWithTrees.keys.contains(where: { !ids.contains($0) }) {
             settings.fileTrees = idsWithTrees.filter { ids.contains($0.key) }
         }
-        connections = connections.filter { ids.contains($0.key) }
+        if connections.keys.contains(where: { !ids.contains($0) }) {
+            connections = connections.filter { ids.contains($0.key) }
+        }
         mobile.retain(ids)
-        selectorChoices = selectorChoices.filter { ids.contains($0.key) }
-        agents = agents.filter { ids.contains($0.key) }
+        if selectorChoices.keys.contains(where: { !ids.contains($0) }) {
+            selectorChoices = selectorChoices.filter { ids.contains($0.key) }
+        }
+        if agents.keys.contains(where: { !ids.contains($0) }) {
+            agents = agents.filter { ids.contains($0.key) }
+        }
         for (id, view) in views where !ids.contains(id) { release(view) }
         if let leases = settings.leases, leases.keys.contains(where: { !ids.contains($0) }) {
             for (id, lease) in leases where views[id] == nil && !ids.contains(id) && state?.panes.contains(where: { $0.id == id }) == true {
@@ -465,7 +499,7 @@ final class Workspace: ObservableObject {
             showTreeForFile = nil
         }
         let prior = state?.attention ?? []
-        for pane in next.panes where pane.isTerminal && views[pane.id] == nil {
+        for pane in panes where pane.isTerminal && views[pane.id] == nil {
             views[pane.id] = TerminalView(pane, workspace: self)
         }
         state = next

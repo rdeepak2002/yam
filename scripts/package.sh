@@ -2,7 +2,8 @@
 # Create a drag-to-Applications image, optionally notarize, then sign the feed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-app=dist/YAM.app
+output=${YAM_BUILD_DIR:-dist}
+app="$output/YAM.app"
 plist="$app/Contents/Info.plist"
 version=$(plutil -extract CFBundleShortVersionString raw "$plist")
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Expected a numeric release version.' >&2; exit 1; }
@@ -35,7 +36,7 @@ if [[ ${1:-} == --feed ]]; then
     "$tools/generate_appcast" --account "$account" \
         --download-url-prefix "https://github.com/rdeepak2002/yam/releases/download/v$version/" "$stage/feed"
     "$tools/sign_update" --account "$account" --verify "$stage/feed/appcast.xml"
-    mv "$stage/feed/appcast.xml" dist/appcast.xml
+    mv "$stage/feed/appcast.xml" "$output/appcast.xml"
 fi
-mv "$image" "dist/$artifact"
-shasum -a 256 "dist/$artifact"
+mv "$image" "$output/$artifact"
+shasum -a 256 "$output/$artifact"

@@ -156,7 +156,7 @@ struct PaneTree: View {
                 let span = max(available, a + b)
                 let minimum = max(0.02, min(0.98, a / span))
                 let maximum = max(minimum, min(0.98, 1 - b / span))
-                let ratio = max(minimum, min(maximum, liveRatio ?? node.ratio ?? 0.5))
+                let ratio = max(minimum, min(maximum, liveRatio ?? node.ratio?.value ?? 0.5))
                 let first = (available * ratio).rounded()
                 let layout = down ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
                 layout {
@@ -178,7 +178,7 @@ struct PaneTree: View {
                     AnyView(PaneTree(node: parts[1], workspace: workspace)).id(parts[1].id)
                         .frame(width: down ? nil : available - first, height: down ? available - first : nil)
                 }
-                .onChange(of: node.ratio) { liveRatio = nil }
+                .onChange(of: node.ratio?.value) { liveRatio = nil }
             }
         } else { Pane(node: node, workspace: workspace) }
     }

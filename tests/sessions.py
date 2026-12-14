@@ -95,6 +95,11 @@ def exercise(host):
         folder = ".yam-session-" + pane
         try:
             with server(), attached(pane):
+                if not host and executable.with_name("tmux").is_file():
+                    external = subprocess.check_output(
+                        [executable, "capture", pane], text=True, timeout=5,
+                        env={**os.environ, "PATH": "/usr/bin:/bin"})
+                    assert "yam_probe_ready" in external
                 cli("send", pane, "export YAM_PROBE=alive; yam notify probe-ready", "--enter")
                 wait_for(lambda: alert() == "probe-ready", "agent notification")
                 cli("send", pane, "yam _activity started; yam _activity claude-finished", "--enter")

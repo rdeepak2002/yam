@@ -49,6 +49,8 @@ The first Chrome run passed the background-tab identity, unsaved input, selectio
 - The Chrome default rendered the SSH preview and navigated to a new route. See [the session record](architecture/03-sessions.md). On the mixed restore test the manually opened sibling had the same Chrome ID and remained second and selected. A new ID replaced the closed first tab at its original position. In the other pane both tabs were recreated with the second selected.
 - A Calculator launched via `yam app` closed on app quit. After a relaunch its new process opened in the same pane. Closing that pane also ended the new process. The close request uses the attached Accessibility object before its frame changes. The single-window check is repeated at close so newly opened documents receive protection.
 
+- Checked Calculator with 5 × 5, then narrowed the split. The fixed 230 × 408 pt window remained behind YAM. Minimizing YAM removed both windows from the on-screen list. Restoring YAM restored their positions. Calculator accepted input in full screen. After reserving ⌃⌘F in YAM, the same shortcut changed a 2600 px window to 3456 px full screen and back with the displayed digit intact. [Measurements and flame graphs](performance.md) cover resizing, capture and relaunch.
+
 ## Reproducible native input reference
 
 Compile `xcrun swiftc tests/InputProbe.swift -o .build/YAMInputProbe` and run the executable. Attach **YAM input test**. Drag its circle and compare the printed local coordinates with the intended points. The probe window should receive the entire gesture, including mouse-up, at its own window number. Press A to toggle the circle color, right-click and scroll. Inspect the resulting text. Stop the disposable probe after detaching.

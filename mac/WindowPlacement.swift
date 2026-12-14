@@ -23,7 +23,7 @@ final class WindowPlacement {
         return AXUIElementCopyAttributeValue(element, kAXMainAttribute as CFString, &value) == .success
             && value as? Bool == true
     }
-    private var applied: CGRect?
+    private(set) var applied: CGRect?
     private var request: CGRect?
     private var minimizedByUs = false
     private(set) var minimum = CGSize.zero

@@ -419,7 +419,7 @@ final class EmbeddedWindow: NSView {
                     placement?.invalidateIfMoved(current)
                     fit()
                 }
-                let aligned = windowFrame(source.window) ?? current
+                let aligned = workspace?.settings.fitApps == true ? (placement?.applied ?? current) : current
                 if aligned.size != sourceRect.size { refreshSize(aligned) }
                 sourceRect = aligned
                 workspace?.updateOrder()

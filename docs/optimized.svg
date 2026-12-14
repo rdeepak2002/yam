@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="1100" viewBox="0 0 1120 1100">
+<rect width="100%" height="100%" fill="#11182b"/>
+<g font-family="system-ui,sans-serif" fill="#f5f7ff">
+<text x="24" y="36" font-weight="bold" font-size="22">YAM · Incremental layout</text>
+<text x="24" y="61" font-size="14">Main thread · event-loop waits omitted · each row scaled independently · hover for sample counts</text>
+<text x="24" y="100" font-size="16">Idle terminal · 0 of 2150 samples shown</text>
+<text x="24" y="299" font-size="16">Terminal commands · 6 of 2158 samples shown</text>
+<rect x="24.0" y="449" width="1071.4" height="16" rx="2" fill="#bcdc81"><title>Main · 6 samples</title></rect>
+<text x="29.0" y="461" font-size="11" fill="#101830">Main</text>
+<rect x="24.0" y="432" width="1071.4" height="16" rx="2" fill="#cca2ff"><title>Main → System · 6 samples</title></rect>
+<text x="29.0" y="444" font-size="11" fill="#101830">System</text>
+<rect x="24.0" y="415" width="535.4" height="16" rx="2" fill="#cca2ff"><title>Main → System → YAM · 3 samples</title></rect>
+<text x="29.0" y="427" font-size="11" fill="#101830">YAM</text>
+<rect x="24.0" y="398" width="535.4" height="16" rx="2" fill="#cca2ff"><title>Main → System → YAM → System · 3 samples</title></rect>
+<text x="29.0" y="410" font-size="11" fill="#101830">System</text>
+<text x="24" y="498" font-size="16">Divider updates · 329 of 2101 samples shown</text>
+<rect x="24.0" y="648" width="1071.4" height="16" rx="2" fill="#bcdc81"><title>Main · 329 samples</title></rect>
+<text x="29.0" y="660" font-size="11" fill="#101830">Main</text>
+<rect x="24.0" y="631" width="1071.4" height="16" rx="2" fill="#cca2ff"><title>Main → System · 329 samples</title></rect>
+<text x="29.0" y="643" font-size="11" fill="#101830">System</text>
+<rect x="24.0" y="614" width="136.3" height="16" rx="2" fill="#cca2ff"><title>Main → System → AppKit · 42 samples</title></rect>
+<text x="29.0" y="626" font-size="11" fill="#101830">AppKit</text>
+<rect x="24.0" y="597" width="136.3" height="16" rx="2" fill="#cca2ff"><title>Main → System → AppKit → System · 42 samples</title></rect>
+<text x="29.0" y="609" font-size="11" fill="#101830">System</text>
+<rect x="24.0" y="580" width="5.9" height="16" rx="2" fill="#cca2ff"><title>Main → System → AppKit → System → YAM · 2 samples</title></rect>
+<rect x="24.0" y="563" width="5.9" height="16" rx="2" fill="#cca2ff"><title>Main → System → AppKit → System → YAM → System · 2 samples</title></rect>
+<rect x="160.9" y="614" width="2.7" height="16" rx="2" fill="#ffb763"><title>Main → System → AttributeGraph · 1 samples</title></rect>
+<rect x="160.9" y="597" width="2.7" height="16" rx="2" fill="#cca2ff"><title>Main → System → AttributeGraph → System · 1 samples</title></rect>
+<rect x="164.1" y="614" width="5.9" height="16" rx="2" fill="#bcdc81"><title>Main → System → SwiftUI · 2 samples</title></rect>
+<rect x="164.1" y="597" width="5.9" height="16" rx="2" fill="#cca2ff"><title>Main → System → SwiftUI → System · 2 samples</title></rect>
+<rect x="170.6" y="614" width="550.1" height="16" rx="2" fill="#cca2ff"><title>Main → System → YAM · 169 samples</title></rect>
+<text x="175.6" y="626" font-size="11" fill="#101830">YAM</text>
+<rect x="170.6" y="597" width="406.7" height="16" rx="2" fill="#cca2ff"><title>Main → System → YAM → GPU wait · 125 samples</title></rect>
+<text x="175.6" y="609" font-size="11" fill="#101830">GPU wait</text>
+<rect x="170.6" y="580" width="406.7" height="16" rx="2" fill="#cca2ff"><title>Main → System → YAM → GPU wait → System · 125 samples</title></rect>
+<text x="175.6" y="592" font-size="11" fill="#101830">System</text>
+<rect x="577.9" y="597" width="142.8" height="16" rx="2" fill="#cca2ff"><title>Main → System → YAM → System · 44 samples</title></rect>
+<text x="582.9" y="609" font-size="11" fill="#101830">System</text>
+<text x="24" y="697" font-size="16">Calculator capture · 9 of 2142 samples shown</text>
+<rect x="24.0" y="847" width="1071.4" height="16" rx="2" fill="#bcdc81"><title>Main · 9 samples</title></rect>
+<text x="29.0" y="859" font-size="11" fill="#101830">Main</text>
+<rect x="24.0" y="830" width="1071.4" height="16" rx="2" fill="#cca2ff"><title>Main → System · 9 samples</title></rect>
+<text x="29.0" y="842" font-size="11" fill="#101830">System</text>
+<text x="24" y="896" font-size="16">Restore a split · 307 of 2063 samples shown</text>
+<rect x="24.0" y="1046" width="1071.4" height="16" rx="2" fill="#bcdc81"><title>Main · 307 samples</title></rect>
+<text x="29.0" y="1058" font-size="11" fill="#101830">Main</text>
+<rect x="24.0" y="1029" width="1071.4" height="16" rx="2" fill="#cca2ff"><title>Main → System · 307 samples</title></rect>
+<text x="29.0" y="1041" font-size="11" fill="#101830">System</text>
+<rect x="24.0" y="1012" width="104.2" height="16" rx="2" fill="#cca2ff"><title>Main → System → AppKit · 30 samples</title></rect>
+<text x="29.0" y="1024" font-size="11" fill="#101830">AppKit</text>
+<rect x="24.0" y="995" width="104.2" height="16" rx="2" fill="#cca2ff"><title>Main → System → AppKit → System · 30 samples</title></rect>
+<text x="29.0" y="1007" font-size="11" fill="#101830">System</text>
+<rect x="24.0" y="978" width="23.8" height="16" rx="2" fill="#cca2ff"><title>Main → System → AppKit → System → AppKit · 7 samples</title></rect>
+<rect x="24.0" y="961" width="20.4" height="16" rx="2" fill="#cca2ff"><title>Main → System → AppKit → System → AppKit → System · 6 samples</title></rect>
+<rect x="24.0" y="944" width="6.4" height="16" rx="2" fill="#cca2ff"><title>Main → System → AppKit → System → AppKit → System → AppKit · 2 samples</title></rect>
+<rect x="24.0" y="927" width="6.4" height="16" rx="2" fill="#cca2ff"><title>Main → System → AppKit → System → AppKit → System → AppKit → System · 2 samples</title></rect>
+<rect x="24.0" y="910" width="2.9" height="16" rx="2" fill="#bcdc81"><title>Main → System → AppKit → System → AppKit → System → AppKit → System → SwiftUI · 1 samples</title></rect>
+<rect x="31.0" y="944" width="2.9" height="16" rx="2" fill="#bcdc81"><title>Main → System → AppKit → System → AppKit → System → SwiftUI · 1 samples</title></rect>
+<rect x="48.4" y="978" width="2.9" height="16" rx="2" fill="#bcdc81"><title>Main → System → AppKit → System → SwiftUI · 1 samples</title></rect>
+<rect x="48.4" y="961" width="2.9" height="16" rx="2" fill="#cca2ff"><title>Main → System → AppKit → System → SwiftUI → System · 1 samples</title></rect>
+<rect x="48.4" y="944" width="2.9" height="16" rx="2" fill="#bcdc81"><title>Main → System → AppKit → System → SwiftUI → System → SwiftUI · 1 samples</title></rect>
+<rect x="48.4" y="927" width="2.9" height="16" rx="2" fill="#cca2ff"><title>Main → System → AppKit → System → SwiftUI → System → SwiftUI → System · 1 samples</title></rect>
+<rect x="48.4" y="910" width="2.9" height="16" rx="2" fill="#bcdc81"><title>Main → System → AppKit → System → SwiftUI → System → SwiftUI → System → SwiftUI · 1 samples</title></rect>
+<rect x="128.8" y="1012" width="107.6" height="16" rx="2" fill="#bcdc81"><title>Main → System → SwiftUI · 31 samples</title></rect>
+<text x="133.8" y="1024" font-size="11" fill="#101830">SwiftUI</text>
+<rect x="128.8" y="995" width="107.6" height="16" rx="2" fill="#cca2ff"><title>Main → System → SwiftUI → System · 31 samples</title></rect>
+<text x="133.8" y="1007" font-size="11" fill="#101830">System</text>
+<rect x="128.8" y="978" width="104.2" height="16" rx="2" fill="#bcdc81"><title>Main → System → SwiftUI → System → SwiftUI · 30 samples</title></rect>
+<text x="133.8" y="990" font-size="11" fill="#101830">SwiftUI</text>
+<rect x="128.8" y="961" width="104.2" height="16" rx="2" fill="#cca2ff"><title>Main → System → SwiftUI → System → SwiftUI → System · 30 samples</title></rect>
+<text x="133.8" y="973" font-size="11" fill="#101830">System</text>
+<rect x="128.8" y="944" width="9.9" height="16" rx="2" fill="#cca2ff"><title>Main → System → SwiftUI → System → SwiftUI → System → AppKit · 3 samples</title></rect>
+<rect x="128.8" y="927" width="9.9" height="16" rx="2" fill="#cca2ff"><title>Main → System → SwiftUI → System → SwiftUI → System → AppKit → System · 3 samples</title></rect>
+<rect x="128.8" y="910" width="2.9" height="16" rx="2" fill="#bcdc81"><title>Main → System → SwiftUI → System → SwiftUI → System → AppKit → System → SwiftUI · 1 samples</title></rect>
+<rect x="139.2" y="944" width="83.2" height="16" rx="2" fill="#bcdc81"><title>Main → System → SwiftUI → System → SwiftUI → System → SwiftUI · 24 samples</title></rect>
+<text x="144.2" y="956" font-size="11" fill="#101830">SwiftUI</text>
+<rect x="139.2" y="927" width="83.2" height="16" rx="2" fill="#cca2ff"><title>Main → System → SwiftUI → System → SwiftUI → System → SwiftUI → System · 24 samples</title></rect>
+<text x="144.2" y="939" font-size="11" fill="#101830">System</text>
+<rect x="139.2" y="910" width="6.4" height="16" rx="2" fill="#ffb763"><title>Main → System → SwiftUI → System → SwiftUI → System → SwiftUI → System → AttributeGraph · 2 samples</title></rect>
+<rect x="146.2" y="910" width="51.8" height="16" rx="2" fill="#bcdc81"><title>Main → System → SwiftUI → System → SwiftUI → System → SwiftUI → System → SwiftUI · 15 samples</title></rect>
+<rect x="237.0" y="1012" width="16.9" height="16" rx="2" fill="#cca2ff"><title>Main → System → YAM · 5 samples</title></rect>
+<rect x="237.0" y="995" width="2.9" height="16" rx="2" fill="#cca2ff"><title>Main → System → YAM → GPU wait · 1 samples</title></rect>
+<rect x="237.0" y="978" width="2.9" height="16" rx="2" fill="#cca2ff"><title>Main → System → YAM → GPU wait → System · 1 samples</title></rect>
+<rect x="240.5" y="995" width="13.4" height="16" rx="2" fill="#cca2ff"><title>Main → System → YAM → System · 4 samples</title></rect>
+</g></svg>

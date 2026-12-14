@@ -248,6 +248,7 @@ struct SettingsSheet: View {
             shortcutSection("Navigation", [
                 ("Previous panel in tab", "⌘["), ("Next panel in tab", "⌘]"),
                 ("Switch space", "⌘1–9"), ("Switch tab", "⌥1–9"), ("Zoom panel", "⌘↩"),
+                ("Full screen", "⌃⌘F"),
                 ("Show Spaces", "⌥⌘B"), ("Search spaces and panels", "⌘P"),
                 ("Select browser address", "⌘L")
             ])
