@@ -40,6 +40,8 @@ jobs:
           package-manager-cache: false
       - name: Resume Codex, Claude Code and Pi conversations against a loopback model
         run: bash scripts/check-agents.sh
+      - name: Verify panel layout, alerts and unpairing on a disposable iPad
+        run: python3 tests/mobile_ui.py
 
   mobile:
     name: iPhone, Duo and iPad

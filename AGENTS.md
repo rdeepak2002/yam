@@ -10,6 +10,9 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ### Current release checks
 
+- [x] Reproduced an alert collapsing to 160 bytes on a busy mobile connection. The Mac now preserves both recently requested panels and gives their alerts priority. Tested alternating previews, escaped text, a 2,001-panel overflow and a single input delivery over the real transport. Run `python3 tests/mobile_ui.py` for the 101-panel iPad UI test. It scrolls to the last line, reconnects on relaunch and checks that Unpair and Reset App returns to the introduction after a second relaunch. This is a simulator test.
+- [x] Verified signed native full screen, first click, keyboard, zoom, divider, minimize and hide with the independent probe. Checked note input and restoration with an isolated Obsidian vault. See [window tests](docs/window-tests.md). All jobs passed on [ab13e8c](https://github.com/rdeepak2002/yam/actions/runs/49269568905).
+
 - [x] Reproduced a blank native panel when the system accepted a stream without delivering frames. Individual frames through the same window filter worked. Added a slow refresh while waiting for the first live frame. Verified changing pixels inside the signed app across a tab switch and release with `tests/window_lifecycle.py --verify-frames`. See [window checks](docs/window-tests.md). The optional `--measure` observer also stalled on this machine, so no new live latency number is available.
 - [x] Reproduced early empty Rust reports and fixed the follow-up schedule after the [integration job](https://github.com/rdeepak2002/yam/actions/runs/49265974941) failed during indexing. Replayed a cancelled pull and tested five cold Rust and C++ projects locally. Verified C++ navigation and parameter info with a temporary clangd on Linux over SSH.
 - [x] Verified development build 9 on the physical Duo over USB. Both wireless device flags were on. The mobile and Mac installer jobs passed in [run 49265974941](https://github.com/rdeepak2002/yam/actions/runs/49265974941). Unplugged deployment is still a separate check.
@@ -71,7 +74,7 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 - [x] Keep project and tunnel stderr out of the desktop console. Tested an unavailable loopback host with a remote editor and forwarded preview. Source and release builds differed as expected after the fix. See [permissions and diagnostics](docs/architecture/05-permissions.md#local-state-and-diagnostics). Repeat the fixture media check before changing the gallery.
 
-- [ ] Continue [extended window testing](docs/window-tests.md) on mixed-scale displays, macOS Spaces and applications with auxiliary windows. Check Slack and Obsidian with disposable accounts or vaults. Test unverified applications before claiming full support.
+- [ ] Continue [extended window testing](docs/window-tests.md) on mixed-scale displays, macOS Spaces and applications with auxiliary windows. Check Slack with a disposable account. Test unverified applications before claiming full support.
 - [x] Local and SSH agents can inspect their own space, tabs, focus and displayed subjects, open any installed application pane, reuse an existing live preview and show updates as they work. Do not reveal another space or transmit screen content by default.
 
 - [x] Confirmed native fit, resize, stacking, hide and release on the test Mac. A fresh Blender process reopened Pulse.blend and kept the same split. The input probe restored its original bounds. See the [window test results](docs/window-tests.md) for exceptions and remaining hardware combinations.
@@ -155,7 +158,7 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [x] Each space keeps its still scenery across reorders. Cats follow agent IDs in the selected tab. Removed location labels and travel controls.
 
 - [x] First launch shows an animated welcome, preferences and optional copy-only Herdr migration prompt before system access checks. Users can also find the prompt in General.
-- [x] The panel selector defaults to Terminal. Keyboard navigation, ordering, default type, switching a terminal to a browser without losing the terminal and separate space and panel close settings are implemented. Confirmed in an isolated profile on macOS.
+- [x] New panels open the selector by default. Terminal is its first choice. Keyboard navigation, ordering, default type, switching a terminal to a browser without losing the terminal and separate space and panel close settings are implemented. Confirmed in an isolated profile on macOS.
 
 ### Follow-up acceptance gates
 

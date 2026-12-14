@@ -13,16 +13,16 @@
       productRefGroup = AB0000000000000000000003;
       projectDirPath = "";
       projectRoot = "";
-      targets = (AB0000000000000000000004);
+      targets = (AB0000000000000000000004, AB0000000000000000000040);
     };
     AB0000000000000000000002 = {
       isa = PBXGroup;
-      children = (AB000000000000000000002B, AB0000000000000000000021, AB0000000000000000000022, AB0000000000000000000023, AB0000000000000000000024, AB0000000000000000000025, AB0000000000000000000026, AB0000000000000000000027, AB0000000000000000000028, AB0000000000000000000029, AB000000000000000000002A, AB0000000000000000000003);
+      children = (AB000000000000000000002B, AB0000000000000000000021, AB0000000000000000000022, AB0000000000000000000023, AB0000000000000000000024, AB0000000000000000000025, AB0000000000000000000026, AB0000000000000000000027, AB0000000000000000000028, AB0000000000000000000029, AB000000000000000000002A, AB0000000000000000000042, AB0000000000000000000003);
       sourceTree = "<group>";
     };
     AB0000000000000000000003 = {
       isa = PBXGroup;
-      children = (AB0000000000000000000005);
+      children = (AB0000000000000000000005, AB0000000000000000000041);
       name = Products;
       sourceTree = "<group>";
     };
@@ -38,6 +38,62 @@
       productType = "com.apple.product-type.application";
     };
     AB0000000000000000000005 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = YAMMobile.app; sourceTree = BUILT_PRODUCTS_DIR; };
+    AB0000000000000000000040 = {
+      isa = PBXNativeTarget;
+      buildConfigurationList = AB0000000000000000000045;
+      buildPhases = (AB0000000000000000000044);
+      buildRules = ();
+      dependencies = ();
+      name = YAMMobileUITests;
+      productName = YAMMobileUITests;
+      productReference = AB0000000000000000000041;
+      productType = "com.apple.product-type.bundle.ui-testing";
+    };
+    AB0000000000000000000041 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = YAMMobileUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+    AB0000000000000000000042 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../tests/MobileUITests.swift; sourceTree = "<group>"; };
+    AB0000000000000000000043 = {isa = PBXBuildFile; fileRef = AB0000000000000000000042; };
+    AB0000000000000000000044 = {
+      isa = PBXSourcesBuildPhase;
+      buildActionMask = 2147483647;
+      files = (AB0000000000000000000043);
+      runOnlyForDeploymentPostprocessing = 0;
+    };
+    AB0000000000000000000045 = {
+      isa = XCConfigurationList;
+      buildConfigurations = (AB0000000000000000000046, AB0000000000000000000047);
+      defaultConfigurationIsVisible = 0;
+      defaultConfigurationName = Debug;
+    };
+    AB0000000000000000000046 = {
+      isa = XCBuildConfiguration;
+      name = Debug;
+      buildSettings = {
+        ALWAYS_SEARCH_USER_PATHS = NO;
+        SDKROOT = iphoneos;
+        SUPPORTED_PLATFORMS = iphonesimulator;
+        GENERATE_INFOPLIST_FILE = YES;
+        PRODUCT_NAME = YAMMobileUITests;
+        TARGETED_DEVICE_FAMILY = "1,2";
+        PRODUCT_BUNDLE_IDENTIFIER = dev.yam.mobile.uitest.runner;
+        SWIFT_VERSION = 6.0;
+        IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+      };
+    };
+    AB0000000000000000000047 = {
+      isa = XCBuildConfiguration;
+      name = Release;
+      buildSettings = {
+        ALWAYS_SEARCH_USER_PATHS = NO;
+        SDKROOT = iphoneos;
+        SUPPORTED_PLATFORMS = iphonesimulator;
+        GENERATE_INFOPLIST_FILE = YES;
+        PRODUCT_NAME = YAMMobileUITests;
+        TARGETED_DEVICE_FAMILY = "1,2";
+        PRODUCT_BUNDLE_IDENTIFIER = dev.yam.mobile.uitest.runner;
+        SWIFT_VERSION = 6.0;
+        IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+      };
+    };
     AB0000000000000000000006 = {
       isa = PBXSourcesBuildPhase;
       buildActionMask = 2147483647;

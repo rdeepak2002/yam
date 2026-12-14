@@ -124,15 +124,21 @@ struct LinkTests {
         } + [browser]
         server.start(address: "127.0.0.1") { request in
             requests += 1
-            if request.pane == "web", request.text == "busy" || request.text == "idle" {
-                return MobileReply(panes: busy, pane: "web", preview: request.text == "busy" ? frame : nil)
+            if request.pane == "escape" {
+                let special = SharedPane(id: "escape", space: "Lab", name: "Build", machine: "local",
+                                         phase: "ready", agent: "Codex",
+                                         alert: String(repeating: "\u{1b}", count: 32 * 1024), input: true)
+                return MobileReply(panes: busy + [special], pane: special.id, preview: request.text == "busy" ? frame : nil)
             }
-            if request.pane == "studio", request.action == .enter {
+            if request.text == "busy" || request.text == "idle" {
+                return MobileReply(panes: busy, pane: request.pane, preview: request.text == "busy" ? frame : nil)
+            }
+            if request.text == "huge" || (request.pane == "studio" && request.action == .enter) {
                 let huge = (0..<2_000).map { i in
                     SharedPane(id: "p\(i)", space: "Lab", name: "Task \(i)", machine: "remote",
                                phase: "ready", agent: "Codex", alert: "Review changes", input: true)
                 }
-                return MobileReply(panes: huge + [pane], pane: "studio")
+                return MobileReply(panes: huge + [pane], pane: request.pane)
             }
             if request.pane == "web" {
                 return MobileReply(panes: many + [browser], pane: "web", preview: frame)
@@ -183,10 +189,40 @@ struct LinkTests {
         try await live.send(MobileRequest(action: .refresh, pane: "web", text: "idle"))
         let idle = try await live.receive(MobileReply.self)
         precondition(idle.panes == loaded.panes)
+        // A wide display alternates refreshes. Neither open message should
+        // collapse back to the sidebar excerpt as its neighbor is refreshed.
+        var pair: [SharedPane] = []
+        for (index, action) in [(99, "busy"), (95, "busy"), (99, "idle"), (95, "busy")] {
+            try await live.send(MobileRequest(action: .refresh, pane: busy[index].id, text: action))
+            let visible = try await live.receive(MobileReply.self)
+            precondition(visible.panes.count == busy.count && visible.panes[index] == busy[index],
+                         "Lost the full alert on the panel being read")
+            if !pair.isEmpty { precondition(visible.panes == pair) }
+            if index == 95 { pair = visible.panes }
+        }
+        precondition(pair[99] == busy[99] && pair[95] == busy[95] && pair[0] != busy[0])
+        try await live.send(MobileRequest(action: .refresh, pane: "web", text: "idle"))
+        let switched = try await live.receive(MobileReply.self)
+        precondition(switched.panes[99] != busy[99] && switched.panes[95] == busy[95])
+        // JSON escapes can expand the alert by 6x. Fit it without dropping
+        // panels or letting the message jump in length on the next idle poll.
+        try await live.send(MobileRequest(action: .refresh, pane: "escape", text: "busy"))
+        let escaped = try await live.receive(MobileReply.self)
+        precondition(escaped.panes.count == busy.count + 1 && escaped.preview == frame)
+        precondition((escaped.panes.last?.alert?.count ?? 0) > 200)
+        try await live.send(MobileRequest(action: .refresh, pane: "escape"))
+        let unchanged = try await live.receive(MobileReply.self)
+        precondition(unchanged.panes == escaped.panes)
         try await live.send(MobileRequest(action: .enter, pane: "studio"))
         let limited = try await live.receive(MobileReply.self)
         precondition(limited.panes.count > 100 && limited.panes.last == pane)
         precondition(limited.error != nil && limited.pane == "studio")
+        for id in ["p1999", "studio"] {
+            try await live.send(MobileRequest(action: .refresh, pane: id, text: "huge"))
+            let split = try await live.receive(MobileReply.self)
+            precondition(split.panes.suffix(2).map(\.id) == ["p1999", "studio"])
+            precondition(Set(split.panes.map(\.id)).count == split.panes.count)
+        }
         try await live.send(MobileRequest(action: .refresh, pane: "studio", text: message))
         let resumed = try await live.receive(MobileReply.self)
         precondition(resumed.output == message && resumed.panes == [pane] && resumed.error == nil)
@@ -196,7 +232,7 @@ struct LinkTests {
             _ = try await live.receive(MobileReply.self)
             fatalError("Revoked link accepted a command")
         } catch { live.close() }
-        precondition(requests == 7 && server.paired == 0)
+        precondition(requests == 16 && server.paired == 0)
         // A quit Mac invalidates the saved invitation. Retry cancels the
         // backoff immediately, and a new code works without deleting the old
         // credential until the replacement has authenticated.

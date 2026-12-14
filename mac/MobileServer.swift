@@ -79,11 +79,13 @@ struct MobileAccess {
 }
 
 private extension SharedPane {
+    static let sidebarBytes = 160
+
     // Leave identity, order and permissions intact. Agent alerts and OSC
     // titles can be much longer than the two lines shown on the phone.
-    func compactLabel() -> Self {
-        func clip(_ text: String) -> String {
-            let bytes = text.utf8.prefix(160)
+    func compactLabel(alertLimit: Int) -> Self {
+        func clip(_ text: String, limit: Int = Self.sidebarBytes) -> String {
+            let bytes = text.utf8.prefix(limit)
             guard bytes.endIndex != text.endIndex else { return text }
             var end = bytes.endIndex
             while end.samePosition(in: text.unicodeScalars) == nil {
@@ -92,7 +94,7 @@ private extension SharedPane {
             return String(text.unicodeScalars[..<end]) + "…"
         }
         return Self(id: id, space: clip(space), name: clip(name), machine: clip(machine), phase: phase,
-                    agent: agent, alert: alert.map(clip), input: input, spaceID: spaceID,
+                    agent: agent, alert: alert.map { clip($0, limit: alertLimit) }, input: input, spaceID: spaceID,
                     symbol: symbol, content: content, focusAllowed: focusAllowed,
                     activity: activity, extendedKeys: extendedKeys)
     }
@@ -103,31 +105,63 @@ private extension SharedPane {
 // when a digest-only refresh follows a full preview on this connection.
 @MainActor
 private struct ReplyBudget {
+    private static let messageBytes = 32 * 1024
     private var compact = false
     private var rowLimit: Int?
+    private var recent = [String]()
+    private var alertLimit = Self.messageBytes
+
+    // A wide device requests its two visible panels in alternation.
+    // Remember IDs only. Permissions and text always come from this reply.
+    private func rows(_ panes: [SharedPane], limit: Int) -> [SharedPane] {
+        guard panes.count > limit else { return panes }
+        let keep = recent.suffix(limit)
+        var remaining = limit - panes.filter { keep.contains($0.id) }.count
+        var rows = [SharedPane]()
+        for pane in panes {
+            if !keep.contains(pane.id) {
+                guard remaining > 0 else { continue }
+                remaining -= 1
+            }
+            rows.append(pane)
+            if rows.count == limit { break }
+        }
+        return rows
+    }
 
     mutating func send(_ reply: MobileReply, over link: MobileLink) async throws {
+        if let id = reply.pane, recent.last != id {
+            if !recent.contains(id) { alertLimit = Self.messageBytes }
+            if recent.count == 2 { recent.removeFirst() }
+            recent.append(id)
+        }
         if !compact {
             do { return try await link.send(reply) }
             catch LinkError.invalid { compact = true }
         }
         var response = reply
         if let rowLimit, reply.panes.count <= rowLimit { self.rowLimit = nil }
-        // The protocol has no pagination. As a last resort keep a stable
-        // prefix plus the requested panel, and explain how to see the rest.
+        // Keep both open messages readable. Reduce their allowance before
+        // dropping any rows, even when escaping text expands the encoded size.
         while true {
             let count = rowLimit ?? reply.panes.count
-            response.panes = reply.panes.prefix(count).map { $0.compactLabel() }
-            if rowLimit != nil, let id = reply.pane, !response.panes.contains(where: { $0.id == id }),
-               let active = reply.panes.first(where: { $0.id == id }) {
-                response.panes[count - 1] = active.compactLabel()
+            response.panes = rows(reply.panes, limit: count).map { pane in
+                pane.compactLabel(alertLimit: recent.contains(pane.id) ? alertLimit : SharedPane.sidebarBytes)
             }
             do { return try await link.send(response) }
-            catch LinkError.invalid where count > 1 {
+            catch LinkError.invalid {
+                let longest = response.panes.filter { recent.contains($0.id) }
+                    .compactMap { $0.alert?.utf8.count }.max() ?? 0
+                if alertLimit > SharedPane.sidebarBytes && longest > SharedPane.sidebarBytes {
+                    alertLimit = max(SharedPane.sidebarBytes, min(alertLimit, longest) / 4)
+                    continue
+                }
+                guard count > 1 else { throw LinkError.invalid }
                 if rowLimit == nil, response.error == nil {
                     response.error = "Only part of this large workspace fits. Share fewer panels in YAM → Settings → Mobile."
                 }
                 rowLimit = count / 2
+                alertLimit = Self.messageBytes
             }
         }
     }

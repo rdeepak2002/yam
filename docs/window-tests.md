@@ -42,7 +42,8 @@ The packaged build distinguished two identical Service monitor titles by their a
 Track both axes with a nested split. Drag the vertical handle beside a Chrome window, then drag the horizontal handle between the two terminals. Check the saved ratios after restart. The split no longer saves a native window's transient size as a constraint. When minimum sizes exceed available space, the split leaves room for both captures and the divider remains movable.
 
 - [ ] Verify Calculator stays at natural size in large panes and cannot extend beyond the outer window in small panes. Measure source stacking after individual clicks, rapid clicks and drag, including after mouse-up. Keep the divider grip visible on hover and after focus loss.
-- [ ] Check Slack, Obsidian, Blender, a dedicated Chrome window and an existing Chrome tab. For each, verify identity, click, keyboard, switching to a terminal, app restart and document or URL recovery using disposable content.
+- [x] With a disposable Obsidian profile and vault, open a note in an attached window, type, switch to a terminal and back, relaunch the test workspace and type again. Verify all edits once on disk. The existing vault stayed separate.
+- [ ] Check Slack, Blender, a dedicated Chrome window and an existing Chrome tab. For each, verify identity, click, keyboard, switching to a terminal, app restart and document or URL recovery using disposable content.
 
 - [ ] Attach at a different size. Repeatedly resize an adjacent terminal, side rail and workspace. Full application stays visible. Preserve aspect ratio below the native minimum.
 - [x] Drag horizontal and vertical dividers. Double-click reset. Verify actual split ratios survive relaunch.
@@ -50,8 +51,9 @@ Track both axes with a nested split. Drag the vertical handle beside a Chrome wi
 - [x] Fit the nonresizable AppKit probe at three divider positions. Verify that the window moves, its native dimensions stay constant, and closing the pane restores the original frame.
 - [ ] Drag the underlying native edge by hand during a continuous resize and check for feedback loops.
 - [ ] Move YAM, including across displays with different scale factors and negative origins. Check placement and pointer accuracy. Disconnect a display and restore.
-- [ ] Enter and exit native full screen. Check the first click, keyboard, zoom, divider and return to the original desktop.
-- [ ] Minimize and restore YAM. Hide and unhide. Switch apps and macOS Spaces. Never steal focus during a restore, timer or launch. No orphaned native window covering other work.
+- [x] Enter and exit native full screen. The independent test app recorded the first click at the center of its target (220, 220) and a key event. Dragging the divider moved the split from 50% to 38.6%. Zoom widened the source from 907 to 1,487 points. Leaving zoom and full screen preserved the split. Detaching restored the original 600 × 432 window.
+- [x] Minimize and restore YAM. Hide and unhide. The journal recorded parking for the sole test window and cleared it after restoration. A subsequent key changed the source color once.
+- [ ] Switch apps and macOS Spaces. Never steal focus during a restore, timer or launch. No orphaned native window covering other work.
 - [ ] Switch YAM tabs and spaces, zoom and restore, move between two embedded apps. Unmounted streams stop. Restore only windows previously parked by YAM.
 - [x] Use **Show Original Window** and press **M** in the probe. Check that the original stays put until returning to YAM. Verify restoration on both detach and quit.
 - [ ] Verify third-party save prompts and unsaved documents during detach and quit.
