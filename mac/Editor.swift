@@ -15,6 +15,10 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
     var text = ""
     private var original = ""
     private var baseHash = ""
+    private var revision: String?
+    @Published private(set) var diskNotice: String?
+    @Published var problems: [FileItem] = []
+    var diagnosticsTask: Task<Void, Never>?
     private var tintTask: Task<Void, Never>?
     private var draftTask: Task<Void, Never>?
     @Published var tools = CodeResults()
@@ -48,6 +52,8 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
         do {
             let reply = try await project.request("read", ["path": pane.source])
             try Task.checkCancellation()
+            revision = reply.revision
+            diskNotice = nil
             original = reply.text ?? ""
             text = original
             baseHash = reply.hash ?? ""
@@ -70,6 +76,47 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
         } catch { if !Task.isCancelled { issue = error.localizedDescription } }
     }
 
+    /// The worker checks metadata on the project host. An unchanged file
+    /// costs one stamp, even on SSH. A new inode also detects atomic saves.
+    func watch() async {
+        while !Task.isCancelled {
+            do {
+                try await Task.sleep(for: .seconds(pane.machine == "local" ? 1 : 2))
+                guard ready, !saving, editor?.window?.occlusionState.contains(.visible) == true else { continue }
+                let prior = revision
+                let result = try await project.request("read", ["path": pane.source, "revision": prior ?? ""])
+                try Task.checkCancellation()
+                guard revision == prior, !saving else { continue }
+                guard let content = result.text, let hash = result.hash else { continue }
+                revision = result.revision
+                if content.utf8.elementsEqual(text.utf8) {
+                    original = content
+                    baseHash = hash
+                    diskNotice = nil
+                    if dirty { dirty = false; flush() }
+                } else if hash == baseHash {
+                    diskNotice = nil
+                } else if dirty || editor?.hasMarkedText() == true {
+                    diskNotice = "Changed on disk. Your unsaved edits are still open."
+                    if !dirty { revision = nil }
+                } else {
+                    diskNotice = nil
+                    baseHash = hash
+                    original = content
+                    text = content
+                    dismissResults()
+                    editor?.reload(content)
+                    colorize()
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                revision = nil
+                diskNotice = "Waiting for \(pane.display) on \(project.key.label). \(error.localizedDescription)"
+                try? await Task.sleep(for: .seconds(4))
+            }
+        }
+    }
+
     private func confirmReload() -> Bool {
         let alert = NSAlert()
         alert.messageText = "Discard unsaved edits and reload \(pane.display)?"
@@ -87,6 +134,8 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
             defer { saving = false }
             do {
                 let reply = try await project.request("save", ["path": pane.source, "hash": baseHash, "text": snapshot])
+                revision = nil
+                diskNotice = nil
                 baseHash = reply.hash ?? ""
                 original = snapshot
                 dirty = !text.utf8.elementsEqual(snapshot.utf8)
@@ -113,6 +162,7 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
         dismissResults()
         text = editor.string
         dirty = !text.utf8.elementsEqual(original.utf8)
+        if !dirty && diskNotice != nil { revision = nil }
         editor.enclosingScrollView?.verticalRulerView?.needsDisplay = true
         colorize()
         draftTask?.cancel()
@@ -131,6 +181,7 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
         position = "\(line):\(1 + loc - start)"
     }
     func colorize() {
+        scheduleDiagnostics()
         tintTask?.cancel()
         let snapshot = text, path = pane.source
         tintTask = Task { [weak self] in
@@ -154,7 +205,34 @@ struct EditorView: View {
     @ObservedObject var model: EditorModel
     @ObservedObject var workspace: Workspace
     @State private var attempt = 0
+    @State private var treeWidth: CGFloat = 204
+    @State private var dragStart: CGFloat?
+
     var body: some View {
+        GeometryReader { proxy in
+            let show = workspace.treeVisible(model.pane)
+            let narrow = proxy.size.width < 450
+            HStack(spacing: 0) {
+                if show {
+                    ProjectSidebar(workspace: workspace, pane: model.pane, compact: narrow)
+                        .frame(width: narrow ? proxy.size.width : min(treeWidth, proxy.size.width - 240))
+                        .background(Ink.chrome)
+                    if !narrow {
+                        SplitDivider(verticalStack: false, onDrag: { dx, done in
+                            if dragStart == nil { dragStart = treeWidth }
+                            treeWidth = max(168, min(380, (dragStart ?? treeWidth) + dx))
+                            if done { dragStart = nil }
+                        }, reset: { treeWidth = 204 }).frame(width: 7)
+                    }
+                }
+                if !show || !narrow {
+                    document.frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+                }
+            }
+        }.background(Ink.base).font(.system(size: 12)).foregroundStyle(Ink.text)
+    }
+
+    private var document: some View {
         Group {
             if model.pane.source.isEmpty {
                 VStack(spacing: 16) {
@@ -162,11 +240,12 @@ struct EditorView: View {
                     Text(model.project.key.name).font(.title2)
                     Text("Choose a file in the project tree or press ⌘⇧O to search by name.").foregroundStyle(Ink.muted)
                     HStack {
-                        Button("Show Files") { workspace.sidebar = "Files" }
+                        if !workspace.treeVisible(model.pane) {
+                            Button("Show Files") { workspace.setTree(true, for: model.pane) }
+                        }
                         Button("Open Folder…") { workspace.openFolder(model.project.key) }
                     }
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .onAppear { if model.isSelected { workspace.sidebar = "Files" } }
             } else if model.ready {
                 VStack(spacing: 0) {
                     if workspace.state?.tab.root.children == nil || workspace.zoom != nil {
@@ -179,7 +258,15 @@ struct EditorView: View {
                     if let issue = model.issue {
                         Text(issue).foregroundStyle(Ink.amber).textSelection(.enabled).padding(8)
                     }
-                    SourceView(model: model).clipped()
+                    if let notice = model.diskNotice {
+                        HStack {
+                            Text(notice).foregroundStyle(Ink.amber).lineLimit(2)
+                            Spacer()
+                            Button("Reload…") { Task { await model.load(discard: true) } }
+                                .disabled(model.saving)
+                        }.padding(7)
+                    }
+                    SourceView(model: model).clipped().task { await model.watch() }
                     if model.tools.action != nil { CodePanel(model: model) }
                 }
                 .onChange(of: workspace.jumps[model.pane.id]) {
@@ -215,8 +302,8 @@ struct EditorToolbar: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            if width > 160 {
-                Image(systemName: split ? "doc.text" : "folder").foregroundStyle(Ink.muted)
+            ToolButton("folder", "Toggle File Tree  ⌘⇧E", size: 22, selected: model.workspace?.treeVisible(node) == true) {
+                model.workspace?.toggleFiles(for: node)
             }
             Text(width < 195 && split ? node.display : pathLabel)
                 .lineLimit(1).truncationMode(.middle).help(node.directory + "/" + node.source)
@@ -227,6 +314,12 @@ struct EditorToolbar: View {
                 Menu("Symbols") { symbols }.menuStyle(.borderlessButton).fixedSize()
             }
             Spacer(minLength: 0)
+            if !model.problems.isEmpty {
+                Button { model.run(.diagnostics) } label: {
+                    Label(String(model.problems.count), systemImage: "exclamationmark.circle.fill")
+                        .foregroundStyle(Color.red)
+                }.buttonStyle(.plain).help(model.problems.first?.snippet ?? "Problems")
+            }
             if width > 450 {
                 Text(model.position).foregroundStyle(Ink.muted).monospacedDigit()
             }

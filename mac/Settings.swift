@@ -17,8 +17,34 @@ struct WorkspaceLayout: Codable, Equatable {
 struct Settings: Codable {
     var confirmSpaceClose: Bool?
     var confirmClose: Bool?
+    var agentArguments: [String: String]?
     var onboardingComplete: Bool?
+    var disabledPermissions: Set<Permission>?
+    var reviewPermissions: Bool?
+    var access: PanelAccess { PanelAccess(disabled: disabledPermissions ?? []) }
     var defaultPanel: String?
+    func allows(_ engine: BrowserEngine) -> Bool {
+        engine == .webKit || (engine == .chrome ? access.chrome : access.windows)
+    }
+    var availableBrowser: BrowserEngine {
+        let preferred = browser ?? .webKit
+        return allows(preferred) ? preferred : .webKit
+    }
+    func allowsLease(_ lease: SourceLease) -> Bool {
+        access.windows && (lease.bundle != Permission.chromeID || access.chrome)
+    }
+    func allowed(_ pane: Node) -> Bool {
+        if pane.type == "window" {
+            guard access.windows else { return false }
+            if access.chrome { return true }
+            let source = pane.appSource
+            let names = [pane.launch?.application, source?.bundle, source?.application,
+                         pane.source.hasPrefix("app:") ? String(pane.source.dropFirst(4)) : nil]
+            return source?.tabID == nil && source?.browserWindow == nil &&
+                !names.compactMap { $0 }.contains { BrowserEngine.matching($0) == .chrome }
+        }
+        return allows(browserEngine(pane.id))
+    }
     var panelOrder: [String]?
     var theme: Theme?
     var layout: WorkspaceLayout?
@@ -29,6 +55,7 @@ struct Settings: Codable {
     var editor: EditorPreference?
     var selections: [String: NSRange]?
     var reviews: [String: [String: String]]?
+    var fileTrees: [String: Bool]?
     var expandedFolders: [String: Set<String>]?
     var notifications: Bool?
     var sounds: Bool?
@@ -76,17 +103,17 @@ struct WorkspaceDefaults: View {
         VStack(alignment: .leading, spacing: 9) {
             DefaultPanelPicker(workspace: workspace)
             Picker("Browser", selection: Binding(
-                get: { workspace.settings.browser ?? .webKit },
+                get: { workspace.settings.availableBrowser },
                 set: { workspace.settings.browser = $0 }
             )) {
-                ForEach(BrowserEngine.allCases, id: \.self) { engine in
+                ForEach(BrowserEngine.allCases.filter(workspace.settings.allows), id: \.self) { engine in
                     Text(engine.installed ? engine.label : "\(engine.label) (not installed)")
                         .tag(engine).disabled(!engine.installed)
                 }
             }
             HStack {
                 Text("Start page")
-                TextField(workspace.settings.browser == .chrome ? "Chrome New Tab page" : "https://www.google.com/", text: $home)
+                TextField(workspace.settings.availableBrowser == .chrome ? "Chrome New Tab page" : "https://www.google.com/", text: $home)
                     .textFieldStyle(.roundedBorder)
             }
             if Settings.startPage(home) == nil {
@@ -133,6 +160,8 @@ struct SettingsSheet: View {
                 Text(workspace.settingsSection.rawValue).font(.title3.weight(.semibold)).padding(.leading, 5)
                 ScrollView {
                     switch workspace.settingsSection {
+                    case .agentLaunch: AgentPreferences(workspace: workspace)
+                    case .permissions: PrivacyPreferences(workspace: workspace)
                     case .panels: PanelPreferences(workspace: workspace)
                     case .machines: MachinePreferences(workspace: workspace)
                     case .mobile: MobilePreferences(workspace: workspace, sharing: workspace.mobile)
@@ -171,7 +200,11 @@ struct SettingsSheet: View {
                 Toggle("Play a sound", isOn: Binding(get: { workspace.settings.sounds ?? true },
                                                      set: { workspace.settings.sounds = $0 }))
                     .disabled(workspace.settings.notifications == false)
-                Text("Get a banner and Dock badge for completed turns and requests for input. Pending items stay in the Notifications list.")
+                HStack {
+                    Button("Preview Request") { workspace.playAlert(done: false) }
+                    Button("Preview Completion") { workspace.playAlert(done: true) }
+                }.disabled(workspace.settings.notifications == false || workspace.settings.sounds == false)
+                Text("Requests for input play an alert. Finished turns play a chime when you’re away from the panel. Banners appear when you’re elsewhere. Pending items stay in the list.")
                     .foregroundStyle(Ink.muted).font(.callout).fixedSize(horizontal: false, vertical: true)
             }
             Divider()
@@ -200,18 +233,37 @@ struct SettingsSheet: View {
     }
 
     private var shortcuts: some View {
-        let keys = [
-            ("Switch space", "⌘1–9"), ("Switch tab", "⌥1–9"), ("Previous or next pane", "⌘[   ⌘]"),
-            ("Rename space", "⇧⌘R"), ("Close space", "⇧⌘W"),
-            ("New space", "⌘N"), ("New tab", "⌘T"), ("Split right", "⌘D"), ("Split down", "⇧⌘D"),
-            ("Select panel", "↑ ↓  or  J K  then  ↩"),
-            ("Choose preset", "Add ⌥ when creating"), ("Zoom pane", "⌘↩"), ("Search spaces and panes", "⌘P"),
-            ("Close pane", "⌘W"), ("Toggle Spaces", "⌥⌘B"), ("Files", "⌘⇧E"), ("Changes", "⌘⇧G"),
-            ("Save file", "⌘S"), ("Find in file", "⌘F"), ("Find in files", "⌘⇧F"), ("Go to file", "⌘⇧O"),
-            ("Unindent", "⇧Tab"), ("Go to declaration", "⌘B"), ("Find usages", "⌥F7"),
-            ("Code completion", "⌃Space"), ("Quick documentation", "⌃J"), ("Undo", "⌘Z"), ("Redo", "⇧⌘Z")
-        ]
-        return VStack(spacing: 7) {
+        VStack(alignment: .leading, spacing: 18) {
+            shortcutSection("Navigation", [
+                ("Previous panel in tab", "⌘["), ("Next panel in tab", "⌘]"),
+                ("Switch space", "⌘1–9"), ("Switch tab", "⌥1–9"), ("Zoom panel", "⌘↩"),
+                ("Show Spaces", "⌥⌘B"), ("Search spaces and panels", "⌘P")
+            ])
+            shortcutSection("Spaces, tabs and panels", [
+                ("New space", "⌘N"), ("Rename space", "⇧⌘R"), ("Close space", "⇧⌘W"),
+                ("New tab", "⌘T"), ("Split right", "⌘D"), ("Split down", "⇧⌘D"),
+                ("Choose preset", "Hold ⌥ when creating"), ("Select panel", "↑ ↓  or  J K  then  ↩"),
+                ("Close panel", "⌘W")
+            ])
+            shortcutSection("Project", [
+                ("Show file tree", "⇧⌘E"), ("Changes", "⇧⌘G"), ("Find in files", "⇧⌘F"),
+                ("Go to file", "⇧⌘O")
+            ])
+            shortcutSection("Editor", [
+                ("Save file", "⌘S"), ("Find in file", "⌘F"), ("Indent", "Tab"), ("Unindent", "⇧Tab"),
+                ("Undo", "⌘Z"), ("Redo", "⇧⌘Z")
+            ])
+            shortcutSection("Code intelligence", [
+                ("Go to declaration", "⌘B"), ("Find usages", "⌥F7"),
+                ("Code completion", "⌃Space"), ("Quick documentation", "⌃J")
+            ])
+        }.padding(5)
+    }
+
+    private func shortcutSection(_ title: String, _ keys: [(String, String)]) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(title).fontWeight(.semibold)
+            Divider()
             ForEach(keys, id: \.0) { label, key in
                 HStack {
                     Text(label)
@@ -220,7 +272,7 @@ struct SettingsSheet: View {
                         .background(Ink.chrome, in: RoundedRectangle(cornerRadius: 4))
                 }
             }
-        }.padding(5)
+        }
     }
 
     private var general: some View {
@@ -243,7 +295,7 @@ struct SettingsSheet: View {
                 Toggle("Resize application windows to fit their panes", isOn: $workspace.settings.fitApps)
                 Text("YAM restores the original size and position when you detach a window. Apps may enforce a minimum size.")
                     .foregroundStyle(Ink.muted).font(.callout).fixedSize(horizontal: false, vertical: true)
-            }
+            }.disabled(!workspace.settings.access.windows)
             Divider()
             MigrationPrompt()
             #if canImport(Sparkle)

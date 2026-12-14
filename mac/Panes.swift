@@ -6,7 +6,10 @@ struct NativePane: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView {
         if let cached = workspace.views[pane.id] { return cached }
         let view: NSView
-        if pane.type == "selector" { view = NSHostingView(rootView: PanelSelector(workspace: workspace, pane: pane)) }
+        if !workspace.settings.allowed(pane) {
+            view = NSHostingView(rootView: PausedPanel(workspace: workspace, pane: pane))
+        }
+        else if pane.type == "selector" { view = NSHostingView(rootView: PanelSelector(workspace: workspace, pane: pane)) }
         else if pane.isTerminal { view = TerminalView(pane, workspace: workspace) }
         else if workspace.settings.embedded(pane) { view = EmbeddedWindow(pane, workspace: workspace) }
         else if pane.type == "browser" { view = BrowserView(pane, workspace: workspace) }
@@ -41,7 +44,7 @@ struct SplitControls: View {
     var body: some View {
         HStack(spacing: 4) {
             if node.isTerminal { SwitchToBrowser(workspace: workspace, node: node) }
-            if workspace.settings.embedded(node) { InputMenu(id: node.id, workspace: workspace) }
+            if workspace.settings.embedded(node) && workspace.settings.allowed(node) { InputMenu(id: node.id, workspace: workspace) }
             ToolButton("rectangle.split.2x1", "Split Right  ⌘D", size: 22) {
                 workspace.create("split", from: node.id)
             }
@@ -97,7 +100,7 @@ struct Pane: View {
                 MachineLabel(node: node)
                 if compact {
                     if node.isTerminal { SwitchToBrowser(workspace: workspace, node: node) }
-                    if workspace.settings.embedded(node) { InputMenu(id: node.id, workspace: workspace) }
+                    if workspace.settings.embedded(node) && workspace.settings.allowed(node) { InputMenu(id: node.id, workspace: workspace) }
                     Menu {
                         Button("Split Right") { workspace.create("split", from: node.id) }
                         Button("Split Down") { workspace.create("down", from: node.id) }

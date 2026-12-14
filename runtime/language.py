@@ -209,6 +209,7 @@ class Server:
                 return dict(error="Diagnostics are pending. Check again after indexing.")
             return dict(items=[dict(path=request["path"], line=d["range"]["start"]["line"] + 1,
                         column=d["range"]["start"]["character"], snippet=d["message"][:1000],
+                        end=d["range"]["end"]["character"] if d["range"]["end"]["line"] == d["range"]["start"]["line"] else None,
                         severity=d.get("severity", 1)) for d in results[:200]])
         if op not in ("definition", "references", "hover", "completion"):
             raise ValueError("Unknown language action.")

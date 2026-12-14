@@ -237,7 +237,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return true
         }
         if mods == [.command, .shift], key == "e" || key == "g" {
-            if key == "e" { workspace.toggle("Files") } else { workspace.openReview() }
+            if key == "e" { workspace.toggleFiles() } else { workspace.openReview() }
             return true
         }
         if mods == [.command, .shift], key == "o" || key == "f" {
@@ -245,14 +245,14 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return true
         }
         if key == "b", mods == [.command, .option] {
-            workspace.toggle("Spaces")
+            workspace.toggleSpaces()
             return true
         }
         guard mods == .command else { return false }
         switch key {
         case "s" where workspace.editors[state.pane.id] != nil: workspace.editors[state.pane.id]?.save()
         case "f" where workspace.editors[state.pane.id] != nil: workspace.editors[state.pane.id]?.find()
-        case "b": workspace.sidebar = workspace.sidebar == nil ? "Spaces" : nil
+        case "b": workspace.toggleSpaces()
         case "p": workspace.searching = true
         case "[": workspace.nextPane(-1)
         case "]": workspace.nextPane(1)

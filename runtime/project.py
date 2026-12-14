@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import selectors
 import stat
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -41,10 +42,18 @@ def read(path):
     return data
 
 
+def revision(path):
+    info = path.stat()
+    return f"{info.st_dev}:{info.st_ino}:{info.st_size}:{info.st_mtime_ns}:{info.st_ctime_ns}"
+
+
 def document(path, request):
+    stamp = revision(path)
+    if request["op"] == "read" and request.get("revision") == stamp:
+        return dict(revision=stamp)
     current = read(path)
     if request["op"] == "read":
-        return dict(text=current.decode("utf-8"), hash=digest(current))
+        return dict(text=current.decode("utf-8"), hash=digest(current), revision=stamp)
     data = request["text"].encode("utf-8")
     if len(data) > MAX_FILE or b"\0" in data:
         raise ValueError("Save requires UTF-8 text up to 2 MiB.")
@@ -218,13 +227,33 @@ def diff(repo, item, extended=False, ignore=False):
 
 def handle(root, request):
     op = request["op"]
+    if op == "agents":
+        return dict(agents=[key for key in ("codex", "claude", "pi") if shutil.which(key)])
     if op in ("root", "changes", "patch"):
         return review(root, request)
     if op in ("search", "find"):
         return search(root, request["query"], op == "find")
     path = member(root, request.get("path", ""))
+    if op == "folders":
+        # Batch directory stat calls into one SSH round trip. A removal
+        # invalidates the parent listing, including atomic file replacements.
+        stamps = json.loads(request["revisions"])
+        if not isinstance(stamps, dict) or len(stamps) > 256:
+            raise ValueError("Too many folders to monitor.")
+        changed = {}
+        for name, old in stamps.items():
+            if not isinstance(name, str):
+                raise ValueError("Invalid folder.")
+            try:
+                folder = member(root, name)
+                stamp = revision(folder)
+                if stamp != old:
+                    changed[name] = dict(revision=stamp, items=entries(root, folder))
+            except (OSError, ValueError):
+                changed[name] = {}
+        return dict(folders=changed)
     if op == "files":
-        return dict(items=entries(root, path))
+        return dict(revision=revision(path), items=entries(root, path))
     if op in ("read", "save"):
         return document(path, request)
     raise ValueError("Unknown project action.")

@@ -108,7 +108,13 @@ fn bootstrap(root: &Path, pane: &Pane, generation: uuid::Uuid) -> Result<String>
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => INSTRUCTIONS.to_string(),
         Err(error) => return Err(error.into()),
     };
+    let options = crate::workspace::PanelSettings::load(&root.join("settings.json"));
+    let instructions = format!(
+        "{instructions}\nYAM permissions for this launch: {}. Check yam inspect for current capabilities before requesting apps.",
+        options.capabilities()
+    );
     let config = serde_json::json!({
+        "agent_arguments": pane.agent_arguments,
         "kind": pane.kind, "cwd": pane.cwd, "command": pane.value, "resume": pane.resume,
         "instructions": instructions, "local": pane.host == "local"
     });
@@ -183,7 +189,7 @@ done"#
                 && op == "_inspect"
                 && uuid::Uuid::try_parse(token).is_ok()
             {
-                if let Ok(info) = server::load(&root).and_then(|state| state.inspect(&id)) {
+                if let Ok(info) = server::inspect(&root, &id) {
                     let reply = serde_json::json!([token, info]);
                     if writeln!(input, "{reply}").is_err() {
                         break;

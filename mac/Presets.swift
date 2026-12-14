@@ -16,6 +16,10 @@ struct PresetSheet: View {
         ("command", "Custom Command", "chevron.left.forwardslash.chevron.right"),
         ("browser", "Browser", "globe")
     ]
+    private var machine: String {
+        if !host.isEmpty { return host }
+        return local ? "local" : workspace.state?.pane.machine ?? "local"
+    }
     private var title: String {
         switch operation {
         case "choose": "Choose Preset"
@@ -31,10 +35,13 @@ struct PresetSheet: View {
             Text(title).font(.title3.weight(.semibold))
             HStack(alignment: .top, spacing: 15) {
                 VStack(spacing: 2) {
-                    ForEach(options.filter { operation != "remote" || $0.0 != "browser" }, id: \.0) { entry in
+                    ForEach(options.filter {
+                        guard operation != "remote" || $0.0 != "browser" else { return false }
+                        return !["codex", "claude", "pi"].contains($0.0) || workspace.installedAgents[machine]?.contains($0.0) == true
+                    }, id: \.0) { entry in
                         ActionRow(icon: entry.2, name: entry.1, selected: kind == entry.0) { kind = entry.0 }
                     }
-                    if operation != "remote" {
+                    if operation != "remote" && workspace.settings.access.windows {
                         ActionRow(icon: "macwindow", name: "Attach Window…") { workspace.chooser = "attach-" + operation }
                     }
                 }.frame(width: 174)
@@ -80,6 +87,9 @@ struct PresetSheet: View {
                 Button(title) { create() }.keyboardShortcut(.defaultAction)
                     .disabled((operation == "remote" && host.isEmpty) || (kind == "command" && value.isEmpty))
             }
+        }.task(id: machine) {
+            if ["codex", "claude", "pi"].contains(kind), workspace.installedAgents[machine]?.contains(kind) != true { kind = "shell" }
+            await workspace.refreshAgents(on: machine)
         }.padding(22).fixedSize().background(Ink.chrome).foregroundStyle(Ink.text)
     }
     private func create() {

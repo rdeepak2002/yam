@@ -82,11 +82,16 @@ def test(host, cwd):
                 assert "-staged\r\n+unstaged\r\n" in before["text"]
                 file = send("read", path="main.rs")
                 assert file["text"] == "unstaged\r\n"
+                check = dict(path="main.rs", revision=file["revision"])
+                assert "text" not in send("read", **check)
+                folders = json.dumps({"": send("files")["revision"], "src": ""})
+                assert list(send("folders", revisions=folders)["folders"]) == ["src"]
                 saved = send("save", path="main.rs", text="saved\r\n", hash=file["hash"])
                 assert "hash" in saved, saved
                 assert send("patch", layer="Unstaged", path="main.rs")["hash"] != before["hash"]
                 assert "changed" in send("save", path="main.rs", text="bad", hash=file["hash"])["error"]
-                assert send("read", path="main.rs")["text"] == "saved\r\n"
+                assert send("read", **check)["text"] == "saved\r\n"
+                assert "" in send("folders", revisions=folders)["folders"]
             finally:
                 process.stdin.close()
         cli("close", pane)

@@ -1,0 +1,66 @@
+import SwiftUI
+
+enum AgentDiscovery {
+    static func local() -> Set<String> {
+        let paths = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").filter { $0.hasPrefix("/") }
+        return Set(PanelOption.agents.map(\.rawValue).filter { name in
+            paths.contains { FileManager.default.isExecutableFile(atPath: String($0) + "/" + name) }
+        })
+    }
+
+    static let probe = "for agent in codex claude pi; do type -P \"$agent\" >/dev/null && echo \"yam-agent:$agent\"; done; exit 0"
+    static func parse(_ output: Data) -> Set<String> {
+        let lines = String(decoding: output, as: UTF8.self).split(separator: "\n")
+        return Set(PanelOption.agents.map(\.rawValue).filter { name in lines.contains { $0 == "yam-agent:" + name } })
+    }
+}
+
+extension Workspace {
+    var knownAgents: Set<String> { installedAgents.values.reduce(into: Set<String>()) { $0.formUnion($1) } }
+
+    func refreshAgents(on host: String) async {
+        if host == "local" {
+            installedAgents[host] = AgentDiscovery.local()
+            return
+        }
+        guard let node = state?.panes.first(where: { $0.machine == host }) else { return }
+        let result = try? await ProjectService(ProjectKey(node)).request("agents")
+        if let agents = result?.agents, !Task.isCancelled { installedAgents[host] = Set(agents) }
+    }
+}
+
+struct AgentPreferences: View {
+    @ObservedObject var workspace: Workspace
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Launch arguments").fontWeight(.semibold)
+            Text("Add flags for new sessions on this Mac and over SSH. Quote values that contain spaces. Running sessions keep their current options.")
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach(PanelOption.agents.filter { workspace.knownAgents.contains($0.rawValue) }, id: \.self) { option in
+                VStack(alignment: .leading, spacing: 6) {
+                    Label(option.title, systemImage: option.icon).fontWeight(.medium)
+                    TextField("Optional flags", text: Binding(
+                        get: { workspace.settings.agentArguments?[option.rawValue] ?? "" },
+                        set: { value in
+                            var saved = workspace.settings.agentArguments ?? [:]
+                            saved[option.rawValue] = value.isEmpty ? nil : value
+                            workspace.settings.agentArguments = saved
+                        })).textFieldStyle(.roundedBorder).font(.system(.body, design: .monospaced))
+                }
+            }
+            if workspace.knownAgents.isEmpty {
+                Text("No supported agent commands detected. Install an agent or test a connection in Machines.")
+            }
+            Label("Flags may disable approval or sandbox protections. Avoid credentials here. These settings are stored on disk and sent to the selected host.", systemImage: "exclamationmark.triangle")
+                .foregroundStyle(Ink.amber).fixedSize(horizontal: false, vertical: true)
+            Button("Check Installed Agents") {
+                Task {
+                    for host in Set((workspace.state?.panes.map(\.machine) ?? []) + ["local"]) {
+                        await workspace.refreshAgents(on: host)
+                    }
+                }
+            }
+        }.padding(5).frame(maxWidth: .infinity, alignment: .leading)
+    }
+}

@@ -65,9 +65,9 @@ struct MachinePreferences: View {
                     Text("Session")
                     Picker("Session", selection: $draft.kind) {
                         Text("Terminal").tag("shell")
-                        Text("Codex").tag("codex")
-                        Text("Claude Code").tag("claude")
-                        Text("Pi").tag("pi")
+                        ForEach(PanelOption.agents.filter { workspace.installedAgents[draft.host]?.contains($0.rawValue) == true }, id: \.self) { agent in
+                            Text(agent.title).tag(agent.rawValue)
+                        }
                     }.labelsHidden()
                 }
             }.textFieldStyle(.roundedBorder)
@@ -101,7 +101,12 @@ struct MachinePreferences: View {
                     }
                 }
             }
-        }.padding(6).onChange(of: draft) { status = nil }
+        }.padding(6).onChange(of: draft.host) {
+            status = nil
+            if !machines.contains(draft) && workspace.installedAgents[draft.host]?.contains(draft.kind) != true {
+                draft.kind = "shell"
+            }
+        }
     }
 
     private func open(_ machine: MachineProfile, _ operation: String) {
@@ -111,30 +116,39 @@ struct MachinePreferences: View {
 
     private func test() {
         let host = draft.host
+        let probe = AgentDiscovery.probe
         connecting = true
         status = "Connecting to \(host)…"
         DispatchQueue.global(qos: .userInitiated).async {
             let process = Process(), pipe = Pipe()
             process.executableURL = URL(fileURLWithPath: "/usr/bin/ssh")
             process.arguments = ["-T", "-oBatchMode=yes", "-oConnectTimeout=8", "--", host,
-                                 "bash -lc 'command -v tmux >/dev/null && command -v python3 >/dev/null || exit 42'"]
+                                 "bash -lc 'command -v tmux >/dev/null && command -v python3 >/dev/null || exit 42; \(probe)'"]
             process.standardInput = FileHandle.nullDevice
-            process.standardOutput = FileHandle.nullDevice
+            process.standardOutput = pipe
             process.standardError = pipe
             let message: String
+            var installed: Set<String>?
             do {
                 try process.run()
                 let data = pipe.fileHandleForReading.readDataToEndOfFile()
                 process.waitUntilExit()
                 switch process.terminationStatus {
-                case 0: message = "Connected to \(host). Found tmux and Python 3."
+                case 0:
+                    installed = AgentDiscovery.parse(data)
+                    message = "Connected to \(host). Found tmux, Python 3 and \(installed?.count ?? 0) agent commands."
                 case 42: message = "Connected to \(host). Install tmux and Python 3 in the login environment."
                 default: message = "Couldn’t connect to \(host). " + String(decoding: data.prefix(400), as: UTF8.self)
                 }
             } catch { message = error.localizedDescription }
+            let found = installed
             DispatchQueue.main.async {
+                if let found { workspace.installedAgents[host] = found }
                 connecting = false
-                if draft.host == host { status = message }
+                if draft.host == host {
+                    if let found, draft.kind != "shell", !found.contains(draft.kind) { draft.kind = "shell" }
+                    status = message
+                }
             }
         }
     }

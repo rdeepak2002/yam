@@ -11,10 +11,10 @@ enum AccessTests {
             for missing in all {
                 var limited = AccessPlan(chromeInstalled: installed)
                 limited.check(all.subtracting([missing]))
-                precondition(!limited.ready && limited.next == missing)
+                precondition(!limited.ready)
                 limited.requesting(missing)
                 limited.check(all.subtracting([missing]))
-                precondition(!limited.ready && limited.next == nil)
+                precondition(!limited.ready)
                 limited.check(all)
                 precondition(limited.ready == (missing != .screen))
             }
@@ -23,12 +23,18 @@ enum AccessTests {
             plan.check([])
             precondition(!plan.ready)
             for permission in plan.required {
-                precondition(plan.next == permission)
                 plan.requesting(permission)
                 precondition(!plan.ready)
             }
             plan.check(all)
             precondition(plan.requiresRelaunch && !plan.ready)
+        }
+        for declined: Permission in [.screen, .accessibility, .chrome] {
+            var choice = AccessPlan(chromeInstalled: true, disabled: [declined])
+            precondition(!choice.required.contains(declined))
+            precondition(choice.required.isEmpty == (declined != .chrome))
+            choice.check(Set(choice.required))
+            precondition(choice.ready && !choice.requiresRelaunch)
         }
         precondition(SystemCheck(version: "26.5.2", previous: nil).ready)
         var check = SystemCheck(version: "26.6.0", previous: "26.5.2")

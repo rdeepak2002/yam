@@ -58,7 +58,7 @@ private struct Onboarding: View {
                         Capsule().fill(index == step ? Ink.blue : Ink.border).frame(width: index == step ? 20 : 7, height: 7)
                     }
                 }.accessibilityElement().accessibilityLabel("Step \(step + 1) of 3")
-            }.frame(width: 490).padding(36)
+            }.frame(width: step == 0 ? 616 : 490).padding(36)
                 .background(Ink.base, in: RoundedRectangle(cornerRadius: 20))
                 .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Ink.border))
                 .padding(.vertical, 50).frame(maxWidth: .infinity)
@@ -86,11 +86,22 @@ private struct Onboarding: View {
                 }
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 116, height: 116)
                     .scaleEffect(appeared ? 1 : 0.75)
-            }.accessibilityHidden(true)
+            }.accessibilityHidden(true).scaleEffect(0.75).frame(height: 80)
             Text("Welcome to YAM").font(.system(size: 30, weight: .bold))
             Text("Keep agents, terminals and live apps together.\nStart on your Mac or connect to another machine over SSH.")
                 .foregroundStyle(Ink.muted).multilineTextAlignment(.center).lineSpacing(4)
-        }.padding(.vertical, 12)
+            let name = ThemeStore.shared.dark ? "blender-dark" : "blender-light"
+            if let url = Bundle.main.url(forResource: name, withExtension: "png"),
+               let preview = NSImage(contentsOf: url) {
+                Image(nsImage: preview).resizable().scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Ink.border))
+                    .shadow(color: .black.opacity(0.11), radius: 10, y: 5)
+                    .offset(y: appeared ? 0 : 12).opacity(appeared ? 1 : 0)
+                    .accessibilityLabel("A live Blender viewport and a Rust terminal in one split")
+                    .padding(.top, 6).frame(maxHeight: 304)
+            }
+        }
     }
 
     private var preferences: some View {
@@ -121,7 +132,7 @@ private struct Onboarding: View {
             MigrationPrompt()
             Divider()
             Label("Next up", systemImage: "lock.shield").fontWeight(.medium)
-            Text("Review the access needed for interactive app panels. If Chrome is installed, YAM may start it in the background to check access. Your workspace opens after you grant the required permissions.")
+            Text("Choose which app integrations to enable. You can use terminals, the editor and the built-in browser without granting any of these permissions.")
                 .foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
         }
     }

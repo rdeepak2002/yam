@@ -29,9 +29,11 @@ enum BrowserEngine: String, Codable, CaseIterable {
     }
 
     static func matching(_ name: String) -> BrowserEngine? {
-        allCases.first { engine in
+        let base = (name.trimmingCharacters(in: .whitespacesAndNewlines) as NSString).lastPathComponent
+        let candidate = base.lowercased().hasSuffix(".app") ? String(base.dropLast(4)) : base
+        return allCases.first { engine in
             guard let bundle = engine.bundle else { return false }
-            return [bundle, engine.label, engine.rawValue].contains { $0.caseInsensitiveCompare(name) == .orderedSame }
+            return [bundle, engine.label, engine.rawValue].contains { $0.caseInsensitiveCompare(candidate) == .orderedSame }
         }
     }
 }

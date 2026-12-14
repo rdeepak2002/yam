@@ -41,6 +41,8 @@ pub struct Preset {
     /// Use the desktop's current new-panel preference.
     #[arg(long, conflicts_with = "kind")]
     default_panel: bool,
+    #[arg(skip)]
+    agent_arguments: String,
     #[arg(long)]
     ssh: Option<String>,
     #[arg(long, conflicts_with = "ssh")]
@@ -68,8 +70,12 @@ pub struct Request {
 
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct PanelSettings {
-    default_panel: Option<Kind>,
+pub(crate) struct PanelSettings {
+    #[serde(default)]
+    disabled_permissions: HashSet<String>,
+    #[serde(default)]
+    agent_arguments: std::collections::HashMap<String, String>,
+    default_panel: Option<String>,
     #[serde(rename = "browserURL")]
     browser_url: Option<String>,
     browser: Option<String>,
@@ -77,33 +83,71 @@ struct PanelSettings {
 }
 
 impl PanelSettings {
-    fn load(path: &Path) -> Self {
-        std::fs::read(path)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default()
+    pub fn load(path: &Path) -> Self {
+        match std::fs::read(path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::default(),
+            bytes => bytes
+                .ok()
+                .and_then(|data| serde_json::from_slice(&data).ok())
+                .unwrap_or_else(|| Self {
+                    disabled_permissions: HashSet::from(["screen".into()]),
+                    ..Self::default()
+                }),
+        }
+    }
+
+    fn windows(&self) -> bool {
+        !self.disabled_permissions.contains("screen")
+            && !self.disabled_permissions.contains("accessibility")
+    }
+
+    fn chrome(&self) -> bool {
+        self.windows() && !self.disabled_permissions.contains("chrome")
+    }
+
+    pub fn capabilities(&self) -> serde_json::Value {
+        serde_json::json!({"native_windows": self.windows(), "chrome_automation": self.chrome(), "webkit": true})
+    }
+
+    fn arguments(&self, kind: Kind) -> &str {
+        let key = match kind {
+            Kind::Codex => "codex",
+            Kind::Claude => "claude",
+            Kind::Pi => "pi",
+            _ => return "",
+        };
+        self.agent_arguments.get(key).map_or("", String::as_str)
     }
 
     fn configure(self, preset: &mut Preset, choosing: bool) {
         if preset.default_panel {
-            preset.kind = Some(match self.default_panel {
-                Some(
-                    kind @ (Kind::Shell
-                    | Kind::Browser
-                    | Kind::Editor
-                    | Kind::Codex
-                    | Kind::Claude
-                    | Kind::Pi),
-                ) => kind,
-                _ => Kind::Selector,
-            });
+            preset.kind = Some(
+                match self
+                    .default_panel
+                    .as_deref()
+                    .and_then(|s| Kind::from_str(s, false).ok())
+                {
+                    Some(
+                        kind @ (Kind::Shell
+                        | Kind::Browser
+                        | Kind::Editor
+                        | Kind::Codex
+                        | Kind::Claude
+                        | Kind::Pi),
+                    ) => kind,
+                    _ => Kind::Selector,
+                },
+            );
         }
+        preset.agent_arguments = self
+            .arguments(preset.kind.unwrap_or(Kind::Shell))
+            .to_owned();
         if preset.value.is_some() {
             return;
         }
         if preset.kind == Some(Kind::Editor)
             && (choosing || preset.default_panel)
-            && let Some(editor) = self.editor
+            && let Some(ref editor) = self.editor
             && editor["custom"] == true
             && let Some(program) = editor["program"].as_str().filter(|s| !s.trim().is_empty())
         {
@@ -116,13 +160,11 @@ impl PanelSettings {
                 .to_string(),
             );
         }
+        let default_google = self.browser.as_deref() != Some("chrome") || !self.chrome();
         if preset.kind == Some(Kind::Browser)
             && let Some(address) = self
                 .browser_url
-                .or_else(|| {
-                    (self.browser.as_deref() != Some("chrome"))
-                        .then(|| "https://www.google.com/".into())
-                })
+                .or_else(|| default_google.then(|| "https://www.google.com/".into()))
                 .and_then(|v| url::Url::parse(&v).ok())
             && matches!(address.scheme(), "http" | "https")
             && address.has_host()
@@ -135,18 +177,46 @@ impl PanelSettings {
 }
 
 impl Request {
-    pub fn set_defaults(&mut self, path: &Path) {
+    pub fn set_defaults(&mut self, path: &Path) -> Result<()> {
+        if let Action::App { name, .. } = &self.command {
+            let options = PanelSettings::load(path);
+            ensure!(
+                options.windows(),
+                "Live app panels are disabled in YAM permissions. Use a WebKit preview instead."
+            );
+            let lower = name.trim().to_ascii_lowercase();
+            let chrome = matches!(
+                lower.trim_end_matches(".app"),
+                "chrome" | "google chrome" | "com.google.chrome"
+            );
+            ensure!(
+                !chrome || options.chrome(),
+                "Chrome automation is disabled in YAM permissions."
+            );
+        }
         let choosing = matches!(self.command, Action::Choose(_));
         let (Action::Split(preset)
         | Action::Tab(preset)
         | Action::Space(preset)
         | Action::Choose(preset)) = &mut self.command
         else {
-            return;
+            return Ok(());
         };
-        if preset.default_panel || preset.kind == Some(Kind::Browser) || choosing {
-            PanelSettings::load(path).configure(preset, choosing);
+        if preset.default_panel
+            || matches!(
+                preset.kind,
+                Some(Kind::Window | Kind::Browser | Kind::Codex | Kind::Claude | Kind::Pi)
+            )
+            || choosing
+        {
+            let options = PanelSettings::load(path);
+            ensure!(
+                preset.kind != Some(Kind::Window) || options.windows(),
+                "Live app panels are disabled in YAM permissions."
+            );
+            options.configure(preset, choosing);
         }
+        Ok(())
     }
 }
 
@@ -241,6 +311,8 @@ pub struct Pane {
     pub title: String,
     pub value: String,
     pub resume: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub agent_arguments: String,
     pub alert: String,
     #[serde(default)]
     pub via: Option<String>,
@@ -309,6 +381,7 @@ impl Pane {
             title: String::new(),
             value,
             resume: preset.resume.clone().unwrap_or_default(),
+            agent_arguments: preset.agent_arguments.clone(),
             alert: String::new(),
             via: None,
             launch: None,
@@ -319,7 +392,7 @@ impl Pane {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(untagged)]
 pub enum Layout {
-    Leaf(Pane),
+    Leaf(Box<Pane>),
     Split {
         id: String,
         down: bool,
@@ -408,7 +481,7 @@ impl Tab {
             id: id(),
             name: String::new(),
             active: pane.id.clone(),
-            root: Layout::Leaf(pane),
+            root: Layout::Leaf(Box::new(pane)),
         }
     }
 }
@@ -813,7 +886,12 @@ impl Workspace {
                 let keep = self.selected().kind.is_terminal() && pane.kind == Kind::Browser;
                 if choosing {
                     ensure!(
-                        self.selected().kind == Kind::Selector || keep,
+                        self.selected().kind == Kind::Selector
+                            || keep
+                            || (self.selected().kind == Kind::Editor
+                                && self.selected().value.is_empty()
+                                && pane.kind == Kind::Editor
+                                && !pane.value.is_empty()),
                         "Choose a new panel or switch a terminal to a browser"
                     );
                     ensure!(pane.kind != Kind::Selector, "Select a panel type");
@@ -858,7 +936,7 @@ impl Workspace {
                             bail!("Panel closed")
                         };
                         tab.active.clone_from(&pane.id);
-                        let previous = std::mem::replace(target, pane);
+                        let previous = std::mem::replace(target.as_mut(), pane);
                         if keep {
                             space.tabs.insert(index + 1, Tab::new(previous));
                         }
@@ -892,7 +970,7 @@ impl Workspace {
                             id: id(),
                             down: preset.down,
                             ratio: 0.5,
-                            children: Box::new([target.clone(), Layout::Leaf(pane)]),
+                            children: Box::new([target.clone(), Layout::Leaf(Box::new(pane))]),
                         };
                     }
                 }

@@ -86,11 +86,11 @@ struct WindowChooser: View {
                 Spacer()
                 Picker("Source", selection: $tabs) {
                     Text("Windows").tag(false)
-                    Text("Chrome Tabs").tag(true)
+                    if workspace.settings.access.chrome { Text("Chrome Tabs").tag(true) }
                 }.labelsHidden().pickerStyle(.segmented).frame(width: 210)
             }
             TextField("Filter by application or title", text: $query).textFieldStyle(.roundedBorder)
-            if !tabs {
+            if !tabs && workspace.settings.access.chrome {
                 Text("Choose a visible app window. For a web page such as Google Drive, choose Chrome Tabs.")
                     .font(.callout).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
             }
@@ -128,8 +128,13 @@ struct WindowChooser: View {
     private func load() async {
         error = ""; loading = true
         do {
+            guard workspace.settings.access.windows, !tabs || workspace.settings.access.chrome else {
+                throw AttachError(reason: "Review permissions in Settings to enable this panel.")
+            }
             let mounted = Set(workspace.state?.panes.compactMap { workspace.source(for: $0)?.window } ?? [])
-            let windows = try await WindowSource.windows(visibleOnly: !tabs).filter { !mounted.contains($0.window) }
+            let windows = try await WindowSource.windows(visibleOnly: !tabs).filter {
+                !mounted.contains($0.window) && (workspace.settings.access.chrome || $0.bundle != Permission.chromeID)
+            }
             guard !Task.isCancelled else { return }
             if tabs {
                 items = try Chrome.tabs(in: windows)

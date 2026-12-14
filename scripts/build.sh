@@ -17,10 +17,12 @@ identifier=dev.yam.workspace
 case ${YAM_DEVELOPMENT:-0} in
     1) name=YAM-Dev; identifier=dev.yam.workspace.dev ;;
     qa) name=YAM-QA; identifier=dev.yam.workspace.qa ;;
+    lab) name=YAM-Lab; identifier=dev.yam.workspace.lab; flags+=(-D YAM_TEST_DENIAL) ;;
     denied) name=YAM-Denied; identifier=dev.yam.workspace.denied; flags+=(-D YAM_TEST_DENIAL) ;;
     *) name=YAM ;;
 esac
-mkdir -p dist
+output=${YAM_BUILD_DIR:-dist}
+mkdir -p "$output"
 stage=$(mktemp -d .build/staging.XXXXXX)
 bundle=$stage/$name.app
 app="$bundle/Contents"
@@ -33,6 +35,16 @@ if [[ ! -e .build/YAM.icns || docs/yam.svg -nt .build/YAM.icns || scripts/icon.s
     iconutil --convert icns .build/YAM.iconset -o .build/YAM.icns
 fi
 cp .build/YAM.icns "$app/Resources/"
+cp docs/gallery/blender-{light,dark}.png "$app/Resources/"
+source scripts/fetch.sh
+sounds=.build/sounds
+mkdir -p "$sounds" "$app/Resources/Herdr"
+source_url=https://raw.githubusercontent.com/motionharvest/herdr/9ec969d61593c09a0e9f823495c3725a0dc7e039
+fetch "$sounds/done.mp3" "$source_url/assets/sounds/done.mp3" cb9c93492c808e33946edac2ab5915758267e65914bc4b794a5ca6dc6e655741
+fetch "$sounds/request.mp3" "$source_url/assets/sounds/request.mp3" 44c077ce28a0a48cec29da204beb627fd17140e5bde1f92dbaecf3d478bdda6f
+fetch "$sounds/LICENSE" "$source_url/LICENSE" a7fa24f74382fb3e4d320a608533a7c2999dbc0f780f1f734c8b891b31f0d9bd
+cp "$sounds"/{done.mp3,request.mp3,LICENSE} "$app/Resources/Herdr/"
+echo "Original Herdr notification MP3s (AGPL-3.0-or-later) from $source_url/assets/sounds" > "$app/Resources/Herdr/NOTICE"
 if [[ -n ${YAM_BUILD:-} ]]; then
     plutil -replace CFBundleVersion -string "$YAM_BUILD" "$app/Info.plist"
 fi
@@ -60,7 +72,7 @@ if [[ -n ${YAM_IDENTITY:-} ]]; then sign+=(--options runtime --timestamp); fi
 codesign --verify --deep --strict "$bundle"
 cmp -s "$app/MacOS/YAM" "$app/Helpers/yam" && exit 1
 "$app/Helpers/yam" --help | grep -q 'Control a running YAM workspace'
-if [[ -d dist/$name.app ]]; then mv "dist/$name.app" "$stage/previous.app"; fi
-mv "$bundle" dist/
+if [[ -d $output/$name.app ]]; then mv "$output/$name.app" "$stage/previous.app"; fi
+mv "$bundle" "$output/"
 if [[ -d $stage/previous.app ]]; then rm -rf "$stage/previous.app"; fi
 rmdir "$stage"

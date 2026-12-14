@@ -126,6 +126,45 @@ final class CodeTextView: NSTextView {
         enclosingScrollView?.verticalRulerView?.needsDisplay = true
     }
 
+    func reload(_ content: String) {
+        let position = selectedRange().location
+        let clip = enclosingScrollView?.contentView
+        let origin = clip?.bounds.origin
+        self.string = content
+        history.removeAllActions()
+        let length = (content as NSString).length
+        setSelectedRange(NSRange(location: min(position, length), length: 0))
+        if let origin { clip?.scroll(to: origin) }
+        enclosingScrollView?.verticalRulerView?.needsDisplay = true
+    }
+
+    func markProblems(_ issues: [FileItem]) {
+        guard let layout = layoutManager else { return }
+        let source = string as NSString
+        let full = NSRange(location: 0, length: source.length)
+        for attribute: NSAttributedString.Key in [.underlineStyle, .underlineColor, .toolTip] {
+            layout.removeTemporaryAttribute(attribute, forCharacterRange: full)
+        }
+        var line = 1, start = 0
+        for issue in issues.sorted(by: { ($0.line ?? 0) < ($1.line ?? 0) }) {
+            guard let point = issue.location, point.line > 0 else { continue }
+            while line < point.line && start < source.length {
+                start = NSMaxRange(source.lineRange(for: NSRange(location: start, length: 0)))
+                line += 1
+            }
+            guard start < source.length else { break }
+            let span = source.lineRange(for: NSRange(location: start, length: 0))
+            let offset = min(max(0, point.column), span.length - 1)
+            let end = max(offset + 1, min(span.length, issue.end ?? span.length))
+            let range = source.rangeOfComposedCharacterSequences(for: NSRange(location: start + offset, length: end - offset))
+            let shade = issue.severity == 2 ? NSColor.systemOrange : NSColor.systemRed
+            layout.addTemporaryAttributes([
+                .underlineStyle: NSUnderlineStyle.thick.union(.patternDot).rawValue,
+                .underlineColor: shade, .toolTip: issue.snippet ?? "Problem"
+            ], forCharacterRange: range)
+        }
+    }
+
     func highlight(_ analysis: SourceSyntax.Analysis) {
         guard let layout = layoutManager else { return }
         let colors = [NSColor(Ink.text)] + ThemeStore.shared.palette.syntax.map { NSColor(Color(hex: $0)) }

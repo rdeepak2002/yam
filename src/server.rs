@@ -20,6 +20,13 @@ pub fn load(root: &Path) -> Result<Workspace> {
     Ok(state)
 }
 
+pub fn inspect(root: &Path, id: &str) -> Result<Value> {
+    let mut result = load(root)?.inspect(id)?;
+    result["capabilities"] =
+        crate::workspace::PanelSettings::load(&root.join("settings.json")).capabilities();
+    Ok(result)
+}
+
 fn save(root: &Path, state: &Workspace) -> Result<()> {
     state.validate()?;
     let mut temp = NamedTempFile::new_in(root)?;
@@ -71,7 +78,7 @@ fn apply(root: &Path, state: &mut Workspace, line: &str) -> Result<bool> {
         return Ok(false);
     }
     let mut request = Request::try_parse_from(std::iter::once("yam".to_string()).chain(args))?;
-    request.set_defaults(&root.join("settings.json"));
+    request.set_defaults(&root.join("settings.json"))?;
     let mut next = state.clone();
     next.apply(&request)?;
     if matches!(request.command, crate::workspace::Action::Close { .. })
@@ -270,6 +277,39 @@ mod tests {
         assert_eq!(
             serde_json::from_str::<Value>(&state.selected().value)?["arguments"],
             "."
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn new_sessions_snapshot_flags_and_respect_access_choices() -> Result<()> {
+        let folder = tempfile::tempdir()?;
+        let root = folder.path();
+        let settings = root.join("settings.json");
+        fs::write(
+            &settings,
+            r#"{"disabledPermissions":["chrome"],"agentArguments":{"codex":"--profile 'test config'"}}"#,
+        )?;
+        let mut state = initialize(root)?;
+        for name in ["chrome", "Google Chrome.app", "com.google.Chrome"] {
+            assert!(
+                apply(
+                    root,
+                    &mut state,
+                    &serde_json::json!(["app", name]).to_string()
+                )
+                .is_err()
+            );
+        }
+        apply(root, &mut state, r#"["tab","codex"]"#)?;
+        let first = state.selected().id.clone();
+        fs::write(&settings, r#"{"agentArguments":{"codex":"--offline"}}"#)?;
+        apply(root, &mut state, r#"["tab","codex","--ssh","builder"]"#)?;
+        let state = load(root)?;
+        assert_eq!(state.selected().agent_arguments, "--offline");
+        assert_eq!(
+            state.pane(&first).unwrap().agent_arguments,
+            "--profile 'test config'"
         );
         Ok(())
     }

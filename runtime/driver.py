@@ -228,6 +228,13 @@ def launch():
         atomic(record, pane)
     else:
         command = []
+    if command and command[0] in ("codex", "claude", "pi"):
+        try:
+            # Parse quoting once, but never evaluate a command or expand variables.
+            command[1:1] = shlex.split(preset.get("agent_arguments", ""))
+        except ValueError as error:
+            print(f"Check {kind} arguments in YAM Settings. {error}")
+            command = []
     if command:
         try:
             result = subprocess.run(command)

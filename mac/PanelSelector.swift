@@ -3,6 +3,8 @@ import SwiftUI
 enum PanelOption: String, CaseIterable {
     case shell, browser, editor, review, codex, claude, pi, window, preset
 
+    static let agents: [Self] = [.codex, .claude, .pi]
+    static let hotKeys = Array("1234567890abcdefghilmnopqrstuvwxyz").map(String.init)
     var title: String {
         switch self {
         case .shell: "Terminal"
@@ -42,6 +44,13 @@ extension Settings {
 }
 
 extension Workspace {
+    func panelOptions(for host: String) -> [PanelOption] {
+        settings.options.filter { option in
+            if option == .window { return settings.access.windows }
+            return !PanelOption.agents.contains(option) || installedAgents[host]?.contains(option.rawValue) == true
+        }
+    }
+
     func selectPanel(_ option: PanelOption, in pane: Node) {
         switch option {
         case .review:
@@ -55,8 +64,12 @@ extension Workspace {
     }
 
     func handlePanelKey(_ key: String, code: UInt16, in pane: Node) -> Bool {
-        let items = settings.options
-        let selected = selectorChoices[pane.id] ?? items[0]
+        let items = panelOptions(for: pane.machine)
+        if let index = PanelOption.hotKeys.firstIndex(of: key), items.indices.contains(index) {
+            selectPanel(items[index], in: pane)
+            return true
+        }
+        let selected = selectorChoices[pane.id].flatMap { items.contains($0) ? $0 : nil } ?? items[0]
         if code == 36 || code == 76 {
             selectPanel(selected, in: pane)
             return true
@@ -76,8 +89,8 @@ struct PanelSelector: View {
     let pane: Node
 
     var body: some View {
-        let options = workspace.settings.options
-        let choice = workspace.selectorChoices[pane.id] ?? options[0]
+        let options = workspace.panelOptions(for: pane.machine)
+        let choice = workspace.selectorChoices[pane.id].flatMap { options.contains($0) ? $0 : nil } ?? options[0]
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 3) {
@@ -86,20 +99,22 @@ struct PanelSelector: View {
                         Spacer()
                         ToolButton("slider.horizontal.3", "Customize Panel Order") { workspace.showSettings(.panels) }
                     }.padding(.horizontal, 8).padding(.bottom, 7)
-                    ForEach(options, id: \.self) { option in
+                    ForEach(Array(options.enumerated()), id: \.element) { index, option in
                         let selected = choice == option
-                        ActionRow(icon: option.icon, name: option.title, hint: selected ? "↩" : "",
+                        let title = option == .window && !workspace.settings.access.chrome ? "Attach Window…" : option.title
+                        ActionRow(icon: option.icon, name: title, hint: (selected ? "↩   " : "") + PanelOption.hotKeys[index],
                                   selected: selected, color: selected ? Ink.accent : Ink.muted) {
                             workspace.selectPanel(option, in: pane)
                         }.id(option)
                     }
                     Divider().padding(.vertical, 7)
-                    Text("↑ ↓  or  J K  to move     ↩  to open")
+                    Text("↑ ↓  or  J K  to move     ↩  or number to open")
                         .font(.caption).foregroundStyle(Ink.muted).padding(.horizontal, 8)
                 }.padding(12).frame(maxWidth: 315).frame(maxWidth: .infinity)
             }.defaultScrollAnchor(.center, for: .alignment)
                 .onChange(of: choice) { proxy.scrollTo(choice) }
-        }.font(.system(size: 13)).foregroundStyle(Ink.text).background(Ink.base)
+        }.task(id: pane.machine) { await workspace.refreshAgents(on: pane.machine) }
+        .font(.system(size: 13)).foregroundStyle(Ink.text).background(Ink.base)
     }
 }
 
@@ -120,7 +135,7 @@ struct DefaultPanelPicker: View {
         Picker("New panels", selection: Binding(get: { workspace.settings.defaultPanel ?? "selector" },
                                                 set: { workspace.settings.defaultPanel = $0 })) {
             Text("Panel selector").tag("selector")
-            ForEach(PanelOption.allCases.filter { ![.window, .preset, .review].contains($0) }, id: \.self) { option in
+            ForEach(workspace.panelOptions(for: "local").filter { ![.window, .preset, .review].contains($0) }, id: \.self) { option in
                 Text(option.title).tag(option.rawValue)
             }
         }
@@ -131,7 +146,10 @@ struct PanelPreferences: View {
     @ObservedObject var workspace: Workspace
 
     var body: some View {
-        let options = workspace.settings.options
+        let options = workspace.settings.options.filter {
+            if $0 == .window { return workspace.settings.access.windows }
+            return !PanelOption.agents.contains($0) || workspace.knownAgents.contains($0.rawValue)
+        }
         VStack(alignment: .leading, spacing: 9) {
             DefaultPanelPicker(workspace: workspace)
             Text("Applies to new spaces, tabs and splits. Hold Option with a creation shortcut to choose a preset instead.")
@@ -143,20 +161,21 @@ struct PanelPreferences: View {
                 Button("Reset Order") {
                     workspace.settings.panelOrder = nil
                     workspace.selectorChoices.removeAll()
-                }.disabled(options == PanelOption.allCases)
+                }.disabled(workspace.settings.options == PanelOption.allCases)
             }
             ForEach(Array(options.enumerated()), id: \.element) { index, item in
                 HStack {
                     Image(systemName: item.icon).frame(width: 21).foregroundStyle(Ink.muted)
-                    Text(item.title)
+                    Text(item == .window && !workspace.settings.access.chrome ? "Attach Window…" : item.title)
                     Spacer()
                     if index == 0 { Text("Selected first").font(.caption).foregroundStyle(Ink.muted) }
                     ForEach([-1, 1], id: \.self) { delta in
                         let direction = delta < 0 ? "up" : "down"
                         let available = options.indices.contains(index + delta)
                         ToolButton("chevron." + direction, "Move \(item.title) \(direction)", size: 22) {
-                            var updated = options
-                            updated.swapAt(index, index + delta)
+                            var updated = workspace.settings.options
+                            guard let a = updated.firstIndex(of: item), let b = updated.firstIndex(of: options[index + delta]) else { return }
+                            updated.swapAt(a, b)
                             workspace.settings.panelOrder = updated.map(\.rawValue)
                             workspace.selectorChoices.removeAll()
                         }.disabled(!available).opacity(available ? 1 : 0.25)

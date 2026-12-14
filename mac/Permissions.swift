@@ -2,8 +2,116 @@ import SwiftUI
 
 struct PermissionGate: View {
     let workspace: Workspace
-    @State private var plan = AccessPlan(chromeInstalled:
-        NSWorkspace.shared.urlForApplication(withBundleIdentifier: Permission.chromeID) != nil)
+    @State private var editing: Bool
+    @State private var disabled: Set<Permission>
+    private let installed = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Permission.chromeID) != nil
+
+    init(workspace: Workspace) {
+        self.workspace = workspace
+        let settings = workspace.settings
+        _disabled = State(initialValue: settings.disabledPermissions ?? [])
+        _editing = State(initialValue: settings.disabledPermissions == nil || settings.reviewPermissions == true)
+    }
+
+    var body: some View {
+        if editing {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Choose what YAM can access").font(.title.bold())
+                    Text("All permissions are optional. Leave a switch off to skip that check, even if you previously granted access in macOS.")
+                        .foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
+                    ForEach(Permission.allCases.filter { $0 != .chrome || installed }) { permission in
+                        let enabled = Binding(get: { !disabled.contains(permission) }, set: { value in
+                            if value { disabled.remove(permission) } else { disabled.insert(permission) }
+                        })
+                        VStack(alignment: .leading, spacing: 6) {
+                            Toggle(isOn: enabled) {
+                                Label(permission.title, systemImage: permission.icon).fontWeight(.semibold)
+                            }.toggleStyle(.switch)
+                            Text(permission.reason).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
+                        }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Ink.base, in: RoundedRectangle(cornerRadius: 10))
+                    }
+                    let access = PanelAccess(disabled: disabled)
+                    if let warning = access.warning {
+                        Label(warning, systemImage: "exclamationmark.triangle.fill")
+                            .fontWeight(.semibold).foregroundStyle(Ink.amber).fixedSize(horizontal: false, vertical: true)
+                            .padding(14).background(Ink.amber.opacity(0.1), in: RoundedRectangle(cornerRadius: 9))
+                    }
+                    if !access.windows {
+                        Text("Screen access and Accessibility work together. YAM skips all three checks when either is off.")
+                            .font(.callout).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let issue = workspace.error { Text(issue).foregroundStyle(Ink.amber) }
+                    HStack {
+                        Button("Quit") { NSApp.terminate(nil) }
+                        Spacer()
+                        Button(access.warning == nil ? "Check Access" : "Continue with Limited Access") {
+                            workspace.error = nil
+                            var settings = workspace.settings
+                            settings.disabledPermissions = disabled
+                            settings.reviewPermissions = false
+                            workspace.settings = settings
+                            if workspace.error == nil { editing = false }
+                        }.buttonStyle(.borderedProminent)
+                    }
+                }.frame(width: 570).padding(.vertical, 55)
+            }.defaultScrollAnchor(.center, for: .alignment)
+                .foregroundStyle(Ink.text).background(Ink.chrome).ignoresSafeArea()
+        } else {
+            AccessChecks(workspace: workspace, plan: AccessPlan(chromeInstalled: installed, disabled: disabled)) {
+                editing = true
+            }
+        }
+    }
+}
+
+struct PrivacyPreferences: View {
+    @ObservedObject var workspace: Workspace
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            let permissions = AccessPlan(chromeInstalled: BrowserEngine.chrome.installed,
+                                         disabled: workspace.settings.disabledPermissions ?? []).required
+            ForEach(Permission.allCases) { item in
+                HStack {
+                    Label(item.title, systemImage: item.icon)
+                    Spacer()
+                    Text(permissions.contains(item) ? "Enabled" : "Off")
+                        .foregroundStyle(permissions.contains(item) ? Ink.green : Ink.muted)
+                }
+            }
+            if let warning = workspace.settings.access.warning {
+                Text(warning).foregroundStyle(Ink.amber).fixedSize(horizontal: false, vertical: true)
+            }
+            Divider()
+            Toggle("Review permissions when YAM next opens", isOn: Binding(
+                get: { workspace.settings.reviewPermissions == true },
+                set: { workspace.settings.reviewPermissions = $0 }))
+            Text("Quit and reopen YAM to change your choices before any panels load. To revoke macOS access, use System Settings → Privacy & Security.")
+                .foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
+        }.padding(5)
+    }
+}
+
+struct PausedPanel: View {
+    @ObservedObject var workspace: Workspace
+    let pane: Node
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "hand.raised").font(.largeTitle)
+            Text("\(pane.display) is paused").font(.headline).lineLimit(2)
+            Text(workspace.settings.access.warning ?? "Review access to restore this panel.")
+                .multilineTextAlignment(.center).foregroundStyle(Ink.muted).frame(maxWidth: 310)
+            Button("Permission Settings…") { workspace.showSettings(.permissions) }
+        }.padding(15)
+    }
+}
+
+private struct AccessChecks: View {
+    let workspace: Workspace
+    @State var plan: AccessPlan
+    let customize: () -> Void
     @State private var system = SystemCheck.current()
     @State private var rememberVersion = false
     @State private var asking: Permission?
@@ -21,7 +129,7 @@ struct PermissionGate: View {
                         #endif
                         Text("Permissions for live panels").font(.system(size: 24, weight: .semibold))
                         Text(system.ready
-                             ? "YAM needs these permissions to embed apps. Choose Allow for each one before opening your workspace. You can revoke access in System Settings → Privacy & Security."
+                             ? "Choose Allow for each permission you selected, or change your choices. You can revoke access in System Settings → Privacy & Security."
                              : "Review macOS compatibility before opening your workspace.")
                             .foregroundStyle(Ink.muted)
                         compatibility
@@ -29,7 +137,7 @@ struct PermissionGate: View {
                             HStack(spacing: 14) {
                                 Image(systemName: permission.icon).font(.title2).frame(width: 26).foregroundStyle(Ink.accent)
                                 VStack(alignment: .leading, spacing: 5) {
-                                    Text(permission.rawValue).fontWeight(.semibold)
+                                    Text(permission.title).fontWeight(.semibold)
                                     Text(permission.reason).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
                                 }
                                 Spacer()
@@ -43,11 +151,12 @@ struct PermissionGate: View {
                                 }
                             }.padding(14).background(Ink.base, in: RoundedRectangle(cornerRadius: 9))
                         }
+                        if plan.requiresRelaunch {
+                            Text("Relaunch YAM after allowing Screen Recording.").foregroundStyle(Ink.muted)
+                        }
                         if let launchError { Text(launchError).foregroundStyle(.orange) }
                         HStack {
-                            if plan.requiresRelaunch {
-                                Text("Relaunch YAM after allowing Screen Recording.").foregroundStyle(Ink.muted)
-                            }
+                            Button("Change Permissions…", action: customize).disabled(asking != nil)
                             Spacer()
                             Button("Quit") { NSApp.terminate(nil) }
                             if plan.requiresRelaunch { Button("Relaunch YAM") { relaunch() }.buttonStyle(.borderedProminent) }

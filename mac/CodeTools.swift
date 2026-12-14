@@ -32,6 +32,7 @@ extension Workspace {
     func retireLanguageWorkers(keeping ids: Set<String>) {
         for item in editors.values where !ids.contains(item.pane.id) {
             item.lookup?.cancel()
+            item.diagnosticsTask?.cancel()
             let key = LanguageKey(item.pane)
             guard let worker = languageWorkers[key] else { continue }
             if !ids.contains(worker.key.pane) {
@@ -83,11 +84,45 @@ extension EditorModel {
         if tools.action != nil { tools = CodeResults() }
     }
 
+    func scheduleDiagnostics() {
+        diagnosticsTask?.cancel()
+        if !problems.isEmpty {
+            problems = []
+            editor?.markProblems([])
+        }
+        guard let workspace, workspace.trustedProjects.contains(ProjectFolder(pane)),
+              !pane.source.isEmpty, text.utf8.count <= 512 * 1024 else { return }
+        let snapshot = text
+        diagnosticsTask = Task { [weak self, weak workspace] in
+            do {
+                try await Task.sleep(for: .milliseconds(550))
+                guard let self, let workspace, editor?.window != nil, snapshot == text else { return }
+                let result = try await workspace.languageWorker(for: pane).request("diagnostics",
+                    ["path": pane.source, "text": snapshot, "line": "0", "column": "0"])
+                guard !Task.isCancelled, snapshot == text else { return }
+                displayDiagnostics(result.items ?? [])
+            } catch {
+                // The explicit Check for Problems action surfaces connection
+                // and server errors. Avoid a popup on every edit.
+            }
+        }
+    }
+
+    private func displayDiagnostics(_ items: [FileItem]) {
+        problems = items.filter { ($0.severity ?? 1) <= 2 }
+        editor?.markProblems(problems)
+    }
+
     func run(_ action: CodeAction, enable: Bool = false) {
         guard let workspace, let editor else { return }
         dismissResults()
         let key = LanguageKey(pane)
-        if enable { workspace.trustedProjects.insert(key.folder) }
+        if enable {
+            workspace.trustedProjects.insert(key.folder)
+            for model in workspace.editors.values where ProjectFolder(model.pane) == key.folder {
+                if model !== self || action != .diagnostics { model.scheduleDiagnostics() }
+            }
+        }
         guard workspace.trustedProjects.contains(key.folder) else {
             tools = CodeResults(action: action, confirm: true)
             return
@@ -113,6 +148,7 @@ extension EditorModel {
                 guard let self, !Task.isCancelled else { return }
                 tools.waiting = false
                 tools.items = result.items ?? []
+                if action == .diagnostics { displayDiagnostics(tools.items) }
                 if action == .definition, tools.items.count == 1 {
                     pickResult(0)
                 } else if tools.items.isEmpty {

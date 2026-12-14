@@ -114,7 +114,7 @@ final class Workspace: ObservableObject {
     init() {
         if let layout = settings.layout {
             minimums = layout.minimums
-            sidebar = layout.sidebar.map { $0 == "Files" ? "Files" : "Spaces" }
+            sidebar = layout.sidebar == nil ? nil : "Spaces"
             sidebarWidth = min(440, max(160, layout.width))
             collapsed = layout.collapsed
             zoom = layout.zoom
@@ -210,6 +210,8 @@ final class Workspace: ObservableObject {
         case appearance = "Appearance"
         case machines = "Machines"
         case notifications = "Notifications"
+        case agentLaunch = "Agents"
+        case permissions = "Permissions"
         case shortcuts = "Shortcuts"
         case mobile = "Mobile"
         var icon: String {
@@ -219,6 +221,8 @@ final class Workspace: ObservableObject {
             case .appearance: "paintpalette"
             case .machines: "desktopcomputer"
             case .notifications: "bell"
+            case .agentLaunch: "sparkles"
+            case .permissions: "hand.raised"
             case .shortcuts: "keyboard"
             case .mobile: "iphone"
             }
@@ -264,6 +268,7 @@ final class Workspace: ObservableObject {
     @Published var sidebarWidth: CGFloat = 222 { didSet { scheduleLayoutSave() } }
     @Published var collapsed = Set<String>() { didSet { scheduleLayoutSave() } }
     @Published var zoom: String? { didSet { scheduleLayoutSave() } }
+    @Published var installedAgents = ["local": AgentDiscovery.local()]
     @Published var selectorChoices = [String: PanelOption]()
     var chooserTarget: String?
     @Published var chooser: String? { didSet { if chooser == nil { chooserTarget = nil } } }
@@ -271,7 +276,8 @@ final class Workspace: ObservableObject {
     @Published var searching = false
     @Published var banner: Node?
     private var dismissBanner: Task<Void, Never>?
-    private var lastSound = Date.distantPast
+    private var alertSound: NSSound?
+    var showTreeForFile: (String, String, String)?
     @Published var projectSearch: SearchMode?
     var views: [String: NSView] = [:]
     private(set) var editors: [String: EditorModel] = [:]
@@ -384,11 +390,11 @@ final class Workspace: ObservableObject {
         if Set(settings.browsers?.keys.map { $0 } ?? []) != browsers {
             var choices = (settings.browsers ?? [:]).filter { browsers.contains($0.key) }
             for id in browsers where choices[id] == nil {
-                choices[id] = BrowserChoice(engine: settings.browser ?? .webKit)
+                choices[id] = BrowserChoice(engine: settings.availableBrowser)
             }
             settings.browsers = choices
         }
-        if settings.fitApps {
+        if settings.fitApps && settings.access.windows {
             // Chrome refuses widths below 500 pt on the current test machine.
             // Reserve that width before the first native frame arrives.
             for pane in next.panes where minimums[pane.id] == nil
@@ -408,6 +414,9 @@ final class Workspace: ObservableObject {
         if let reviews = settings.reviews, reviews.keys.contains(where: { !ids.contains($0) }) {
             settings.reviews = reviews.filter { ids.contains($0.key) }
         }
+        if let idsWithTrees = settings.fileTrees, idsWithTrees.keys.contains(where: { !ids.contains($0) }) {
+            settings.fileTrees = idsWithTrees.filter { ids.contains($0.key) }
+        }
         connections = connections.filter { ids.contains($0.key) }
         mobile.retain(ids)
         selectorChoices = selectorChoices.filter { ids.contains($0.key) }
@@ -415,7 +424,7 @@ final class Workspace: ObservableObject {
         for (id, view) in views where !ids.contains(id) { release(view) }
         if let leases = settings.leases, leases.keys.contains(where: { !ids.contains($0) }) {
             for (id, lease) in leases where views[id] == nil && !ids.contains(id) && state?.panes.contains(where: { $0.id == id }) == true {
-                lease.close()
+                if settings.allowsLease(lease) { lease.close() }
             }
             settings.leases = leases.filter { ids.contains($0.key) }
         }
@@ -428,6 +437,11 @@ final class Workspace: ObservableObject {
             pendingJump = nil
         }
         if jumps.keys.contains(where: { !ids.contains($0) }) { jumps = jumps.filter { ids.contains($0.key) } }
+        if let target = showTreeForFile, next.pane.type == "editor",
+           (next.pane.machine, next.pane.directory, next.pane.source) == target {
+            setTree(true, for: next.pane)
+            showTreeForFile = nil
+        }
         let prior = state?.attention ?? []
         for pane in next.panes where pane.isTerminal && views[pane.id] == nil {
             views[pane.id] = TerminalView(pane, workspace: self)
@@ -471,19 +485,27 @@ final class Workspace: ObservableObject {
         NSApp.dockTile.badgeLabel = settings.notifications == false || count == 0 ? nil : String(count)
     }
 
+    func playAlert(done: Bool) {
+        let name = done ? "done" : "request"
+        guard let url = Bundle.main.url(forResource: name, withExtension: "mp3", subdirectory: "Herdr"),
+              let sound = NSSound(contentsOf: url, byReference: false) else { return }
+        alertSound = sound
+        let played = sound.play()
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["YAM_PRINT_WINDOW"] != nil {
+            FileHandle.standardError.write(Data("YAM \(name) playback \(played)\n".utf8))
+        }
+        #endif
+    }
+
     private func present(_ item: Node) {
+        let looking = state?.pane.id == item.id && window?.isKeyWindow == true &&
+            window?.occlusionState.contains(.visible) == true && window?.attachedSheet == nil
+        let done = item.message.hasSuffix("finished its turn")
+        if settings.sounds != false && (!done || !looking) { playAlert(done: done) }
+        guard !looking else { return }
         banner = item
         if !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
-        if settings.sounds != false && Date().timeIntervalSince(lastSound) >= 1 {
-            lastSound = Date()
-            let played = NSSound(named: "Glass")?.play() == true
-            if !played { NSSound.beep() }
-            #if DEBUG
-            if ProcessInfo.processInfo.environment["YAM_PRINT_WINDOW"] != nil {
-                FileHandle.standardError.write(Data("YAM sound playback \(played)\n".utf8))
-            }
-            #endif
-        }
         dismissBanner?.cancel()
         dismissBanner = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(7)) } catch { return }
@@ -522,7 +544,7 @@ final class Workspace: ObservableObject {
         focus(list[(index + step + list.count) % list.count].id)
     }
 
-    func toggle(_ name: String) { sidebar = sidebar == name ? nil : name }
+    func toggleSpaces() { sidebar = sidebar == nil ? "Spaces" : nil }
 
     func create(_ operation: String, _ args: [String] = []) {
         create(operation, args, from: chooserTarget)
@@ -606,7 +628,9 @@ final class Workspace: ObservableObject {
         languageWorkers.removeAll()
         for view in views.values { release(view) }
         if let state {
-            for pane in state.panes where views[pane.id] == nil { settings.leases?[pane.id]?.close() }
+            for pane in state.panes where views[pane.id] == nil {
+                if let lease = settings.leases?[pane.id], settings.allowsLease(lease) { lease.close() }
+            }
         }
         output.fileHandleForReading.readabilityHandler = nil
         try? input.fileHandleForWriting.close()

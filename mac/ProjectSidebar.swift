@@ -3,11 +3,13 @@ import SwiftUI
 struct ProjectSidebar: View {
     @ObservedObject var workspace: Workspace
     let pane: Node
+    let compact: Bool
     @State private var project: ProjectService
     @State private var query = ""
     @State private var findText = false
     @State private var refreshing = 0
     @State private var entries: [String: [FileItem]] = [:]
+    @State private var revisions = [String: String]()
     @State private var expanded = Set<String>()
     @State private var loading = Set<String>()
     @State private var error: String?
@@ -17,9 +19,10 @@ struct ProjectSidebar: View {
     private var searching: Bool { !query.isEmpty }
     private var requestID: String { "\(refreshing)/\(findText)/\(query)" }
 
-    init(workspace: Workspace, pane: Node) {
+    init(workspace: Workspace, pane: Node, compact: Bool) {
         self.workspace = workspace
         self.pane = pane
+        self.compact = compact
         _project = State(initialValue: ProjectService(ProjectKey(pane)))
     }
 
@@ -32,7 +35,8 @@ struct ProjectSidebar: View {
                 if workspace.settings.editor?.custom == true {
                     ToolButton("square.and.pencil", "Open Project in Editor") { workspace.openFile(key) }
                 }
-                ToolButton("arrow.clockwise", "Refresh") { refreshing += 1 }
+                ToolButton("arrow.clockwise", "Refresh", size: 22) { refreshing += 1 }
+                ToolButton("xmark", "Hide File Tree  ⌘⇧E", size: 22) { workspace.setTree(false, for: pane) }
             }.frame(height: 32).padding(.leading, 8)
             HStack {
                 Label(key.name, systemImage: key.host == "local" ? "folder" : "network")
@@ -44,7 +48,7 @@ struct ProjectSidebar: View {
                 TextField(findText ? "Find in files" : "Search filenames", text: $query)
                     .textFieldStyle(.roundedBorder)
                     .help(findText ? "Find in Files  ⌘⇧F" : "Go to File  ⌘⇧O")
-                    .onSubmit { if searching, let first = entries[""]?.first { workspace.openFile(key, first) } }
+                    .onSubmit { if searching, let first = entries[""]?.first { open(first) } }
                 ToolButton("text.magnifyingglass", findText ? "Search Filenames  ⌘⇧O" : "Find in Files  ⌘⇧F", selected: findText) { findText.toggle() }
             }.padding(.leading, 6)
             if let error {
@@ -65,7 +69,8 @@ struct ProjectSidebar: View {
             } else {
                 ProjectNotice(error: nil, loading: "Loading from \(key.label)…") { }
             }
-        }.padding(.trailing, 2).task(id: requestID) { await load() }
+        }.padding(.horizontal, 3).task(id: requestID) { await load() }
+            .task(id: requestID) { await monitorFolders() }
             .onChange(of: key) {
                 project = ProjectService(key)
                 Task { await revealSelection() }
@@ -79,9 +84,13 @@ struct ProjectSidebar: View {
         }
     }
 
+    private func open(_ item: FileItem, builtIn: Bool = false) {
+        workspace.openFile(key, item, builtIn: builtIn, compact: compact)
+    }
+
     private func row(_ item: FileItem) -> some View {
         let folder = item.folder == true
-        let active = workspace.state?.pane.type == "editor" && workspace.state?.pane.source == item.path
+        let active = pane.source == item.path
         return Button {
             if folder {
                 if expanded.remove(item.path) == nil {
@@ -89,7 +98,7 @@ struct ProjectSidebar: View {
                     if entries[item.path] == nil { Task { await loadFolder(item.path) } }
                 }
                 remember()
-            } else { workspace.openFile(key, item) }
+            } else { open(item) }
         } label: {
             HStack(spacing: 5) {
                 if loading.contains(item.path) { ProgressView().controlSize(.mini) }
@@ -116,7 +125,7 @@ struct ProjectSidebar: View {
                         workspace.openFolder(key, directory: key.directory + "/" + item.path)
                     }
                 } else {
-                    Button("Open in Built-in Editor") { workspace.openFile(key, item, builtIn: true) }
+                    Button("Open in Built-in Editor") { open(item, builtIn: true) }
                 }
                 Button("Copy Relative Path") {
                     NSPasteboard.general.clearContents()
@@ -153,13 +162,41 @@ struct ProjectSidebar: View {
         defer { loading.remove(path) }
         do {
             let result = try await project.request("files", ["path": path])
-            if requestID == id { entries[path] = result.items ?? [] }
+            if requestID == id {
+                entries[path] = result.items ?? []
+                revisions[path] = result.revision
+            }
         } catch { if requestID == id { self.error = error.localizedDescription } }
+    }
+
+    private func monitorFolders() async {
+        guard !searching else { return }
+        while !Task.isCancelled {
+            do {
+                try await Task.sleep(for: .seconds(key.host == "local" ? 1 : 3))
+                guard entries[""] != nil, !NSApp.isHidden else { continue }
+                let visible = flatten(entries[""] ?? []).filter { expanded.contains($0.path) }
+                let names = [""] + visible.prefix(255).map(\.path)
+                let stamps = Dictionary(uniqueKeysWithValues: names.map { ($0, revisions[$0] ?? "") })
+                let encoded = String(decoding: try JSONEncoder().encode(stamps), as: UTF8.self)
+                let result = try await project.request("folders", ["revisions": encoded])
+                try Task.checkCancellation()
+                for (path, listing) in result.folders ?? [:] where (revisions[path] ?? "") == stamps[path] {
+                    entries[path] = listing.items
+                    revisions[path] = listing.revision
+                    if listing.items == nil { expanded.remove(path) }
+                }
+            } catch {
+                if Task.isCancelled { return }
+                try? await Task.sleep(for: .seconds(4))
+            }
+        }
     }
 
     private func load() async {
         error = nil
         entries.removeAll()
+        revisions.removeAll()
         expanded.removeAll()
         do {
             if searching { try await Task.sleep(for: .milliseconds(240)) }
@@ -167,6 +204,7 @@ struct ProjectSidebar: View {
             let result = try await project.request(op, ["query": query])
             try Task.checkCancellation()
             entries[""] = result.items ?? []
+            revisions[""] = result.revision
             partial = result.partial ?? false
             if !searching {
                 expanded = workspace.settings.expandedFolders?[storageKey] ?? []

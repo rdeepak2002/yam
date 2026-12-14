@@ -1,6 +1,6 @@
 # 07 · Files and Git on the active machine
 
-The Files tool window retains expanded paths by machine and directory. An active editor reveals its parent folders. Each editor has its own undo history and an atomic recovery draft in the user's private YAM directory. Remote drafts therefore also live on the Mac. The CLI alternative passes the executable and arguments separately to the session adapter. Shell quoting rules split the arguments, then the adapter inserts the file as one literal argument. A separate login shell is unnecessary.
+The Files tree belongs to an editor pane. The Spaces sidebar always retains project navigation and pending agent requests. The folder control and ⌘⇧E toggle Files, with a resizable tree beside the document on wider panels. An empty editor opens the first file in place. The tree retains expanded paths by machine and directory. An active editor reveals its parent folders. Each editor has its own undo history and an atomic recovery draft in the user's private YAM directory. Remote drafts therefore also live on the Mac. The CLI alternative passes the executable and arguments separately to the session adapter. Shell quoting rules split the arguments, then the adapter inserts the file as one literal argument. A separate login shell is unnecessary.
 
 The built-in editor uses an AppKit text view with temporary syntax colors and a line-number ruler. Clip drawing to the ruler bounds. During tests, painting the entire dirty rectangle obscured the whole backing layer. The native review view parses hunk offsets independently for each side, keeps original text available and confirms the digest again before recording a viewed file.
 
@@ -21,6 +21,8 @@ flowchart LR
 ```
 
 The Rust helper checks identity and starts one standard-library Python service over the same SSH configuration as terminals. Requests travel over stdin. No remote installation or network listener is required. File paths are relative to the selected directory. Reject parent traversal and symbolic links. This protects against accidental edits in a trusted workspace. It is not a sandbox for adversarial concurrent filesystem changes.
+
+Visible documents poll the project host for a metadata revision every second locally and every two seconds over SSH. Expanded folders share one batch request and return changed listings. A clean file reloads with its selection and scroll position. Unsaved work stays visible with a conflict warning.
 
 Save compares the original SHA-256 digest, writes a temporary file next to the original, checks for a concurrent edit and replaces the file atomically. Ordinary permission bits survive. Hard links, binary files and files above 2 MiB need a different editor. Replacing a file may lose extended attributes or ACLs. Search returns up to 200 matches and skips common dependency and build folders.
 

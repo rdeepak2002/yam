@@ -56,7 +56,10 @@ fn main() -> Result<()> {
                     .from
                     .or_else(|| env::var("YAM_PANE").ok())
                     .unwrap_or_else(|| state.selected().id.clone());
-                println!("{}", serde_json::to_string_pretty(&state.inspect(&id)?)?);
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&server::inspect(&root, &id)?)?
+                );
                 return Ok(());
             }
             if let Action::Send { .. } | Action::Capture { .. } = request.command {

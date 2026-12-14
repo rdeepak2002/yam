@@ -109,6 +109,17 @@ def exercise(host):
                     + shlex.quote(verify), "--enter")
                 wait_for(lambda: "tool-verified" in capture(), "scoped MCP inspection")
                 print("MCP inspection passed", flush=True)
+                settings = Path(temp) / "settings.json"
+                settings.write_text(json.dumps({"disabledPermissions": ["accessibility"]}))
+                probe = ('import json,sys; c=json.load(sys.stdin)["capabilities"]; '
+                         'assert c["webkit"] and not c["native_windows"] and not c["chrome_automation"]; '
+                         'print("limited-"+"verified")')
+                cli("send", pane, 'yam app "YAM Test Viewer" || yam inspect | python3 -c '
+                    + shlex.quote(probe), "--enter")
+                wait_for(lambda: "limited-verified" in capture(), "disabled app and inspection flags")
+                assert json.loads(cli("list"))["spaces"][0]["tabs"][-1]["root"]["id"] == pane
+                settings.unlink()
+                print("Limited access blocks app requests and reports capabilities", flush=True)
                 cli("send", pane, 'yam app "YAM Test Viewer"; yam inspect | python3 -c '
                     + shlex.quote('import json,sys,os; s=json.load(sys.stdin); '
                     'assert s["your_pane"]==os.environ["YAM_PANE"]; '

@@ -21,13 +21,8 @@ struct WorkspaceView: View {
                 titleBar(state)
                 animation("top")
                 HStack(spacing: 0) {
-                    if let name = workspace.sidebar {
-                        Group {
-                            if name == "Files" {
-                                ProjectSidebar(workspace: workspace, pane: state.pane)
-                                    .id([name, state.pane.machine, state.pane.directory])
-                            } else { spaces(state) }
-                        }.frame(width: workspace.sidebarWidth)
+                    if workspace.sidebar != nil {
+                        spaces(state).frame(width: workspace.sidebarWidth)
                         Color.clear.frame(width: 5).contentShape(Rectangle())
                             .onHover { inside in
                                 if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
@@ -138,7 +133,7 @@ struct WorkspaceView: View {
     private func titleBar(_ state: WorkspaceSnapshot) -> some View {
         HStack(spacing: 7) {
             ToolButton("sidebar.left", "Toggle Spaces  ⌥⌘B", size: 30, selected: workspace.sidebar == "Spaces") {
-                workspace.toggle("Spaces")
+                workspace.toggleSpaces()
             }
             ProjectMark(space: state.space)
             Menu {
@@ -154,12 +149,12 @@ struct WorkspaceView: View {
                 Text(state.space.name).fontWeight(.medium).lineLimit(1).truncationMode(.tail).frame(maxWidth: 210, alignment: .leading)
             }.menuStyle(.borderlessButton).fixedSize()
             Rectangle().fill(Ink.border).frame(width: 1, height: 18).padding(.horizontal, 6)
-            Button { workspace.toggle("Files") } label: {
+            Button { workspace.toggleFiles() } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "folder")
                     Text((state.pane.directory as NSString).abbreviatingWithTildeInPath)
                         .lineLimit(1).truncationMode(.head)
-                }.foregroundStyle(workspace.sidebar == "Files" ? Ink.accent : Ink.muted)
+                }.foregroundStyle(state.pane.type == "editor" && workspace.treeVisible(state.pane) ? Ink.accent : Ink.muted)
                     .contentShape(Rectangle())
             }.buttonStyle(.plain).help("Files  ⌘⇧E\n" + state.pane.directory)
             if workspace.openingReview == ProjectKey(state.pane) {
@@ -193,8 +188,11 @@ struct WorkspaceView: View {
             Button { workspace.create("split", ["browser"]) } label: {
                 Label("Open Browser", systemImage: "globe")
             }
-            Button { workspace.chooser = "attach-split" } label: {
-                Label("Attach Window or Chrome Tab…", systemImage: "macwindow.badge.plus")
+            if workspace.settings.access.windows {
+                Button { workspace.chooser = "attach-split" } label: {
+                    Label(workspace.settings.access.chrome ? "Attach Window or Chrome Tab…" : "Attach Window…",
+                          systemImage: "macwindow.badge.plus")
+                }
             }
             Divider()
             Button("Split Right    ⌘D") { workspace.create("split") }

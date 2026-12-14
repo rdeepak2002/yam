@@ -36,7 +36,13 @@ struct FileItem: Decodable, Identifiable, Equatable, Sendable {
 }
 
 struct ProjectReply: Decodable, Sendable {
-    var error, text, hash, repo: String?
+    struct Listing: Decodable, Sendable {
+        let revision: String?
+        let items: [FileItem]?
+    }
+    var error, text, hash, repo, revision: String?
+    var folders: [String: Listing]?
+    var agents: [String]?
     var items: [FileItem]?
     var partial: Bool?
 }
@@ -147,6 +153,33 @@ struct EditorPreference: Codable, Equatable {
 }
 
 extension Workspace {
+    func treeVisible(_ pane: Node) -> Bool {
+        settings.fileTrees?[pane.id] ?? pane.source.isEmpty
+    }
+
+    func setTree(_ visible: Bool, for pane: Node) {
+        var trees = settings.fileTrees ?? [:]
+        trees[pane.id] = visible
+        settings.fileTrees = trees
+    }
+
+    func toggleFiles(for target: Node? = nil) {
+        guard let pane = target ?? state?.pane else { return }
+        if pane.type == "editor" {
+            focus(pane.id)
+            setTree(!treeVisible(pane), for: pane)
+            return
+        }
+        if let editor = state?.space.tabs.flatMap({ $0.root.leaves }).first(where: {
+            $0.type == "editor" && ProjectFolder($0) == ProjectFolder(pane)
+        }) {
+            setTree(true, for: editor)
+            focus(editor.id)
+        } else {
+            send(["--from", pane.id, pane.type == "selector" ? "choose" : "tab", "editor", "--value", ""])
+        }
+    }
+
     func openFolder(_ key: ProjectKey, directory: String? = nil) {
         var target = directory
         if target == nil && key.host == "local" {
@@ -174,11 +207,10 @@ extension Workspace {
             error = "Enter a full path or a path beginning with ~/."
             return
         }
-        sidebar = "Files"
         send(["--from", key.pane, "tab", "editor", "--cwd", target])
     }
 
-    func openFile(_ key: ProjectKey, _ item: FileItem? = nil, builtIn: Bool = false) {
+    func openFile(_ key: ProjectKey, _ item: FileItem? = nil, builtIn: Bool = false, compact: Bool = false) {
         let prefs = settings.editor ?? EditorPreference()
         let path = item?.path ?? ""
         let title = item?.name ?? (prefs.program as NSString).lastPathComponent
@@ -193,11 +225,17 @@ extension Workspace {
             $0.type == "editor" && $0.machine == key.host && $0.directory == key.directory && $0.source == path
         }) {
             if let point = item?.location { jumps[existing.id] = point }
+            if compact { setTree(false, for: existing) }
             focus(existing.id)
             return
         }
         if let point = item?.location { pendingJump = (key.host, key.directory, path, point) }
-        send(["--from", key.pane, "tab", "editor", "--value", path])
+        let origin = state?.panes.first { $0.id == key.pane }
+        if !compact, let origin, origin.type == "editor", treeVisible(origin) {
+            showTreeForFile = (key.host, key.directory, path)
+        }
+        let fill = origin?.type == "editor" && origin?.source.isEmpty == true && !path.isEmpty
+        send(["--from", key.pane, fill ? "choose" : "tab", "editor", "--value", path])
     }
 
     func openReview(from selector: Node? = nil) {

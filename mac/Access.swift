@@ -1,10 +1,16 @@
 import AppKit
 import CoreServices
 
-enum Permission: String, CaseIterable, Identifiable {
-    case screen = "Screen & System Audio Recording"
-    case accessibility = "Accessibility"
-    case chrome = "Automation · Google Chrome"
+enum Permission: String, CaseIterable, Identifiable, Codable {
+    case screen, accessibility, chrome
+
+    var title: String {
+        switch self {
+        case .screen: "Screen & System Audio Recording"
+        case .accessibility: "Accessibility"
+        case .chrome: "Automation · Google Chrome"
+        }
+    }
     var id: Self { self }
     var reason: String {
         switch self {
@@ -73,6 +79,23 @@ enum Permission: String, CaseIterable, Identifiable {
 }
 
 
+/// Saved choices remain authoritative even if a macOS grant already exists.
+/// Both capture and input are necessary for an interactive native panel.
+struct PanelAccess: Equatable {
+    let disabled: Set<Permission>
+    var windows: Bool { disabled.isDisjoint(with: [.screen, .accessibility]) }
+    var chrome: Bool { windows && !disabled.contains(.chrome) }
+    var warning: String? {
+        if !windows {
+            return "Live app panels are off. You and your agents won’t be able to attach or control apps like Blender or use installed browsers. Saved app panels stay paused. WebKit, terminals and the editor still work."
+        }
+        if !chrome {
+            return "Chrome panels are off. You and your agents can’t attach, open or restore Chrome tabs in YAM. Existing Chrome panels stay paused. WebKit and other supported apps still work."
+        }
+        return nil
+    }
+}
+
 /// Only a fresh process with capture access at first preflight can restore panes.
 struct AccessPlan: Equatable {
     let required: [Permission]
@@ -81,23 +104,21 @@ struct AccessPlan: Equatable {
     private(set) var requiresRelaunch = false
     private(set) var checked = false
 
-    init(chromeInstalled: Bool) {
-        required = chromeInstalled ? [.screen, .accessibility, .chrome] : [.screen, .accessibility]
+    init(chromeInstalled: Bool, disabled: Set<Permission> = []) {
+        let access = PanelAccess(disabled: disabled)
+        required = !access.windows ? [] : (chromeInstalled && access.chrome ? Permission.allCases : [.screen, .accessibility])
     }
 
     mutating func check(_ allowed: Set<Permission>) {
         checked = true
         granted = allowed
-        if !allowed.contains(.screen) { requiresRelaunch = true }
+        if required.contains(.screen) && !allowed.contains(.screen) { requiresRelaunch = true }
     }
 
     mutating func requesting(_ permission: Permission) {
         requested.insert(permission)
     }
 
-    var next: Permission? {
-        required.first { !granted.contains($0) && !requested.contains($0) }
-    }
 
     var ready: Bool {
         checked && !requiresRelaunch && required.allSatisfy(granted.contains)
