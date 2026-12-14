@@ -17,6 +17,7 @@ pub enum Kind {
     Claude,
     Pi,
     Command,
+    Tool,
     Browser,
     Window,
     Editor,
@@ -27,7 +28,7 @@ impl Kind {
     pub fn is_terminal(self) -> bool {
         matches!(
             self,
-            Self::Shell | Self::Codex | Self::Claude | Self::Pi | Self::Command
+            Self::Shell | Self::Codex | Self::Claude | Self::Pi | Self::Command | Self::Tool
         )
     }
 }
@@ -182,6 +183,15 @@ impl Pane {
                 .map(|pane| pane.cwd.as_str()))
             .unwrap_or("~");
         let value = preset.value.clone().unwrap_or_default();
+        if kind == Kind::Tool {
+            let tool: serde_json::Value = serde_json::from_str(&value)?;
+            ensure!(
+                tool["program"]
+                    .as_str()
+                    .is_some_and(|s| !s.trim().is_empty()),
+                "Choose an executable"
+            );
+        }
         ensure!(
             kind != Kind::Command || !value.trim().is_empty(),
             "Supply a command with --value"
@@ -339,6 +349,7 @@ impl Workspace {
                     .map(|url| format!("{}{}", url.origin().ascii_serialization(), url.path()));
                 json!({
                     "id":pane.id, "kind":pane.kind, "host":pane.host, "via":pane.via, "url":url,
+                    "file": (pane.kind == Kind::Editor).then_some(&pane.value),
                     "name":pane.name, "title":pane.title, "cwd":pane.cwd, "needs_attention":!pane.alert.is_empty()
                 })
             }).collect();
@@ -633,6 +644,24 @@ impl Workspace {
                 self.pane_mut(&id)?.via = via;
             }
             Action::Space(preset) | Action::Tab(preset) | Action::Split(preset) => {
+                if matches!(request.command, Action::Split(_))
+                    && matches!(preset.kind, Some(Kind::Editor | Kind::Review))
+                    && let Some(source) = self.pane(&key)
+                    && let Some(id) = self.matching_sibling(&key, |p| {
+                        Some(p.kind) == preset.kind
+                            && p.host
+                                == preset.ssh.as_deref().unwrap_or(if preset.local {
+                                    "local"
+                                } else {
+                                    &source.host
+                                })
+                            && p.cwd == preset.cwd.as_deref().unwrap_or(&source.cwd)
+                            && (p.kind == Kind::Review
+                                || p.value == preset.value.as_deref().unwrap_or(""))
+                    })
+                {
+                    return self.focus(&id);
+                }
                 self.focus(&key)?;
                 let mut pane = Pane::from_preset(preset, Some(self.selected()))?;
                 let space = self

@@ -86,6 +86,8 @@ yam preview http://127.0.0.1:3000/
 
 The Codex and Claude presets also start a per-pane MCP server. Try asking “Show me a preview of the web app running at http://127.0.0.1:3000.” The harness may ask for approval. Repeating the same preview request reuses the matching pane in that tab.
 
+Use `yam cwd "$PWD"` in a project to point Files and Changes there. The `panel` tool opens a file, review, shell or agent in your own workspace on the same machine. For example, request kind `editor`, file `src/main.rs` and placement `right`. The [injected instructions](runtime/AGENTS.md) give both MCP and shell examples. SSH requests return the target pane ID or an error.
+
 An agent can inspect the panes and tabs in its own space from the Mac or over SSH. Use `yam title "Task"` to update an automatic space name. A manual name stays fixed until cleared. A named app request reuses a corresponding pane in that tab when possible. Local launches also accept a project file or a web URL. Recovery can reopen a saved document. Unsaved work depends on the application's own recovery.
 
 The workspace defaults to `~/.yam`. Set `YAM_HOME` to a dedicated folder to isolate runs. Add `AGENTS.md` there to customize the [agent instructions](runtime/AGENTS.md) and `terminal.conf` to customize Ghostty. See [session and browser details](docs/architecture/03-sessions.md) for recovery behavior and current limits.

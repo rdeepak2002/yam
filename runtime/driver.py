@@ -3,6 +3,7 @@
 import json
 import os
 import select
+import shlex
 from pathlib import Path
 import shutil
 import subprocess
@@ -126,14 +127,18 @@ def observe():
             atomic(root / ("reply-" + str(uuid.UUID(token))), json.dumps(data))
 
 
-def inspect_space():
+def remote_request(args):
     token = str(uuid.uuid4())
     reply = root / ("reply-" + token)
-    emit(["_inspect", token])
+    inspect = args == ["inspect"]
+    emit(["_inspect", token] if inspect else ["_request", token, *args])
     for _ in range(150):
         if reply.is_file():
-            print(json.dumps(json.loads(reply.read_text()), indent=2))
+            data = json.loads(reply.read_text())
             reply.unlink(missing_ok=True)
+            if "error" in data:
+                sys.exit(data["error"])
+            print(json.dumps(data) if inspect else data["pane"])
             return
         time.sleep(0.1)
     sys.exit("YAM is offline. Reconnect the pane and retry.")
@@ -178,6 +183,19 @@ def launch():
             command.extend(["--mcp-config", json.dumps(config)])
         if shutil.which(kind):
             atomic(record, identifier)
+    elif kind == "tool":
+        try:
+            spec = json.loads(preset["command"])
+            arguments = shlex.split(spec.get("arguments", ""))
+            if spec.get("file"):
+                if "." in arguments:
+                    arguments[arguments.index(".")] = spec["file"]
+                else:
+                    arguments.append(spec["file"])
+            command = [os.path.expanduser(spec["program"]), *arguments]
+        except (KeyError, TypeError, ValueError) as error:
+            print(f"Check the editor command in Settings. {error}")
+            command = []
     elif kind == "command":
         script = (preset["resume"] if session else "") or preset["command"]
         command = [shell, "-lc", script]
@@ -189,8 +207,8 @@ def launch():
             result = subprocess.run(command)
             if result.returncode:
                 print(f"{kind} exited with status {result.returncode}.")
-        except FileNotFoundError:
-            print(f"{kind} is unavailable on this machine. Check your login PATH.")
+        except (OSError, ValueError) as error:
+            print(f"Unable to launch {command[0]}. Check your login PATH. {error}")
     os.environ.pop("YAM_NVIM_RESUME", None)
     recovery.interactive_shell(root, shell)
 
@@ -208,15 +226,21 @@ def main(args):
         import workspace_tools
         workspace_tools.serve(driver, preset["local"])
     elif args == ["inspect"] and not preset["local"]:
-        inspect_space()
+        remote_request(args)
     elif args and args[0] == "_codex":
         codex_event(json.loads(args[1]) if len(args) > 1 else json.load(sys.stdin))
     elif not args:
         print(preset["instructions"])
     else:
         if args[0] == "cwd" and len(args) == 2:
-            args[1] = str(Path(args[1]).expanduser().resolve(strict=True))
-        emit(args)
+            folder = Path(args[1]).expanduser()
+            if not folder.is_dir():
+                sys.exit("Directory unavailable on this machine. Create the folder first.")
+            args[1] = str(folder.resolve(strict=True))
+        if not preset["local"] and args[0] in ("cwd", "split", "tab", "space", "app", "preview", "title", "notify", "clear"):
+            remote_request(args)
+        else:
+            emit(args)
 
 
 if __name__ == "__main__":

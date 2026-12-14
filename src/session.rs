@@ -184,29 +184,62 @@ done"#
                 let _ = server::submit(&root, &["_agent".into(), id.clone(), name.clone()]);
                 continue;
             }
-            if remote {
-                match args[0].as_str() {
-                    "title" | "notify" | "cwd" | "clear" | "preview" => {}
-                    "app" if args.len() == 2 => {}
-                    "split" | "space" | "tab"
-                        if !args.iter().any(|arg| {
-                            arg.starts_with("--local")
-                                || arg.starts_with("--ssh")
-                                || matches!(arg.as_str(), "browser" | "window")
-                        }) => {}
-                    _ => continue,
+            let token = if remote
+                && args.len() > 2
+                && args[0] == "_request"
+                && uuid::Uuid::try_parse(&args[1]).is_ok()
+            {
+                let token = args[1].clone();
+                args.drain(..2);
+                Some(token)
+            } else {
+                None
+            };
+            let result = submit_event(&root, &id, remote, args);
+            if let Some(token) = token {
+                let data = match result {
+                    Ok(pane) => serde_json::json!({"pane":pane}),
+                    Err(error) => serde_json::json!({"error":error.to_string()}),
+                };
+                if writeln!(input, "{}", serde_json::json!([token, data])).is_err() {
+                    break;
                 }
-                if args.iter().any(|arg| arg.starts_with("--from")) {
-                    continue;
-                }
-            }
-            args.splice(0..0, ["--from".to_owned(), id.clone()]);
-            if let Err(error) = server::submit(&root, &args) {
+            } else if let Err(error) = result {
                 eprintln!("YAM event: {error}");
             }
         }
     });
     Ok(child)
+}
+
+fn submit_event(root: &Path, id: &str, remote: bool, mut args: Vec<String>) -> Result<String> {
+    let creates = matches!(
+        args[0].as_str(),
+        "preview" | "app" | "split" | "space" | "tab"
+    );
+    if remote {
+        let allowed = match args[0].as_str() {
+            "title" | "notify" | "cwd" | "clear" | "preview" => true,
+            "app" => args.len() == 2,
+            "split" | "space" | "tab" => !args.iter().any(|arg| {
+                arg.starts_with("--local")
+                    || arg.starts_with("--ssh")
+                    || matches!(arg.as_str(), "browser" | "window")
+            }),
+            _ => false,
+        };
+        ensure!(
+            allowed && !args.iter().any(|arg| arg.starts_with("--from")),
+            "This SSH pane can open panels on its own host. For the Mac use preview or app."
+        );
+    }
+    args.splice(0..0, ["--from".to_owned(), id.to_owned()]);
+    let response = server::submit(root, &args)?;
+    if !creates {
+        return Ok(id.to_owned());
+    }
+    let state: Workspace = serde_json::from_value(response["state"].clone())?;
+    Ok(state.selected().id.clone())
 }
 
 pub fn attach(root: &Path, pane: &Pane) -> Result<()> {

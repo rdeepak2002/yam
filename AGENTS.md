@@ -79,6 +79,8 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ## Current state
 
+Local and SSH session tests passed again with the panel tool, cwd update, duplicate editor suppression, targeted request acknowledgements and cleanup. The SSH agent can now open an editor or review directly without a second inspection. Verify the new native views on both hosts.
+
 The Files and Git service passes `tests/project.py` locally and via `--ssh hermes-test`. See [07](docs/architecture/07-projects.md). Wire up native editor, review, navigation and settings next. Test those through the UI before checking off requirements.
 
 The compatibility warning now names the untested macOS version. Verified in the simulated setup UI that accepting it hides the warning and leaves the workspace offline with missing permissions. Replaced docs/startup.png. Safari and Firefox windows disappeared when their respective panes closed.

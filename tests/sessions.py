@@ -110,13 +110,36 @@ def exercise(host):
                 cli("send", pane, 'yam app "YAM Test Viewer"; yam inspect | python3 -c '
                     + shlex.quote('import json,sys,os; s=json.load(sys.stdin); '
                     'assert s["your_pane"]==os.environ["YAM_PANE"]; '
-                    'print("space-result-"+s["tabs"][-1]["panes"][-1]["name"])'), "--enter")
+                    'print("space-result-"+s["tabs"][-1]["panes"][-1]["title"])'), "--enter")
                 wait_for(lambda: "space-result-YAM Test Viewer" in capture(), "space inspection")
                 state = json.loads(cli("list"))
                 root = state["spaces"][0]["tabs"][-1]["root"]
                 assert root["children"][1]["host"] == "local"
                 cli("close", root["children"][1]["id"])
                 print("Agent app request and scoped space inspection passed", flush=True)
+                def tool(name, arguments, expected):
+                    body = {"id": 7, "method": "tools/call", "params": {"name": name, "arguments": arguments}}
+                    check = ('import json,sys; r=json.load(sys.stdin)["result"]; '
+                             'assert not r.get("isError") and ' + repr(expected) + ' in r["content"][0]["text"]; '
+                             'print("confirmed-" + ' + repr(name) + ')')
+                    cli("send", pane, "echo " + shlex.quote(json.dumps(body)) + " | yam _mcp | python3 -c "
+                        + shlex.quote(check), "--enter")
+                    wait_for(lambda: "confirmed-" + name in capture(), name)
+
+                tool("cwd", {"path": "/tmp"}, "/tmp")
+                tool("panel", {"kind": "editor", "file": "demo.rs"}, "pane ")
+                left, right = json.loads(cli("list"))["spaces"][0]["tabs"][-1]["root"]["children"]
+                assert left["id"] == pane and left["cwd"].endswith("/tmp") and right["cwd"] == left["cwd"]
+                assert right["kind"] == "editor" and right["host"] == (host or "local")
+                assert right["value"] == "demo.rs"
+                cli("send", pane, "yam split editor --value demo.rs; echo panel-''again", "--enter")
+                wait_for(lambda: "panel-again" in capture(), "pane reuse")
+                assert json.loads(cli("list"))["spaces"][0]["tabs"][-1]["root"]["children"][1]["id"] == right["id"]
+                cli("close", right["id"])
+                print("Project root, editor placement, acknowledgement and reuse passed", flush=True)
+                # Leave the readiness line in the viewport after the long tool calls.
+                cli("send", pane, "clear; echo yam_probe_''ready", "--enter")
+                wait_for(lambda: "yam_probe_ready" in capture(), "ready marker")
             with server(), attached(pane):
                 cli("send", pane, 'echo "marker-$YAM_PROBE"', "--enter")
                 wait_for(lambda: "marker-alive" in capture(), "surviving shell")
