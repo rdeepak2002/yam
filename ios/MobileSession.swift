@@ -34,6 +34,7 @@ final class MobileSession {
     private var link: MobileLink?
     private var worker: Task<Void, Never>?
     private var pending: MobileRequest?
+    private(set) var appearance = MobileAppearance.initial
     private(set) var panes = [SharedPane]()
     private(set) var connected = false
     private(set) var sending = false
@@ -78,6 +79,7 @@ final class MobileSession {
         suspend()
         Credential.clear()
         pairing = nil
+        appearance = .initial
         selected = nil
         output = ""
         panes = []
@@ -144,6 +146,8 @@ final class MobileSession {
             try Task.checkCancellation()
             connected = true
             status = "Connected"
+            let next = answer.appearance ?? .initial
+            if appearance != next { appearance = next }
             if panes != answer.panes { panes = answer.panes }
             if let selected, !panes.contains(where: { $0.id == selected }) {
                 self.selected = nil

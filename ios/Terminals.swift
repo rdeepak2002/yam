@@ -1,9 +1,15 @@
 import SwiftUI
 
+private extension SharedPane {
+    var icon: String { alert == nil ? symbol ?? "terminal" : "bell.fill" }
+    var host: String { machine == "local" ? "Local" : machine }
+}
+
 /// Selection belongs to the connection. Drafts belong to individual panes
 /// and stay above the size-dependent branches so unfolding preserves input.
 struct Terminals: View {
     let session: MobileSession
+    @Environment(\.palette) private var palette
     @State private var browsing = false
     @State private var confirm = false
     @State private var drafts = [String: String]()
@@ -23,7 +29,7 @@ struct Terminals: View {
                 }
                 VStack(spacing: 0) {
                     if let selected {
-                        header(selected, showLibrary: !split, tabs: tabs)
+                        header(selected, showLibrary: !split, tabs: tabs, showMark: !split && area.size.width >= 420 && !type.isAccessibilitySize)
                         if tabs { shortcuts }
                         TerminalDetail(session: session, pane: selected, line: draft(selected.id))
                             .id(selected.id)
@@ -35,7 +41,8 @@ struct Terminals: View {
             }
             .onChange(of: split) { _, visible in if visible { browsing = false } }
         }
-        .background(Color(uiColor: .secondarySystemGroupedBackground).ignoresSafeArea())
+        .foregroundStyle(Color(hex: palette.text))
+        .background(Color(hex: palette.chrome).ignoresSafeArea())
         .sheet(isPresented: $browsing) {
             library.presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
         }
@@ -59,24 +66,25 @@ struct Terminals: View {
         }
     }
 
-    private func header(_ pane: SharedPane, showLibrary: Bool, tabs: Bool) -> some View {
+    private func header(_ pane: SharedPane, showLibrary: Bool, tabs: Bool, showMark: Bool) -> some View {
         HStack(spacing: 12) {
             if showLibrary {
                 Button { browsing = true } label: {
                     Image(systemName: "sidebar.left").font(.title3).frame(width: 44, height: 44)
-                        .background(.blue.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+                        .background(Color(hex: palette.selected), in: RoundedRectangle(cornerRadius: 12))
                         .overlay(alignment: .topTrailing) {
                             if alerts > 0 {
                                 Text("\(alerts)").font(.caption2.bold()).foregroundStyle(.white)
-                                    .frame(width: 18, height: 18).background(.orange, in: Circle()).offset(x: 4, y: -4)
+                                    .frame(width: 18, height: 18).background(Color(hex: palette.amber), in: Circle()).offset(x: 4, y: -4)
                             }
                         }
                 }.accessibilityLabel("Shared terminals, \(alerts) alerts")
             }
+            if showMark { ProjectMark(id: pane.group, name: pane.space, size: 30) }
             VStack(alignment: .leading, spacing: 3) {
                 Text(tabs ? pane.space : pane.name).font(.headline)
                 Text(tabs ? "\(session.panes.count) shared terminals" : [pane.space, pane.agent].compactMap { $0 }.joined(separator: " · "))
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(Color(hex: palette.muted))
             }.lineLimit(1).layoutPriority(1)
             Spacer(minLength: 0)
             Menu {
@@ -84,15 +92,16 @@ struct Terminals: View {
                     Button("Focus on Mac", systemImage: "macwindow") { session.send(.focus, to: pane.id) }
                         .disabled(!session.connected || session.sending)
                 }
+                ModePicker()
                 Button("Forget Mac", systemImage: "link.badge.minus", role: .destructive) { confirm = true }
             } label: {
                 HStack(spacing: 6) {
-                    Circle().fill(session.connected && pane.phase == "ready" ? .green : .orange).frame(width: 8, height: 8)
-                    Text(pane.machine).font(.subheadline.weight(.medium)).lineLimit(1)
+                    Circle().fill(session.connected && pane.phase == "ready" ? Color(hex: palette.green) : Color(hex: palette.amber)).frame(width: 8, height: 8)
+                    Text(pane.host).font(.subheadline.weight(.medium)).lineLimit(1)
                     Image(systemName: "chevron.down").font(.caption2.bold())
                 }.padding(.horizontal, 12).padding(.vertical, 9)
-                    .background(Color(uiColor: .secondarySystemBackground), in: Capsule())
-            }.tint(.primary).accessibilityLabel("\(pane.machine), \(pane.phase), options")
+                    .background(Color(hex: palette.hover), in: Capsule())
+            }.tint(Color(hex: palette.text)).accessibilityLabel("\(pane.machine), \(pane.phase), options")
         }.padding(.horizontal, 16).padding(.vertical, 10)
     }
 
@@ -103,10 +112,10 @@ struct Terminals: View {
                     ForEach(session.panes) { item in
                         let active = item.id == session.selected
                         Button { session.select(item.id) } label: {
-                            Label(item.name, systemImage: item.alert == nil ? "terminal" : "bell.badge.fill")
+                            Label(item.name, systemImage: item.icon)
                                 .font(.subheadline.weight(.medium)).lineLimit(1).padding(12)
-                                .foregroundStyle(active ? Color.blue : Color.secondary)
-                                .background(active ? Color.blue.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 10))
+                                .foregroundStyle(Color(hex: active ? palette.accent : palette.muted))
+                                .background(active ? Color(hex: palette.selected) : .clear, in: RoundedRectangle(cornerRadius: 10))
                         }.id(item.id)
                     }
                 }.padding(.horizontal, 12)
@@ -126,7 +135,7 @@ struct Terminals: View {
                     if browsing { Button("Done") { browsing = false }.fontWeight(.medium) }
                 }
                 Label(session.status, systemImage: session.connected ? "checkmark.circle.fill" : "arrow.triangle.2.circlepath")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(Color(hex: palette.muted))
                     .symbolRenderingMode(.multicolor)
                 let groups = session.panes.reduce(into: [SharedPane]()) { items, pane in
                     if !items.contains(where: { $0.group == pane.group }) { items.append(pane) }
@@ -144,7 +153,8 @@ struct Terminals: View {
                     }
                 }
             }.padding(.horizontal, 16).padding(.top, 24)
-        }.frame(maxWidth: .infinity).background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+        }.frame(maxWidth: .infinity).foregroundStyle(Color(hex: palette.text))
+            .background(Color(hex: palette.chrome).ignoresSafeArea())
     }
 
     private func row(_ pane: SharedPane) -> some View {
@@ -154,16 +164,16 @@ struct Terminals: View {
             browsing = false
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: pane.alert == nil ? "terminal" : "bell.badge.fill")
-                    .foregroundStyle(pane.alert != nil ? Color.orange : active ? .blue : .secondary)
+                Image(systemName: pane.icon)
+                    .foregroundStyle(Color(hex: pane.alert != nil ? palette.amber : active ? palette.accent : palette.muted))
                 VStack(alignment: .leading, spacing: 4) {
                     Text(pane.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    Text([pane.machine, pane.agent, pane.input ? nil : "View only"].compactMap { $0 }.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                    if !active, let alert = pane.alert { Text(alert).foregroundStyle(.primary).font(.caption).lineLimit(2) }
+                    Text([pane.host, pane.agent, pane.input ? nil : "View only"].compactMap { $0 }.joined(separator: " · "))
+                        .font(.caption).foregroundStyle(Color(hex: palette.muted)).lineLimit(2)
+                    if !active, let alert = pane.alert { Text(alert).foregroundStyle(Color(hex: palette.text)).font(.caption).lineLimit(2) }
                 }
             }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                .background(active ? Color.blue.opacity(0.13) : .clear, in: RoundedRectangle(cornerRadius: 12))
+                .background(active ? Color(hex: palette.selected) : .clear, in: RoundedRectangle(cornerRadius: 12))
                 .contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
     }
@@ -171,6 +181,7 @@ struct Terminals: View {
 
 private struct TerminalDetail: View {
     let session: MobileSession
+    @Environment(\.palette) private var palette
     let pane: SharedPane
     @Binding var line: String
     @FocusState private var typing: Bool
@@ -179,9 +190,9 @@ private struct TerminalDetail: View {
         VStack(spacing: 0) {
             Divider()
             if let alert = pane.alert {
-                Label(alert, systemImage: "bell.badge.fill").font(.subheadline.weight(.medium))
-                    .foregroundStyle(.primary).frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16).padding(.vertical, 10).background(.orange.opacity(0.16))
+                Label(alert, systemImage: "bell.fill").font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color(hex: palette.text)).frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.vertical, 10).background(Color(hex: palette.amber).opacity(0.16))
             }
             GeometryReader { area in
                 ScrollView {
@@ -190,14 +201,14 @@ private struct TerminalDetail: View {
                         .fixedSize(horizontal: false, vertical: true).padding(16)
                         .frame(maxWidth: .infinity, minHeight: area.size.height, alignment: .topLeading)
                 }.defaultScrollAnchor(.bottomLeading).scrollDismissesKeyboard(.interactively)
-            }
+            }.background(Color(hex: palette.base))
             Divider()
             if pane.input {
                 controls.disabled(!session.connected || session.sending)
             } else {
                 Label(pane.phase == "ready" ? "View only · Enable input on the Mac" : pane.phase.capitalized,
                       systemImage: pane.phase == "ready" ? "lock" : "arrow.triangle.2.circlepath")
-                    .foregroundStyle(.secondary).font(.footnote).padding()
+                    .foregroundStyle(Color(hex: palette.muted)).font(.footnote).padding()
             }
         }
     }
@@ -221,7 +232,7 @@ private struct TerminalDetail: View {
                 Button(action: submit) { Image(systemName: "arrow.up.circle.fill").font(.title) }
                     .disabled(line.isEmpty).accessibilityLabel("Send and press Return")
             }.padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8)
-                .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18))
+                .background(Color(hex: palette.base), in: RoundedRectangle(cornerRadius: 18))
         }.padding(.horizontal, 14).padding(.vertical, 8)
     }
 

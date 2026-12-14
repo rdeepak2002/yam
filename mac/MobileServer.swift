@@ -2,6 +2,59 @@ import Foundation
 @preconcurrency import Network
 import Observation
 
+/// A Mac can have several VPNs. Match the interface and address range, and
+/// show the address for comparison with Tailscale before the user opts in.
+struct SharingNetwork: Hashable {
+    enum Kind { case lan, tailnet, simulator }
+
+    let address: String
+    let kind: Kind
+
+    var label: String {
+        switch kind {
+        case .lan: "Local network · \(address)"
+        case .tailnet: "Tailscale / VPN · \(address)"
+        case .simulator: "This Mac · iOS Simulator"
+        }
+    }
+
+    static func kind(interface: String, ip: String) -> Kind? {
+        guard let ipv4 = IPv4Address(ip) else { return nil }
+        let bytes = ipv4.rawValue
+        if interface.hasPrefix("utun"), bytes[0] == 100, (64...127).contains(bytes[1]) {
+            return .tailnet
+        }
+        guard interface.hasPrefix("en") else { return nil }
+        if bytes[0] == 10 || bytes.starts(with: [192, 168])
+            || (bytes[0] == 172 && (16...31).contains(bytes[1])) { return .lan }
+        return nil
+    }
+
+    static let simulator = SharingNetwork(address: "127.0.0.1", kind: .simulator)
+
+    static func available() -> [SharingNetwork] {
+        var head: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&head) == 0 else { return [.simulator] }
+        defer { freeifaddrs(head) }
+        var local = [SharingNetwork]()
+        var vpn = [SharingNetwork]()
+        var current = head
+        while let item = current?.pointee {
+            current = item.ifa_next
+            guard item.ifa_flags & UInt32(IFF_UP) != 0,
+                  let socket = item.ifa_addr, socket.pointee.sa_family == AF_INET else { continue }
+            var buffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            guard getnameinfo(socket, socklen_t(socket.pointee.sa_len), &buffer, socklen_t(buffer.count),
+                              nil, 0, NI_NUMERICHOST) == 0 else { continue }
+            let ip = String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+            guard let kind = kind(interface: String(cString: item.ifa_name), ip: ip) else { continue }
+            let item = SharingNetwork(address: ip, kind: kind)
+            if kind == .tailnet { vpn.append(item) } else { local.append(item) }
+        }
+        return local + [.simulator] + vpn
+    }
+}
+
 @MainActor @Observable
 final class MobileServer {
     private var listener: NWListener?
@@ -13,6 +66,10 @@ final class MobileServer {
 
     func start(address: String, reply: @escaping @MainActor (MobileRequest) async -> MobileReply) {
         stop()
+        guard SharingNetwork.available().contains(where: { $0.address == address }) else {
+            error = "This network is no longer available. Refresh the list and choose a network."
+            return
+        }
         error = nil
         let secret = Pairing.newSecret()
         let parameters = Pairing.parameters(secret: secret)

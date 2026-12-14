@@ -3,11 +3,25 @@ import Foundation
 @main @MainActor
 struct LinkTests {
     static func main() async throws {
+        precondition(SharingNetwork.kind(interface: "utun12", ip: "100.64.0.1") == .tailnet)
+        precondition(SharingNetwork.kind(interface: "utun0", ip: "100.127.255.254") == .tailnet)
+        precondition(SharingNetwork.kind(interface: "utun0", ip: "100.128.0.1") == nil)
+        precondition(SharingNetwork.kind(interface: "en0", ip: "100.64.0.1") == nil)
+        precondition(SharingNetwork.kind(interface: "en1", ip: "192.168.2.1") == .lan)
+        precondition(SharingNetwork.kind(interface: "en0", ip: "8.8.8.8") == nil)
+        let legacy = #"{"panes":[{"id":"t","space":"S","name":"T","machine":"local","phase":"ready","input":false}]}"#
+        let old = try JSONDecoder().decode(MobileReply.self, from: Data(legacy.utf8))
+        precondition(old.appearance == nil && old.panes.first?.symbol == nil)
+        let pane = SharedPane(id: "studio", space: "Audio", name: "Review", machine: "local",
+                              phase: "ready", agent: "Codex", alert: nil, input: false, symbol: "hexagon")
         let server = MobileServer()
+        server.start(address: "0.0.0.0") { _ in fatalError() }
+        precondition(!server.running && server.error != nil)
         var requests = 0
         server.start(address: "127.0.0.1") { request in
             requests += 1
-            return MobileReply(pane: request.pane, output: request.text)
+            return MobileReply(panes: [pane], pane: request.pane, output: request.text,
+                               appearance: MobileAppearance(style: .vscode, dark: requests == 2))
         }
         for _ in 0..<100 where server.invitation == nil && server.error == nil {
             try await Task.sleep(for: .milliseconds(25))
@@ -23,12 +37,14 @@ struct LinkTests {
             fatalError("Accepted an unpaired client")
         } catch { unauthorized.close() }
         let message = String(repeating: "🎹", count: 10_000)
-        for _ in 0..<2 {
+        for dark in [false, true] {
             let link = MobileLink(invitation.connect())
             defer { link.close() }
             try await link.start()
             try await link.send(MobileRequest(action: .refresh, pane: "studio", text: message))
             let result = try await link.receive(MobileReply.self)
+            precondition(result.appearance == MobileAppearance(style: .vscode, dark: dark))
+            precondition(result.panes == [pane])
             precondition(result.pane == "studio" && result.output == message)
         }
         precondition(requests == 2)

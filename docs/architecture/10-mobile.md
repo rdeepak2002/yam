@@ -27,7 +27,7 @@ sequenceDiagram
 
 ## Scope
 
-The Mac listens on one chosen private IPv4 address or loopback. It creates a fresh 256-bit key each time sharing starts. The session ends on Stop Sharing, removing the last terminal or quitting YAM. Anyone with the code can read all selected terminal text and, when input is enabled, execute arbitrary commands as the user on those hosts. Only enable sharing on a trusted network. Protect the code like a password. Avoid pasting it through clipboard managers or saving screenshots of it.
+The Mac listens only on the selected IPv4 address. The picker offers active private Ethernet and Wi-Fi addresses, loopback for Simulator and active utun addresses in 100.64.0.0/10. Check the latter against [Tailscale](https://tailscale.com/docs/reference/troubleshooting/network-configuration/cgnat-conflicts) because another VPN may use the same address range. A tunnel requires explicit selection. At startup the server rechecks the address and refuses wildcard or stale selections. Keep the Mac awake and allow the phone to connect under the tailnet policy. The pairing code includes the allocated TCP port. Do not forward ports on your router. It creates a fresh 256-bit key each time sharing starts. The session ends on Stop Sharing, removing the last terminal or quitting YAM. Anyone with the code can read all selected terminal text and, when input is enabled, execute arbitrary commands as the user on those hosts. Only enable sharing on a trusted network. Protect the code like a password. Avoid pasting it through clipboard managers or saving screenshots of it.
 
 The [Network framework](https://developer.apple.com/documentation/network/building-a-custom-peer-to-peer-protocol) handles TLS 1.2 with the PSK AES-128-GCM SHA-256 suite. Both peers check the negotiated suite. There is no forward secrecy in this suite. A single invitation is shared by up to four connected clients. Stop and restart sharing to rotate it. The phone stores a successfully authenticated pairing in the [device-only Keychain](https://developer.apple.com/documentation/security/ksecattraccessiblewhenunlockedthisdeviceonly). Forget Mac removes it on that phone. Network access is subject to [local network privacy](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy).
 
@@ -45,7 +45,11 @@ The Mac shares stable space IDs with each authorized pane. A single project mark
 
 An initial connection selects the first pane requesting attention, or the first shared terminal. A new alert cannot move input focus. If the connection drops, remove terminal text and show retry status. Retain only the selection ID until a fresh response confirms access. The sender never silently targets a different pane.
 
+The Mac includes the built-in style, resolved light or dark appearance and pane symbols with refreshes. iOS draws from the same Swift palette as the desktop. The phone can override brightness locally. No scripts or theme paths cross the link. Older replies fall back to IntelliJ Light and terminal icons.
+
 ## Verification
+
+A synthetic read from a separate Linux device over Tailscale negotiated the expected TLS suite and returned the selected test pane. The same listener rejected connections via localhost and the Mac’s Wi-Fi address. The test sent no real terminal text. A physical phone changing from Wi-Fi to cellular remains untested.
 
 In iOS 26.5 Simulator, Vision decoded a real QA pairing image locally. Only the selected terminal appeared. Switching on input exposed the keyboard controls. A test command entered on the phone echoed back from the Mac's tmux session. After reinstalling the app the Keychain restored the connection. A new alert showed up in both appearances. Stop Sharing cleared the output and switched to a retry screen. The separate transport tests cover wrong credentials, multi-record Unicode replies and a revoked connection. Physical camera scanning and Wi-Fi are unverified.
 

@@ -36,10 +36,13 @@ final class MobileSharing {
                 return SharedPane(id: node.id, space: space.name, name: node.display,
                     machine: node.machine, phase: phase, agent: workspace.agents[node.id],
                     alert: node.message.isEmpty ? nil : node.message, input: allowInput && phase == "ready",
-                    spaceID: space.id)
+                    spaceID: space.id, symbol: node.symbol)
             }
         }
-        var result = MobileReply(panes: panes)
+        let theme = ThemeStore.shared
+        var result = MobileReply(panes: panes, appearance: MobileAppearance(
+            style: theme.style, dark: theme.dark
+        ))
         guard let id = request.pane else { return result }
         guard let pane = panes.first(where: { $0.id == id }),
               let view = workspace.views[id] as? TerminalView else {
@@ -81,33 +84,11 @@ final class MobileSharing {
     }
 }
 
-private func addresses() -> [String] {
-    var head: UnsafeMutablePointer<ifaddrs>?
-    guard getifaddrs(&head) == 0 else { return [] }
-    defer { freeifaddrs(head) }
-    var result = [String]()
-    var current = head
-    while let item = current?.pointee {
-        current = item.ifa_next
-        guard let address = item.ifa_addr, address.pointee.sa_family == AF_INET,
-              String(cString: item.ifa_name).hasPrefix("en") else { continue }
-        var buffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-        if getnameinfo(address, socklen_t(address.pointee.sa_len), &buffer, socklen_t(buffer.count),
-                       nil, 0, NI_NUMERICHOST) == 0 {
-            let ip = String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
-            let octets = ip.split(separator: ".").compactMap { Int($0) }
-            if octets.count == 4, octets[0] == 10 || octets.starts(with: [192, 168])
-                || (octets[0] == 172 && (16...31).contains(octets[1])) { result.append(ip) }
-        }
-    }
-    return result
-}
-
 struct MobilePreferences: View {
     @ObservedObject var workspace: Workspace
     @Bindable var sharing: MobileSharing
-    @State private var interfaces = addresses() + ["127.0.0.1"]
-    @State private var address = ""
+    @State private var networks = SharingNetwork.available()
+    @State private var network = SharingNetwork.simulator
     @State private var reveal = false
     private var server: MobileServer { sharing.server }
 
@@ -126,7 +107,7 @@ struct MobilePreferences: View {
                         HStack(spacing: 16) {
                             qr(invite.code)
                             VStack(alignment: .leading, spacing: 8) {
-                                Text("Scan in YAM Mobile on the same network. Anyone with this code can access the selected terminals until you stop sharing or quit YAM.").fixedSize(horizontal: false, vertical: true)
+                                Text("Scan in YAM Mobile on the selected network. Anyone with this code can access the selected terminals until you stop sharing or quit YAM.").fixedSize(horizontal: false, vertical: true)
                                 Button("Copy Pairing Code") {
                                     let board = NSPasteboard.general
                                     board.clearContents()
@@ -142,16 +123,26 @@ struct MobilePreferences: View {
                     }
                 }
             } else {
-                Text("Choose terminals to share over an encrypted local connection. The phone can read their visible text, including any secrets.").fixedSize(horizontal: false, vertical: true)
+                Text("Choose terminals to share over an encrypted connection. The phone can read their visible text, including any secrets.").fixedSize(horizontal: false, vertical: true)
                 HStack {
-                    Picker("Network", selection: $address) {
-                        ForEach(interfaces, id: \.self) { ip in
-                            Text(ip == "127.0.0.1" ? "This Mac · iOS Simulator" : ip).tag(ip)
-                        }
+                    Picker("Network", selection: $network) {
+                        ForEach(networks, id: \.self) { item in Text(item.label).tag(item) }
                     }
-                    Button("Start Sharing") { sharing.start(address, workspace: workspace) }
-                        .disabled(sharing.selected.isEmpty || address.isEmpty)
-                }.onAppear { address = interfaces.first ?? "" }
+                    Button {
+                        networks = SharingNetwork.available()
+                        if !networks.contains(network) { network = .simulator }
+                    } label: { Image(systemName: "arrow.clockwise") }
+                        .help("Refresh Networks").accessibilityLabel("Refresh Networks")
+                    Button("Start Sharing") { sharing.start(network.address, workspace: workspace) }
+                        .disabled(sharing.selected.isEmpty)
+                }.onAppear { network = networks.first ?? .simulator }
+                if network.kind == .tailnet {
+                    Text("Check that the address matches this Mac in Tailscale. Other VPNs can use this range. Connect both devices to the same tailnet and keep this Mac awake.")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text("Away from home? Connect both devices to Tailscale, refresh networks and choose the Mac’s Tailscale address.")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
                 if let error = server.error { Text(error).foregroundStyle(.red) }
             }
             Toggle("Allow input and focus changes", isOn: $sharing.allowInput)

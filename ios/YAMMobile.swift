@@ -1,13 +1,37 @@
 import SwiftUI
 import VisionKit
 
+enum MobileMode: String, CaseIterable {
+    case mac = "Match Mac"
+    case light = "Light"
+    case dark = "Dark"
+}
+
+extension EnvironmentValues {
+    @Entry var palette = Palette.builtIn(.intellij, dark: false)
+}
+
+struct ModePicker: View {
+    @AppStorage("appearance") private var mode: MobileMode = .mac
+
+    var body: some View {
+        Picker("Appearance", selection: $mode) {
+            ForEach(MobileMode.allCases, id: \.self) { choice in Text(choice.rawValue).tag(choice) }
+        }
+    }
+}
+
 @main
 struct YAMMobile: App {
     @State private var session = MobileSession()
     @Environment(\.scenePhase) private var phase
 
+    @AppStorage("appearance") private var mode: MobileMode = .mac
+
     var body: some Scene {
         WindowGroup {
+            let dark = mode == .mac ? session.appearance.dark : mode == .dark
+            let palette = Palette.builtIn(session.appearance.style, dark: dark)
             Group {
                 if session.paired { Terminals(session: session) }
                 else { NavigationStack { PairDevice(session: session) } }
@@ -20,8 +44,11 @@ struct YAMMobile: App {
                 if value == .active { session.reconnect() }
                 else { session.suspend() }
             }
+            .environment(\.palette, palette)
+            .tint(Color(hex: palette.accent))
+            .preferredColorScheme(dark ? .dark : .light)
             .privacySensitive()
-            .overlay { if phase != .active { Color(uiColor: .systemBackground).ignoresSafeArea() } }
+            .overlay { if phase != .active { Color(hex: palette.chrome).ignoresSafeArea() } }
         }
     }
 }
@@ -34,9 +61,9 @@ private struct PairDevice: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 20) {
-                Image(systemName: "macbook.and.iphone").font(.system(size: 64)).foregroundStyle(.blue)
+                Image(systemName: "macbook.and.iphone").font(.system(size: 64)).foregroundStyle(.tint)
                 Text("Pair with your Mac").font(.title.bold())
-                Text("On the same Wi-Fi network, open YAM → Settings → Mobile. Select your terminals and start sharing.")
+                Text("Connect both devices to the same Wi-Fi or Tailscale network. On your Mac, open YAM → Settings → Mobile, choose that network and your terminals, then start sharing.")
                     .foregroundStyle(.secondary).multilineTextAlignment(.center)
                 if DataScannerViewController.isSupported && DataScannerViewController.isAvailable {
                     Button { scanning = true } label: {
@@ -52,6 +79,9 @@ private struct PairDevice: View {
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }.padding(28).padding(.top, 45).controlSize(.large)
         }.navigationTitle("YAM Mobile").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                Menu { ModePicker() } label: { Label("Appearance", systemImage: "circle.lefthalf.filled") }
+            }
             .sheet(isPresented: $scanning) {
                 NavigationStack {
                     Scanner { result in

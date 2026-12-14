@@ -8,6 +8,12 @@ The user has renamed the repository to `yam`. Keep the AI-generated disclosure f
 
 Preserve the entire brief across sessions. Keep unchecked items open until verified through their normal entry points. Capture behavior and evidence in the relevant architecture record or test. A model test alone only covers the model.
 
+### Current release checks
+
+- [x] Share desktop light/dark colors and icons with iOS, including a Match Mac setting and local overrides. Check iPhone, folded, portrait and landscape simulator layouts. Test Tailscale as an opt-in transport with a separate Linux client and verify interface isolation.
+- [ ] Review iPad at full width, add interactive offline demo, desktop setup link, privacy details and App Review notes. Retest pairing and reconnect.
+- [ ] Replace first cut with a continuous light workspace walkthrough, original percussion score, measured text pacing, dedicated Make it yours chapter and a Star White Duo render without a center stripe. Verify inline playback, captions and downloads. Keep the Mac and mobile publication checks separate.
+
 ### Live applications and browser
 
 - [ ] Follow [the window scenario checklist](docs/window-tests.md). The YAM split owns pane geometry. Do not let a native resize permanently change the layout. Test moving, minimizing and restoring YAM, hiding, Spaces, full screen, multiple monitors, native focus and tooltips. Exclude AutoFill helpers and use installed app icons across the picker, panes and tab strip.

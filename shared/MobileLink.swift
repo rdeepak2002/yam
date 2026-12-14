@@ -64,6 +64,7 @@ struct SharedPane: Codable, Identifiable, Sendable, Equatable {
     let agent, alert: String?
     let input: Bool
     var spaceID: String?
+    var symbol: String?
     var group: String { spaceID ?? space }
 }
 
@@ -79,6 +80,7 @@ struct MobileReply: Codable, Sendable {
     var pane: String?
     var output: String?
     var error: String?
+    var appearance: MobileAppearance?
 }
 
 enum LinkError: LocalizedError {
