@@ -49,6 +49,15 @@ struct LinkTests {
         let matching = SharedSpace.sections(many, matching: "builder CODEX", alertsOnly: true)
         precondition(matching.flatMap(\.panes) == [many[73]])
         precondition(SharedSpace.sections(many, matching: "Run 74", alertsOnly: true).isEmpty)
+        func caption(_ name: String, agent: String? = "Claude Code") -> String {
+            SharedPane(id: "p", space: "Studio", name: name, machine: "local",
+                       phase: "ready", agent: agent, alert: nil, input: true).panelName
+        }
+        precondition(caption("✳ Claude Code") == "Claude Code")
+        precondition(caption("✳\u{fe0f}  Review tests") == "Review tests")
+        precondition(caption("✻ Fix ✱ rendering") == "Fix ✱ rendering")
+        precondition(caption("✳ Custom", agent: nil) == "✳ Custom")
+        precondition(caption("✳star project") == "✳star project")
         precondition(SharingNetwork.kind(interface: "utun12", ip: "100.64.0.1") == .tailnet)
         precondition(SharingNetwork.kind(interface: "utun0", ip: "100.127.255.254") == .tailnet)
         precondition(SharingNetwork.kind(interface: "utun0", ip: "100.128.0.1") == nil)
@@ -164,9 +173,14 @@ struct LinkTests {
         phone.warning = nil
         var inputs = 0
         var reused = 0
+        let shell = SharedPane(id: "shell", space: "Audio", name: "Shell", machine: "local",
+                               phase: "ready", agent: nil, alert: nil, input: true)
         server.start(address: "127.0.0.1") { request in
-            if request.action != .refresh { inputs += 1 }
-            var reply = MobileReply(panes: [pane, browser], pane: request.pane)
+            if request.action != .refresh {
+                precondition(request.pane == "shell" && request.action == .up)
+                inputs += 1
+            }
+            var reply = MobileReply(panes: [pane, browser, shell], pane: request.pane)
             if request.pane == "web" {
                 reply.setPreview(frame, for: request)
                 if reply.previewUnchanged == true { reused += 1 }
@@ -187,8 +201,14 @@ struct LinkTests {
         precondition(phone.previews.isEmpty)
         phone.watch("web")
         try await wait { phone.previews["web"] == frame }
+        phone.watch(nil)
+        phone.select(shell.id)
+        try await wait { phone.text(for: shell.id) == "New connection" }
+        precondition(phone.send(.up, to: shell.id))
+        precondition(!phone.send(.up, to: shell.id))
+        try await wait { !phone.sending && inputs == 1 }
         phone.suspend()
-        precondition(phone.previews.isEmpty && phone.panes.isEmpty && phone.text(for: pane.id).isEmpty)
+        precondition(phone.previews.isEmpty && phone.panes.isEmpty && phone.text(for: shell.id).isEmpty)
         phone.reconnect()
         try await wait { phone.connected }
         saved.locked = true
@@ -197,7 +217,7 @@ struct LinkTests {
         precondition(phone.unpair() && !phone.paired && !phone.connected)
         precondition(!MobileSession(credentials: saved).paired && phone.selected == nil)
         try await wait { server.paired == 0 }
-        precondition(inputs == 0)
+        precondition(inputs == 1)
         server.stop()
         print("Retry, replace pairing, background recovery and unpair passed.")
         print("Mobile TLS pairing, wrong-key rejection, framing, reconnect and revocation passed.")

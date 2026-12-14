@@ -1,7 +1,16 @@
 import SwiftUI
 
 private extension SharedPane {
-    var icon: String { alert == nil ? symbol ?? "terminal" : "bell.fill" }
+    @ViewBuilder func icon(_ palette: Palette, color: Int) -> some View {
+        if alert != nil {
+            Image(systemName: "bell.fill").foregroundStyle(Color(hex: palette.amber))
+        } else if isClaude {
+            Image(systemName: "asterisk").foregroundStyle(Color(hex: palette.base == 0xFFFFFF ? 0xB74720 : 0xFF9866))
+        } else {
+            Image(systemName: symbol ?? "terminal").foregroundStyle(Color(hex: color))
+        }
+    }
+    var agentSubtitle: String? { agent == panelName ? nil : agent }
     var stateLabel: String { activity ?? (alert != nil ? "Needs action" : "Idle") }
     var host: String { machine == "local" ? "Local" : machine }
 }
@@ -133,7 +142,8 @@ struct Terminals: View {
     private func panelTitle(_ pane: SharedPane, focused: Bool) -> some View {
         Button { session.select(pane.id) } label: {
             HStack {
-                Label(pane.name, systemImage: pane.icon).font(.subheadline.weight(.semibold))
+                Label { Text(pane.panelName) } icon: { pane.icon(palette, color: palette.text) }
+                    .font(.subheadline.weight(.semibold))
                 Spacer()
                 Text(pane.host).font(.caption).foregroundStyle(Color(hex: palette.muted))
             }.lineLimit(1).padding(.horizontal, 14).frame(minHeight: 44)
@@ -195,8 +205,8 @@ struct Terminals: View {
             }
             if showMark { ProjectMark(id: pane.group, name: pane.space, size: 30) }
             VStack(alignment: .leading, spacing: 3) {
-                Text(tabs ? pane.space : pane.name).font(.headline)
-                Text(tabs ? "\(session.panes.filter { $0.group == pane.group }.count) shared panels" : [pane.space, pane.agent].compactMap { $0 }.joined(separator: " · "))
+                Text(tabs ? pane.space : pane.panelName).font(.headline)
+                Text(tabs ? "\(session.panes.filter { $0.group == pane.group }.count) shared panels" : [pane.space, pane.agentSubtitle].compactMap { $0 }.joined(separator: " · "))
                     .font(.subheadline).foregroundStyle(Color(hex: palette.muted))
             }.lineLimit(1).layoutPriority(1)
             Spacer(minLength: 0)
@@ -247,7 +257,9 @@ struct Terminals: View {
                     ForEach(panes) { item in
                         let active = item.id == session.selected
                         Button { session.select(item.id) } label: {
-                            Label(item.name, systemImage: item.icon)
+                            Label { Text(item.panelName) } icon: {
+                                item.icon(palette, color: active ? palette.accent : palette.muted)
+                            }
                                 .font(.subheadline.weight(.medium)).lineLimit(1).padding(12)
                                 .foregroundStyle(Color(hex: active ? palette.accent : palette.muted))
                                 .background(active ? Color(hex: palette.selected) : .clear, in: RoundedRectangle(cornerRadius: 10))
@@ -302,7 +314,7 @@ struct Terminals: View {
                     } label: {
                         HStack {
                             ProjectMark(id: group.id, name: group.name, size: 30)
-                            Text(group.name).font(.headline).lineLimit(1)
+                            Text(group.name).font(.headline).lineLimit(1).truncationMode(.middle)
                             Spacer()
                             Text("\(group.panes.count)").font(.caption).foregroundStyle(Color(hex: palette.muted))
                             if search.isEmpty && !alertsOnly {
@@ -356,12 +368,13 @@ struct Terminals: View {
         } label: {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text(pane.agent ?? pane.name).fontWeight(.semibold).lineLimit(1)
+                    Text(pane.agent ?? pane.panelName).fontWeight(.semibold).lineLimit(1)
                     Spacer(minLength: 4)
                     Text(pane.stateLabel).font(.caption.weight(.medium))
                         .foregroundStyle(Color(hex: activityColor(pane.stateLabel)))
                 }
-                Text([pane.space, pane.name].joined(separator: " · ")).lineLimit(1)
+                Text(pane.agent == pane.panelName ? pane.space : [pane.space, pane.panelName].joined(separator: " · "))
+                    .lineLimit(1).truncationMode(.middle)
                     .font(.caption).foregroundStyle(Color(hex: palette.muted))
             }.padding(10).contentShape(Rectangle())
                 .background(pane.id == session.selected ? Color(hex: palette.selected) : .clear, in: RoundedRectangle(cornerRadius: 12))
@@ -384,11 +397,10 @@ struct Terminals: View {
             browsing = false
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: pane.icon)
-                    .foregroundStyle(Color(hex: pane.alert != nil ? palette.amber : active ? palette.accent : palette.muted))
+                pane.icon(palette, color: active ? palette.accent : palette.muted)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(pane.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    Text([pane.host, pane.agent, pane.input ? nil : "View only"].compactMap { $0 }.joined(separator: " · "))
+                    Text(pane.panelName).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text([pane.host, pane.agentSubtitle, pane.input ? nil : "View only"].compactMap { $0 }.joined(separator: " · "))
                         .font(.caption).foregroundStyle(Color(hex: palette.muted)).lineLimit(2)
                     if !active, let alert = pane.alert { Text(alert).foregroundStyle(Color(hex: palette.text)).font(.caption).lineLimit(2) }
                 }
@@ -419,7 +431,7 @@ private struct TerminalDetail: View {
     @ViewBuilder private var panelBody: some View {
         if pane.content == .preview || (pane.content == nil && session.previews[pane.id] != nil) {
             if let data = session.previews[pane.id] {
-                PanelImage(id: pane.id, data: data, label: pane.name).id(pane.id)
+                PanelImage(id: pane.id, data: data, label: pane.panelName).id(pane.id)
             } else {
                 unavailable
             }
@@ -493,7 +505,7 @@ private struct PanelInput: View {
                 }
             }.buttonStyle(.bordered).font(.subheadline.weight(.medium))
             HStack {
-                TextField(session.demonstrating ? "Try test, diff or help" : "Send to \(pane.name)", text: $line).focused($typing).submitLabel(.send)
+                TextField(session.demonstrating ? "Try test, diff or help" : "Send to \(pane.panelName)", text: $line).focused($typing).submitLabel(.send)
                     .textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit(submit)
                 Button(action: submit) { Image(systemName: "arrow.up.circle.fill").font(.title) }
                     .disabled(line.isEmpty).accessibilityLabel("Send and press Return")
@@ -612,19 +624,25 @@ private struct PanelImage: View {
                 }
             }
             .defaultScrollAnchor(.center)
-            .onChange(of: data, initial: true) { frame = decoded }
+            .task(id: data) {
+                let pixels = await Self.decode(data)
+                guard !Task.isCancelled else { return }
+                frame = pixels.map { UIImage(cgImage: $0) }
+            }
             .simultaneousGesture(MagnifyGesture()
                 .updating($magnification) { value, scale, _ in scale = value.magnification }
                 .onEnded { zoom = min(4, max(1, zoom * $0.magnification)) })
         }
     }
 
-    private var decoded: UIImage? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceThumbnailMaxPixelSize: 2048
-              ] as CFDictionary) else { return nil }
-        return UIImage(cgImage: image)
+    // Decode off the UI thread, including decompression. The view keeps
+    // its last complete frame while the next preview is being prepared.
+    @concurrent private static func decode(_ data: Data) async -> CGImage? {
+        guard !Task.isCancelled, let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: 2048
+        ] as CFDictionary)
     }
 }

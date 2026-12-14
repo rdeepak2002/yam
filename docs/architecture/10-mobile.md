@@ -41,6 +41,8 @@ A temporary interruption starts a visible countdown between attempts. **Retry No
 
 ## Responsive previews
 
+The phone waits 800 ms after refreshing one panel, 400 ms between alternating panels or 1.6 seconds when the list is empty. Input, panel changes and the terminal mirror toggle interrupt the wait. A request already in flight finishes before the next one starts. ImageIO decompresses new previews off the main thread. A cancelled task cannot replace a newer frame.
+
 On a wide screen the app compares the visible area of both frames in columns and rows. Two wide desktop panels can fill a stacked layout, while tall panels, text and compact keyboard layouts keep columns. Tap a header to focus that panel. A single toolbar spans the work area and sends input only to the selected terminal. The layout picker in Settings overrides the automatic choice where there is room.
 
 A refresh can include the SHA-256 digest of the last JPEG held for that panel. When it matches, the Mac sends updated panel and activity metadata with a reuse flag. Dropping a buffer clears its digest. The app requests full frames from older hosts. A loopback test covers eviction, re-selection and reconnect. In the fixed single-panel test a 104 KiB image took 142,231 bytes of JSON on the first frame and 246 on the unchanged reply. This measures payload size, excluding transport overhead. The Mac still captures and encodes each requested frame.

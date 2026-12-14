@@ -3,6 +3,21 @@ import Observation
 import Network
 import Security
 
+extension SharedPane {
+    var isClaude: Bool { content == nil && agent == "Claude Code" }
+
+    // An OSC title can reach the Mac before the agent is detected. iOS
+    // renders the spinner in that initial title as a green emoji.
+    var panelName: String {
+        guard isClaude, let first = name.unicodeScalars.first,
+              "✳✻✽✶✢✱".unicodeScalars.contains(first),
+              let space = name.firstIndex(where: \.isWhitespace), space == name.index(after: name.startIndex)
+        else { return name }
+        let caption = name[space...].drop(while: \.isWhitespace)
+        return caption.isEmpty ? "Claude Code" : String(caption)
+    }
+}
+
 enum PanelArrangement: String, CaseIterable {
     case automatic = "Automatic"
     case columns = "Side by side"
@@ -72,6 +87,7 @@ final class MobileSession {
     private var link: MobileLink?
     private var worker: Task<Void, Never>?
     private var pending: MobileRequest?
+    @ObservationIgnored private var refreshDelay: Task<Void, Never>?
     private(set) var appearance = MobileAppearance.initial
     private(set) var panes = [SharedPane]()
     private(set) var connected = false
@@ -80,7 +96,9 @@ final class MobileSession {
     private(set) var selected: String?
     private(set) var companion: String?
     private var output = [String: String]()
-    var renderTerminal = true
+    var renderTerminal = true {
+        didSet { if renderTerminal != oldValue { refreshDelay?.cancel() } }
+    }
     private(set) var previews = [String: Data]()
     private var digests = [String: Data]()
 
@@ -92,6 +110,7 @@ final class MobileSession {
         guard companion != next else { return }
         companion = next
         trimBuffers()
+        refreshDelay?.cancel()
     }
 
     private func trimBuffers() {
@@ -165,6 +184,8 @@ final class MobileSession {
         retryIn = nil
         worker?.cancel()
         worker = nil
+        refreshDelay?.cancel()
+        refreshDelay = nil
         link?.close()
         link = nil
         connected = false
@@ -200,6 +221,7 @@ final class MobileSession {
         if id == companion { companion = selected }
         selected = id
         trimBuffers()
+        refreshDelay?.cancel()
     }
 
     @discardableResult
@@ -212,6 +234,7 @@ final class MobileSession {
         }
         pending = MobileRequest(action: action, pane: id, text: text, key: key)
         sending = true
+        refreshDelay?.cancel()
         return true
     }
 
@@ -289,10 +312,12 @@ final class MobileSession {
             try await current.send(request)
             let answer = try await current.receive(MobileReply.self)
             try Task.checkCancellation()
-            connected = true
-            attempt = 0
-            connectionHint = ""
-            status = "Connected"
+            if !connected {
+                connected = true
+                attempt = 0
+                connectionHint = ""
+                status = "Connected"
+            }
             let next = answer.appearance ?? .initial
             if appearance != next { appearance = next }
             if panes != answer.panes { panes = answer.panes }
@@ -324,10 +349,16 @@ final class MobileSession {
                 try await Task.sleep(for: .milliseconds(65))
                 continue
             }
-            for _ in 0..<(selected == nil ? 16 : companion == nil ? 8 : 4) {
-                if pending != nil || focus != selected || second != companion || renderTerminal != request.renderTerminal { break }
-                try await Task.sleep(for: .milliseconds(100))
-            }
+            // Sleep once between frames. Input and view changes interrupt
+            // this delay, even when the Mac has no panels open.
+            guard pending == nil, focus == selected, second == companion,
+                  renderTerminal == request.renderTerminal else { continue }
+            let interval = selected == nil ? 1600 : companion == nil ? 800 : 400
+            let delay = Task<Void, Never> { try? await Task.sleep(for: .milliseconds(interval)) }
+            refreshDelay = delay
+            await delay.value
+            try Task.checkCancellation()
+            refreshDelay = nil
         }
     }
 }

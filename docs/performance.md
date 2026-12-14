@@ -72,3 +72,16 @@ I measured one active Claude Code terminal and one local WebKit page in the same
 | Web page | 64,678 bytes | 769 bytes |
 
 Across those five unchanged pairs, payload size fell from 788,585 bytes to 7,375 bytes. The measurement excludes requests, framing and TLS overhead. Moving content can still require a complete JPEG. The Mac still renders and encodes a frame to check for changes. The client discards cached frames and digests when access, selection or connection state changes. Run `bash scripts/check.sh` to exercise the deterministic frame case and the encrypted client’s eviction and reconnect paths.
+
+## Mobile input during idle refresh
+
+The phone used to check for pending input every 100 ms between frames. It now cancels the wait when you type or switch panels. Decoding a new preview also runs off the UI thread.
+
+To isolate the scheduling delay, I built the Swift client and Mac listener with `swiftc -O` on one Mac. I compared the client in `abf7bb0` with build 8 using a single terminal and an encrypted loopback connection. Each of 30 refreshes returned a new sequence number. After the client received number `i` (1 through 30), I waited `5 + (37 × i) % 90` ms, sent Up, and measured until the listener handled it. The listener acknowledged every input exactly once.
+
+| Version | Median | 95th percentile |
+| --- | ---: | ---: |
+| Periodic checks | 43.50 ms | 87.79 ms |
+| Interruptible wait | 1.07 ms | 2.74 ms |
+
+These figures exclude Wi-Fi, terminal processing and screen redraw. If a refresh is already in flight, input still waits for its reply.
