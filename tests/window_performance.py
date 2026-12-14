@@ -1,4 +1,4 @@
-"""Opt-in rendering checks for window_lifecycle.py --measure or --verify-frames."""
+"""Combine --measure with --verify-frames to time sampled observations on a stalled stream."""
 import json
 import math
 from pathlib import Path
@@ -23,7 +23,7 @@ def report(label, samples):
     print(f"{label} ({len(samples)}) median {statistics.median(samples):.1f} ms, p95 {p95:.1f} ms")
 
 
-def profile(host, probe, identifier, root, yam, frame, wait_for, *, verify_frames=False):
+def profile(host, probe, identifier, root, yam, frame, wait_for, *, measure, verify_frames):
     observer = root / "WindowFrames"
     subprocess.run(["xcrun", "swiftc", "-swift-version", "6", "-O", "-parse-as-library",
                     Path(__file__).with_name("WindowFrames.swift"), "-o", observer], check=True)
@@ -59,7 +59,7 @@ def profile(host, probe, identifier, root, yam, frame, wait_for, *, verify_frame
         start = time.monotonic()
         panel = yam("app", identifier)
         first, _ = seen(0, start)
-        if verify_frames:
+        if not measure:
             for i in range(6):
                 pulse((i + 1) % 2)
             start = time.monotonic()
@@ -75,6 +75,8 @@ def profile(host, probe, identifier, root, yam, frame, wait_for, *, verify_frame
             wait_for(lambda: frame() == original, "original source bounds after frame check")
             print("Verified visible changes, tab switch, reattachment and release in the rendered YAM window")
             return
+        if verify_frames:
+            print("Sampled observations include screenshot time and polling delay. No presentation timestamps.")
         print(f"First attach to visible marker {(first - start) * 1000:.1f} ms")
         time.sleep(1)
         cpu, rss, files = usage(host.pid)
@@ -83,7 +85,7 @@ def profile(host, probe, identifier, root, yam, frame, wait_for, *, verify_frame
         after, _, _ = usage(host.pid)
         print(f"Idle host {(after - cpu) * 100 / (time.monotonic() - start):.1f}% CPU, {rss} MiB, {files} FDs")
         readings = [pulse((i + 1) % 2)[0] for i in range(24)]
-        report("Source draw to YAM presentation", readings)
+        report("Draw to observed screenshot" if verify_frames else "Source draw to YAM presentation", readings)
         split = json.loads(yam("list"))["spaces"][0]["tabs"][0]["root"]["id"]
         _, before = pulse(1)
         for i in range(90):
@@ -91,7 +93,8 @@ def profile(host, probe, identifier, root, yam, frame, wait_for, *, verify_frame
             time.sleep(.018)
         time.sleep(.4)
         _, after = pulse(0)
-        print("Rendered frames during 90 divider updates", after - before - 1)
+        unit = "Screenshots" if verify_frames else "Rendered frames"
+        print(f"{unit} during 90 divider updates", after - before - 1)
         start = time.monotonic()
         background = yam("tab", "selector")
         seen(-1, start)
@@ -109,7 +112,7 @@ def profile(host, probe, identifier, root, yam, frame, wait_for, *, verify_frame
             if cycle % 5 == 0:
                 time.sleep(.3)
                 hidden.append(usage(host.pid)[1:])
-        report("Return to app tab", delays)
+        report("Tab return observed by screenshot" if verify_frames else "Return to app tab", delays)
         print("Attached (MiB, FDs)", visible, "hidden", hidden)
         start = time.monotonic()
         yam("focus", panel)

@@ -72,6 +72,20 @@ Run `python3 tests/window_lifecycle.py PATH/TO/YAM.app --measure` with a disposa
 
 The median return improved by 43 ms in this run. Idle CPU, memory and file counts were higher. Six descriptors closed on hide in both runs, and the count stayed flat after release. Draw timing excludes input processing and panel scanout. Repeat across machines before generalizing these numbers.
 
+### When the stream produces no frames
+
+Run `python3 tests/window_lifecycle.py PATH/TO/YAM.app --measure --verify-frames` to sample the disposable host window independently. This mode includes the time to take each screenshot and the interval between samples. Use it to compare startup and tab switches on the same machine. It cannot establish live frame rate or presentation latency.
+
+On macOS 26.5.2 the stream observer timed out before receiving a sample. In two signed release builds I changed the wait before requesting the first still from 1,200 to 250 ms. The observer checked 24 color changes, 90 divider updates, 30 tab returns and release. Both runs reported 0.6% idle host CPU and nine open files throughout the switch samples and after release.
+
+| Time to observe the requested content | 1,200 ms wait | 250 ms wait |
+| --- | ---: | ---: |
+| First attachment | 2,766 ms | 1,853 ms |
+| Tab return, median / p95 | 2,410 / 2,609 ms | 1,510 / 1,552 ms |
+| Color change after startup, median / p95 | 701 / 729 ms | 707 / 878 ms |
+
+The change shortened the blank interval on a switch. Individual color changes remained slow in this mode, with a higher p95 in the second run. When live frames arrive, YAM cancels the still requests.
+
 ## Mobile preview traffic
 
 I measured one active Claude Code terminal and one local WebKit page in the same test workspace, connected to a Simulator over loopback. I requested each image, kept the SHA-256 digest, and requested that pane five more times without changing its contents. Each row counts the encoded JSON reply, including the two-panel list and activity metadata.

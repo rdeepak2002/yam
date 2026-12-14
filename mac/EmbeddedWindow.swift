@@ -494,7 +494,9 @@ final class EmbeddedWindow: NSView {
     // case, refresh the same window at reduced speed until streaming starts.
     private func watchStartup(_ source: WindowSource, filter: SCContentFilter, token: UUID) {
         fallback = Task { [weak self] in
-            do { try await Task.sleep(for: .milliseconds(1200)) } catch { return }
+            // Allow a normal stream to win without a second capture. A
+            // stalled stream otherwise adds this wait on every tab return.
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
             var failures = 0
             while !Task.isCancelled {
                 guard let self, generation == token, let sink, let window,

@@ -206,7 +206,8 @@ def exercise(app, root, bundle, measure=False, verify_frames=False):
         if measure or verify_frames:
             from window_performance import profile
             with independent_window("--meter") as (probe, frame):
-                profile(host, probe, identifier, root, yam, frame, wait_for, verify_frames=verify_frames)
+                profile(host, probe, identifier, root, yam, frame, wait_for,
+                        measure=measure, verify_frames=verify_frames)
             return
         check_fixed_window()
         check_borrowed_window()
