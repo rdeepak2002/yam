@@ -170,6 +170,8 @@ def changes(root):
 
 def review(root, request):
     repo = Path(git(root, "rev-parse", "--show-toplevel").decode().rstrip("\n"))
+    if request["op"] == "root":
+        return dict(repo=str(repo))
     items = changes(repo)
     if request["op"] == "changes":
         return dict(items=items, repo=str(repo))
@@ -216,7 +218,7 @@ def diff(repo, item, extended=False, ignore=False):
 
 def handle(root, request):
     op = request["op"]
-    if op in ("changes", "patch"):
+    if op in ("root", "changes", "patch"):
         return review(root, request)
     if op in ("search", "find"):
         return search(root, request["query"], op == "find")

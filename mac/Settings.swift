@@ -64,36 +64,106 @@ struct SettingsSheet: View {
         Binding(get: { workspace.settings.editor ?? EditorPreference() }, set: { workspace.settings.editor = $0 })
     }
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack {
-                Text("Settings").font(.title3.weight(.semibold))
-                Spacer()
-                Picker("Section", selection: $workspace.settingsSection) {
-                    Text("General").tag(Workspace.Section.general)
-                    Text("Appearance").tag(Workspace.Section.appearance)
-                    Text("Machines").tag(Workspace.Section.machines)
-                    Text("Mobile").tag(Workspace.Section.mobile)
-                }.pickerStyle(.segmented).labelsHidden().fixedSize()
-            }
-            ScrollView {
-                switch workspace.settingsSection {
-                case .machines: MachinePreferences(workspace: workspace)
-                case .mobile: MobilePreferences(workspace: workspace, sharing: workspace.mobile)
-                case .appearance: ThemePreferences(workspace: workspace)
-                case .general: general
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Settings").font(.title3.weight(.semibold)).padding(9)
+                ForEach(Workspace.Section.allCases, id: \.self) { page in
+                    ActionRow(icon: page.icon, name: page.rawValue, selected: workspace.settingsSection == page) {
+                        workspace.settingsSection = page
+                    }
                 }
-            }.id(workspace.settingsSection).frame(height: 418)
-            HStack {
                 Spacer()
-                Button("Done") {
-                    workspace.settings.browserURL = homeURL == "" ? nil : homeURL
-                    workspace.settingsOpen = false
-                }.keyboardShortcut(.defaultAction)
-                    .disabled(!editor.wrappedValue.valid || homeURL == nil)
-            }
-        }.frame(width: 475).padding(22).background(Ink.chrome).foregroundStyle(Ink.text)
+            }.frame(width: 148).padding(12).background(Ink.chrome)
+            Divider()
+            VStack(alignment: .leading, spacing: 12) {
+                Text(workspace.settingsSection.rawValue).font(.title3.weight(.semibold)).padding(.leading, 5)
+                ScrollView {
+                    switch workspace.settingsSection {
+                    case .machines: MachinePreferences(workspace: workspace)
+                    case .mobile: MobilePreferences(workspace: workspace, sharing: workspace.mobile)
+                    case .appearance: ThemePreferences(workspace: workspace)
+                    case .notifications: notifications
+                    case .shortcuts: shortcuts
+                    case .general: general
+                    }
+                }.id(workspace.settingsSection)
+                Divider()
+                HStack {
+                    if !editor.wrappedValue.valid || homeURL == nil {
+                        Button("Check defaults in General") { workspace.settingsSection = .general }
+                            .buttonStyle(.link)
+                    }
+                    Spacer()
+                    Button("Done") { workspace.settingsOpen = false }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(!editor.wrappedValue.valid || homeURL == nil)
+                }
+            }.frame(width: 494).padding(19)
+        }.frame(height: 500).background(Ink.base).foregroundStyle(Ink.text)
             .onAppear { home = workspace.settings.browserURL ?? "" }
-            .onDisappear { workspace.settingsSection = .general }
+            .onDisappear {
+                if let homeURL { workspace.settings.browserURL = homeURL.isEmpty ? nil : homeURL }
+                workspace.settingsSection = .general
+            }
+    }
+
+    private var notifications: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 9) {
+                Label("Agent activity", systemImage: "bell").fontWeight(.medium)
+                Toggle("Show notifications", isOn: Binding(get: { workspace.settings.notifications ?? true },
+                                                            set: { workspace.settings.notifications = $0 }))
+                Toggle("Play a sound", isOn: Binding(get: { workspace.settings.sounds ?? true },
+                                                     set: { workspace.settings.sounds = $0 }))
+                    .disabled(workspace.settings.notifications == false)
+                Text("Get a banner and Dock badge for completed turns and requests for input. Pending items stay in the Notifications list.")
+                    .foregroundStyle(Ink.muted).font(.callout).fixedSize(horizontal: false, vertical: true)
+            }
+            Divider()
+            let items = workspace.state?.attention ?? []
+            Text("Pending (\(items.count))").fontWeight(.medium)
+            if items.isEmpty {
+                Text("You’re all caught up.").foregroundStyle(Ink.muted)
+            }
+            ForEach(items) { pane in
+                Button {
+                    workspace.settingsOpen = false
+                    workspace.focus(pane.id)
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "bell.fill").foregroundStyle(Ink.amber)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("\(pane.display) · \(ProjectKey(pane).label)").fontWeight(.semibold)
+                            Text(pane.message).font(.callout).foregroundStyle(Ink.muted)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").foregroundStyle(Ink.muted)
+                    }.padding(9).background(Ink.chrome, in: RoundedRectangle(cornerRadius: 6))
+                }.buttonStyle(.plain).help("Go to this pane and clear the notification")
+            }
+        }.padding(5).frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var shortcuts: some View {
+        let keys = [
+            ("Switch space", "⌘1–9"), ("Switch tab", "⌥1–9"), ("Previous or next pane", "⌘[   ⌘]"),
+            ("New space", "⌘N"), ("New tab", "⌘T"), ("Split right", "⌘D"), ("Split down", "⇧⌘D"),
+            ("Choose preset", "Add ⌥ when creating"), ("Zoom pane", "⌘↩"), ("Search spaces and panes", "⌘P"),
+            ("Close pane", "⌘W"), ("Toggle Spaces", "⌥⌘B"), ("Files", "⌘⇧E"), ("Changes", "⌘⇧G"),
+            ("Save file", "⌘S"), ("Find in file", "⌘F"), ("Find in files", "⌘⇧F"), ("Go to file", "⌘⇧O"),
+            ("Unindent", "⇧Tab"), ("Go to declaration", "⌘B"), ("Find usages", "⌥F7"),
+            ("Code completion", "⌃Space"), ("Quick documentation", "⌃J"), ("Undo", "⌘Z"), ("Redo", "⇧⌘Z")
+        ]
+        return VStack(spacing: 7) {
+            ForEach(keys, id: \.0) { label, key in
+                HStack {
+                    Text(label)
+                    Spacer()
+                    Text(key).fontWeight(.medium).padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(Ink.chrome, in: RoundedRectangle(cornerRadius: 4))
+                }
+            }
+        }.padding(5)
     }
 
     private var general: some View {
@@ -131,17 +201,6 @@ struct SettingsSheet: View {
                     Text("Run on the project machine. For example, enter nvim and . to open the directory. Selecting a file replaces the dot or appends its path.")
                         .foregroundStyle(Ink.muted).font(.callout).fixedSize(horizontal: false, vertical: true)
                 }
-            }
-            Divider()
-            VStack(alignment: .leading, spacing: 9) {
-                Label("Agent activity", systemImage: "bell").fontWeight(.medium)
-                Toggle("Show notifications", isOn: Binding(get: { workspace.settings.notifications ?? true },
-                                                            set: { workspace.settings.notifications = $0 }))
-                Toggle("Play a sound", isOn: Binding(get: { workspace.settings.sounds ?? true },
-                                                     set: { workspace.settings.sounds = $0 }))
-                    .disabled(workspace.settings.notifications == false)
-                Text("Get a banner and Dock badge for completed turns and requests for input. Pending items stay in the Notifications list.")
-                    .foregroundStyle(Ink.muted).font(.callout).fixedSize(horizontal: false, vertical: true)
             }
             Divider()
             VStack(alignment: .leading, spacing: 12) {

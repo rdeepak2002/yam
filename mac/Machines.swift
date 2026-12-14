@@ -21,31 +21,6 @@ struct MachineProfile: Codable, Equatable, Identifiable {
     var caption: String { kind == "shell" ? "Terminal" : kind.capitalized }
 }
 
-struct MachineList: View {
-    @ObservedObject var workspace: Workspace
-    var body: some View {
-        if let machines = workspace.settings.machines, !machines.isEmpty {
-            Text("Saved connections").foregroundStyle(Ink.muted).font(.callout).padding(8)
-            ForEach(machines) { machine in
-                ActionRow(icon: "network", name: machine.label, hint: machine.caption, color: Ink.accent) {
-                    workspace.create("tab", machine.arguments)
-                }.help("Open \(machine.caption) on \(machine.host) in \(machine.directory)")
-                    .contextMenu {
-                        Button("Open in New Tab") { workspace.create("tab", machine.arguments) }
-                        Button("Split Right") { workspace.create("split", machine.arguments) }
-                        Button("Split Down") { workspace.create("down", machine.arguments) }
-                        Button("Open in New Space") { workspace.create("space", machine.arguments) }
-                    }
-            }
-        }
-        ActionRow(icon: "gearshape", name: "Configure Machines…") {
-            workspace.settingsSection = .machines
-            workspace.settingsOpen = true
-        }
-        Divider().padding(.vertical, 7)
-    }
-}
-
 struct MachinePreferences: View {
     @ObservedObject var workspace: Workspace
     @State private var draft = MachineProfile()
@@ -66,6 +41,13 @@ struct MachinePreferences: View {
                         draft = machine
                         status = nil
                     }
+                    Menu {
+                        Button("Open in New Tab") { open(machine, "tab") }
+                        Button("Split Right") { open(machine, "split") }
+                        Button("Split Down") { open(machine, "down") }
+                        Button("Open in New Space") { open(machine, "space") }
+                    } label: { Label("Connect", systemImage: "play.fill") }
+                        .fixedSize().help("Open \(machine.caption) on \(machine.host) in \(machine.directory)")
                     ToolButton("trash", "Remove Saved Connection") {
                         workspace.settings.machines = machines.filter { $0.id != machine.id }
                         if machine.id == draft.id { draft = MachineProfile() }
@@ -106,7 +88,25 @@ struct MachinePreferences: View {
                 }.disabled(!draft.valid || connecting)
             }
             if let status { Text(status).font(.callout).foregroundStyle(Ink.muted).textSelection(.enabled) }
+            Divider()
+            Text("Open panes").fontWeight(.medium)
+            let panes = workspace.state?.panes ?? []
+            ForEach(Array(Set(panes.map(\.machine))).sorted(), id: \.self) { host in
+                Text(host == "local" ? "Local" : host).fontWeight(.medium).foregroundStyle(Ink.muted)
+                ForEach(panes.filter { $0.machine == host }) { pane in
+                    ActionRow(icon: pane.symbol, name: pane.display, hint: ProjectKey(pane).name,
+                              selected: pane.id == workspace.state?.pane.id, source: workspace.source(for: pane)) {
+                        workspace.settingsOpen = false
+                        workspace.focus(pane.id)
+                    }
+                }
+            }
         }.padding(6).onChange(of: draft) { status = nil }
+    }
+
+    private func open(_ machine: MachineProfile, _ operation: String) {
+        workspace.settingsOpen = false
+        workspace.create(operation, machine.arguments)
     }
 
     private func test() {

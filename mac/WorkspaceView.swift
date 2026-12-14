@@ -3,7 +3,8 @@ import SwiftUI
 struct WorkspaceView: View {
     @ObservedObject var workspace: Workspace
     @State private var originalWidth: CGFloat?
-    @State private var showHelp = false
+    @State private var stripOrder = DragOrder(horizontal: true)
+    @State private var sidebarOrder = DragOrder()
     @State private var query = ""
 
     private var minimumSize: CGSize {
@@ -22,10 +23,10 @@ struct WorkspaceView: View {
                 HStack(spacing: 0) {
                     if let name = workspace.sidebar {
                         Group {
-                            if name == "Files" || name == "Changes" {
-                                ProjectSidebar(workspace: workspace, pane: state.pane, changes: name == "Changes")
+                            if name == "Files" {
+                                ProjectSidebar(workspace: workspace, pane: state.pane)
                                     .id([name, state.pane.machine, state.pane.directory])
-                            } else { sidebar(name, state) }
+                            } else { spaces(state) }
                         }.frame(width: workspace.sidebarWidth)
                         Color.clear.frame(width: 5).contentShape(Rectangle())
                             .onHover { inside in
@@ -99,7 +100,6 @@ struct WorkspaceView: View {
                 ProjectSearch(workspace: workspace, key: ProjectKey(pane), mode: mode)
             }
         }
-        .sheet(isPresented: $showHelp) { shortcuts }
         .sheet(isPresented: $workspace.settingsOpen) { SettingsSheet(workspace: workspace) }
         .alert("YAM", isPresented: Binding(get: { workspace.error != nil }, set: { _ in workspace.error = nil })) {
             Button("OK") { workspace.error = nil }
@@ -140,7 +140,7 @@ struct WorkspaceView: View {
             ToolButton("sidebar.left", "Toggle Spaces  ⌥⌘B", size: 30, selected: workspace.sidebar == "Spaces") {
                 workspace.toggle("Spaces")
             }
-            ProjectMark(space: state.space, index: state.spaces.firstIndex { $0.id == state.active } ?? 0)
+            ProjectMark(space: state.space)
             Menu {
                 ForEach(state.spaces) { space in
                     Button(space.name) { workspace.focus(space.id) }
@@ -160,22 +160,26 @@ struct WorkspaceView: View {
                 }.foregroundStyle(workspace.sidebar == "Files" ? Ink.accent : Ink.muted)
                     .contentShape(Rectangle())
             }.buttonStyle(.plain).help("Files  ⌘⇧E\n" + state.pane.directory)
-            ToolButton("arrow.triangle.branch", "Changes  ⌘⇧G", size: 30, selected: workspace.sidebar == "Changes") {
-                workspace.toggle("Changes")
+            if workspace.openingReview == ProjectKey(state.pane) {
+                ProgressView().controlSize(.small).frame(width: 30).help("Finding Git repository…")
+            } else {
+                ToolButton("arrow.triangle.branch", "Changes  ⌘⇧G", size: 30, selected: state.pane.type == "review") {
+                    workspace.openReview()
+                }
             }
             Spacer(minLength: 0)
             paneMenu(state)
             ToolButton("magnifyingglass", "Search Spaces and Panes  ⌘P", size: 30) { workspace.searching = true }
-            ToolButton("bell", "Notifications", size: 30, selected: workspace.sidebar == "Notifications") {
-                workspace.toggle("Notifications")
+            ToolButton("bell", "Notifications", size: 30) {
+                workspace.showSettings(.notifications)
             }.overlay(alignment: .topTrailing) {
                 if workspace.settings.notifications != false && !state.attention.isEmpty { Circle().fill(Ink.amber).frame(width: 7, height: 7).padding(3) }
             }
-            ToolButton("keyboard", "Keyboard Shortcuts", size: 30) { showHelp = true }
-            ToolButton("desktopcomputer", "Machines", size: 30, selected: workspace.sidebar == "Machines") {
-                workspace.toggle("Machines")
+            ToolButton("keyboard", "Keyboard Shortcuts", size: 30) { workspace.showSettings(.shortcuts) }
+            ToolButton("desktopcomputer", "Machines", size: 30) {
+                workspace.showSettings(.machines)
             }
-            ToolButton("gearshape", "Settings  ⌘,", size: 30) { workspace.settingsOpen = true }
+            ToolButton("gearshape", "Settings  ⌘,", size: 30) { workspace.showSettings(.general) }
         }
         .padding(.leading, 83).padding(.trailing, 11).frame(height: 44)
         .background(DragRegion())
@@ -204,49 +208,22 @@ struct WorkspaceView: View {
             .help("Add to \(state.space.name) · New Pane  ⌘D · Choose Preset  ⌥⌘D")
     }
 
-    private func sidebar(_ name: String, _ state: WorkspaceSnapshot) -> some View {
+    private func spaces(_ state: WorkspaceSnapshot) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 3) {
-                Text(name).fontWeight(.semibold)
+                Text("Spaces").fontWeight(.semibold)
                 Spacer()
-                if name != "Notifications" {
-                    ToolButton("plus", name == "Spaces" ? "New Space with Preset  ⌥⌘N" : "SSH Session…") {
-                        workspace.chooser = name == "Spaces" ? "space" : "remote"
-                    }
-                }
-
+                ToolButton("plus", "New Space with Preset  ⌥⌘N") { workspace.chooser = "space" }
             }.frame(height: 35).padding(.leading, 8).padding(.trailing, 3)
             ScrollView {
                 VStack(alignment: .leading, spacing: 3) {
-                    if name == "Spaces" {
-                        ForEach(Array(state.spaces.enumerated()), id: \.element.id) { index, space in
-                            SpaceRow(space: space, index: index, workspace: workspace)
-                        }
-                    } else if name == "Machines" {
-                        MachineList(workspace: workspace)
-                        ForEach(Array(Set(state.panes.map(\.machine))).sorted(), id: \.self) { host in
-                            Text(host == "local" ? "Local" : host).fontWeight(.medium).padding(8)
-                            ForEach(state.panes.filter { $0.machine == host }) { pane in
-                                ActionRow(icon: pane.symbol, name: pane.display, selected: pane.id == state.pane.id, source: workspace.source(for: pane)) {
-                                    workspace.focus(pane.id)
-                                }
-                            }
-                        }
-                    } else if state.attention.isEmpty {
-                        Text("No pending notifications").foregroundStyle(Ink.muted).padding(8)
-                    } else {
-                        ForEach(state.attention) { pane in
-                            Button { workspace.focus(pane.id) } label: {
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Label(pane.display, systemImage: pane.symbol)
-                                    Text(pane.message).font(.system(size: 12)).foregroundStyle(Ink.amber)
-                                }.frame(maxWidth: .infinity, alignment: .leading).padding(8)
-                            }.buttonStyle(.plain)
-                        }
+                    ForEach(Array(state.spaces.enumerated()), id: \.element.id) { index, space in
+                        SpaceRow(space: space, index: index, workspace: workspace, order: sidebarOrder)
+                            .reorderSlot(space.id, order: sidebarOrder)
                     }
                 }.padding(.horizontal, 3).padding(.top, 4)
-            }
-            if name == "Spaces" && !workspace.agents.isEmpty {
+            }.reorderViewport(sidebarOrder)
+            if !workspace.agents.isEmpty {
                 Divider().padding(.horizontal, 6)
                 HStack {
                     Text("Agents").fontWeight(.semibold)
@@ -293,10 +270,10 @@ struct WorkspaceView: View {
                                 .overlay(alignment: Ink.codeStyle ? .top : .bottom) { if selected { Ink.blue.frame(height: 2) } }
                                 .overlay(alignment: .trailing) { if Ink.codeStyle { Ink.border.frame(width: 1) } }
                                 .contentShape(Rectangle()).onTapGesture { workspace.focus(tab.id) }
-                                .contextMenu {
-                                    Button("Rename Tab…") { workspace.rename(tab.id, tab.name) }
-                                    Button("Close Tab") { workspace.close(tab.id) }
-                                }.id(tab.id)
+                                .tabMenu(tab, in: state.space, workspace: workspace)
+                                .reorderHandle(tab.id, in: state.space.tabs.map(\.id), order: stripOrder, workspace: workspace)
+                                .reorderSlot(tab.id, order: stripOrder)
+                                .id(tab.id)
                         }
                         ToolButton("plus", "New Tab  ⌘T\nChoose Preset  ⌥⌘T", size: 26) {
                             if NSEvent.modifierFlags.contains(.option) { workspace.chooser = "tab" }
@@ -304,6 +281,7 @@ struct WorkspaceView: View {
                         }.padding(.leading, 4)
                     }
                 }
+                .reorderViewport(stripOrder)
                 .onChange(of: state.space.active) { proxy.scrollTo(state.space.active) }
             }
             if workspace.zoom != nil {
@@ -347,30 +325,13 @@ struct WorkspaceView: View {
             Button("Cancel") { workspace.searching = false }.keyboardShortcut(.cancelAction)
         }.frame(width: 430, height: 320).padding()
     }
-
-    private var shortcuts: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Keyboard Shortcuts").font(.headline)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 9) {
-                    ForEach(["⌘1–9   Switch space", "⌥1–9   Switch tab", "⌘[  /  ⌘]   Previous / next pane", "⌘N   New space",
-                     "⌘T   New tab", "⌘D   Split right", "⇧⌘D   Split down", "⌥ + creation shortcut   Choose preset",
-                     "⌘↩   Zoom pane", "⌘P   Search spaces and panes", "⌘W   Close pane", "⌥⌘B   Toggle Spaces",
-                     "⌘⇧E   Files", "⌘⇧G   Changes", "⌘S   Save file", "⌘F   Find in editor",
-                     "⌘⇧F   Find in Files", "⌘⇧O   Go to File", "⇧Tab   Unindent", "⌘B   Go to Declaration",
-                     "⌥F7   Find Usages", "⌃Space   Code Completion", "⌃J   Quick Documentation",
-                     "⌘Z   Undo", "⇧⌘Z   Redo"], id: \.self) { Text($0) }
-                }.frame(maxWidth: .infinity, alignment: .leading)
-            }.frame(height: 350)
-            Button("Done") { showHelp = false }.keyboardShortcut(.defaultAction)
-        }.frame(width: 300, alignment: .leading).padding(24)
-    }
 }
 
 struct SpaceRow: View {
     let space: Space
     let index: Int
     @ObservedObject var workspace: Workspace
+    let order: DragOrder
     var expanded: Bool { !workspace.collapsed.contains(space.id) }
     var selected: Bool { workspace.state?.active == space.id }
     var body: some View {
@@ -390,7 +351,7 @@ struct SpaceRow: View {
                     workspace.focus(space.id)
                 } label: {
                     HStack(spacing: 6) {
-                        ProjectMark(space: space, index: index)
+                        ProjectMark(space: space)
                         Text(space.name).lineLimit(1).truncationMode(.middle).fontWeight(.medium)
                         Spacer(minLength: 0)
                         if workspace.modifier == .command && index < 9 {
@@ -399,6 +360,7 @@ struct SpaceRow: View {
                     }.frame(height: 33).contentShape(Rectangle())
                 }.buttonStyle(.plain).help(space.name + (index < 9 ? "  ⌘\(index + 1)" : ""))
             }.padding(.trailing, 6)
+                .reorderHandle(space.id, in: workspace.state?.spaces.map(\.id) ?? [], order: order, workspace: workspace)
                 .contextMenu {
                     Button("Rename Space…") { workspace.rename(space.id, space.name) }
                     Button("Close Space") { workspace.close(space.id) }
@@ -411,8 +373,30 @@ struct SpaceRow: View {
                               selected: selected && tab.id == space.active, color: pending ? Ink.amber : Ink.muted, source: workspace.source(for: tab.root)) {
                         workspace.focus(tab.id)
                     }.padding(.leading, 19)
+                        .reorderHandle(tab.id, in: space.tabs.map(\.id), order: order, workspace: workspace)
+                        .reorderSlot(tab.id, order: order)
+                        .help(tab.display)
+                        .tabMenu(tab, in: space, workspace: workspace)
                 }
             }
+        }
+    }
+}
+
+private extension View {
+    func tabMenu(_ tab: Tab, in space: Space, workspace: Workspace) -> some View {
+        contextMenu {
+            Button("Rename Tab…") { workspace.rename(tab.id, tab.name) }
+            if let index = space.tabs.firstIndex(where: { $0.id == tab.id }), space.tabs.count > 1 {
+                if index > 0 {
+                    Button("Move Tab Left") { workspace.send(["reorder", tab.id, space.tabs[index - 1].id]) }
+                }
+                if index + 1 < space.tabs.count {
+                    Button("Move Tab Right") { workspace.send(["reorder", tab.id, space.tabs[index + 1].id, "--after"]) }
+                }
+            }
+            Divider()
+            Button("Close Tab") { workspace.close(tab.id) }
         }
     }
 }

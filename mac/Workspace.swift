@@ -112,7 +112,7 @@ final class Workspace: ObservableObject {
     init() {
         if let layout = settings.layout {
             minimums = layout.minimums
-            sidebar = layout.sidebar
+            sidebar = layout.sidebar.map { $0 == "Files" ? "Files" : "Spaces" }
             sidebarWidth = min(440, max(160, layout.width))
             collapsed = layout.collapsed
             zoom = layout.zoom
@@ -202,7 +202,30 @@ final class Workspace: ObservableObject {
     }
     @Published var settingsOpen = false
     let mobile = MobileSharing()
-    enum Section { case general, appearance, machines, mobile }
+    enum Section: String, CaseIterable {
+        case general = "General"
+        case appearance = "Appearance"
+        case machines = "Machines"
+        case notifications = "Notifications"
+        case shortcuts = "Shortcuts"
+        case mobile = "Mobile"
+        var icon: String {
+            switch self {
+            case .general: "gearshape"
+            case .appearance: "paintpalette"
+            case .machines: "desktopcomputer"
+            case .notifications: "bell"
+            case .shortcuts: "keyboard"
+            case .mobile: "iphone"
+            }
+        }
+    }
+    func showSettings(_ page: Section) {
+        settingsSection = page
+        settingsOpen = true
+    }
+    @Published var openingReview: ProjectKey?
+    @Published var reviewRefresh = 0
     @Published var settingsSection: Section = .general
 
     func applyAppearance() {

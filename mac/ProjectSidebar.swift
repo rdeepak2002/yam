@@ -2,7 +2,6 @@ import SwiftUI
 
 struct ProjectSidebar: View {
     @ObservedObject var workspace: Workspace
-    let changes: Bool
     let pane: Node
     @State private var project: ProjectService
     @State private var query = ""
@@ -13,32 +12,25 @@ struct ProjectSidebar: View {
     @State private var loading = Set<String>()
     @State private var error: String?
     @State private var partial = false
-    @State private var repo: String?
     private var key: ProjectKey { ProjectKey(pane) }
     private var storageKey: String { key.host + ":" + key.directory }
-    private var searching: Bool { !changes && !query.isEmpty }
+    private var searching: Bool { !query.isEmpty }
     private var requestID: String { "\(refreshing)/\(findText)/\(query)" }
 
-    init(workspace: Workspace, pane: Node, changes: Bool) {
+    init(workspace: Workspace, pane: Node) {
         self.workspace = workspace
         self.pane = pane
-        self.changes = changes
         _project = State(initialValue: ProjectService(ProjectKey(pane)))
     }
 
     var body: some View {
         VStack(spacing: 5) {
             HStack(spacing: 3) {
-                Text(changes ? "Changes" : "Files").fontWeight(.semibold)
+                Text("Files").fontWeight(.semibold)
                 Spacer()
-                if changes {
-                    ToolButton("doc.text.magnifyingglass", "Review Changes") { workspace.openReview(key, repo: repo) }
-                        .disabled(repo == nil)
-                } else {
-                    ToolButton("folder.badge.plus", "Open Folder…") { workspace.openFolder(key) }
-                    if workspace.settings.editor?.custom == true {
-                        ToolButton("square.and.pencil", "Open Project in Editor") { workspace.openFile(key) }
-                    }
+                ToolButton("folder.badge.plus", "Open Folder…") { workspace.openFolder(key) }
+                if workspace.settings.editor?.custom == true {
+                    ToolButton("square.and.pencil", "Open Project in Editor") { workspace.openFile(key) }
                 }
                 ToolButton("arrow.clockwise", "Refresh") { refreshing += 1 }
             }.frame(height: 32).padding(.leading, 8)
@@ -48,42 +40,25 @@ struct ProjectSidebar: View {
                 Spacer(minLength: 2)
                 Text(key.label).lineLimit(1).foregroundStyle(Ink.muted)
             }.font(.system(size: 12, weight: .medium)).padding(.horizontal, 8)
-            if !changes {
-                HStack(spacing: 2) {
-                    TextField(findText ? "Find in files" : "Search filenames", text: $query)
-                        .textFieldStyle(.roundedBorder)
-                        .help(findText ? "Find in Files  ⌘⇧F" : "Go to File  ⌘⇧O")
-                        .onSubmit { if searching, let first = entries[""]?.first { workspace.openFile(key, first) } }
-                    ToolButton("text.magnifyingglass", findText ? "Search Filenames  ⌘⇧O" : "Find in Files  ⌘⇧F", selected: findText) { findText.toggle() }
-                }.padding(.leading, 6)
-            }
+            HStack(spacing: 2) {
+                TextField(findText ? "Find in files" : "Search filenames", text: $query)
+                    .textFieldStyle(.roundedBorder)
+                    .help(findText ? "Find in Files  ⌘⇧F" : "Go to File  ⌘⇧O")
+                    .onSubmit { if searching, let first = entries[""]?.first { workspace.openFile(key, first) } }
+                ToolButton("text.magnifyingglass", findText ? "Search Filenames  ⌘⇧O" : "Find in Files  ⌘⇧F", selected: findText) { findText.toggle() }
+            }.padding(.leading, 6)
             if let error {
                 ProjectNotice(error: error, loading: "") { refreshing += 1 }
             } else if let root = entries[""] {
                 if root.isEmpty {
-                    Text(changes ? "No changes in this repository" : searching ? "No matches" : "This folder is empty")
+                    Text(searching ? "No matches" : "This folder is empty")
                         .font(.callout).foregroundStyle(Ink.muted).padding(10)
                     Spacer()
                 } else {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 1) {
-                            if changes {
-                                ForEach(FileItem.layers, id: \.self) { layer in
-                                    let items = root.filter { $0.layer == layer }
-                                    if !items.isEmpty {
-                                        Text("\(layer)  \(items.count)").font(.system(size: 12, weight: .medium))
-                                            .foregroundStyle(Ink.muted).padding(.horizontal, 7).padding(.top, 8)
-                                        ForEach(items) { item in
-                                            ActionRow(icon: item.symbol, name: item.path, hint: item.code ?? "", color: item.tint) {
-                                                workspace.openReview(key, item, repo: repo)
-                                            }.help(item.path)
-                                        }
-                                    }
-                                }
-                            } else {
-                                ForEach(flatten(root)) { item in row(item) }
-                                if partial { Text("Showing a subset. Narrow your search.").foregroundStyle(Ink.muted).padding(7) }
-                            }
+                            ForEach(flatten(root)) { item in row(item) }
+                            if partial { Text("Showing a subset. Narrow your search.").foregroundStyle(Ink.muted).padding(7) }
                         }.padding(.horizontal, 2)
                     }
                 }
@@ -162,7 +137,7 @@ struct ProjectSidebar: View {
     }
 
     private func revealSelection() async {
-        guard !changes, !searching, pane.type == "editor" else { return }
+        guard !searching, pane.type == "editor" else { return }
         var parent = ""
         for name in pane.source.split(separator: "/").dropLast() {
             parent = parent.isEmpty ? String(name) : parent + "/" + name
@@ -185,17 +160,15 @@ struct ProjectSidebar: View {
     private func load() async {
         error = nil
         entries.removeAll()
-        repo = nil
         expanded.removeAll()
         do {
             if searching { try await Task.sleep(for: .milliseconds(240)) }
-            let op = changes ? "changes" : !searching ? "files" : findText ? "find" : "search"
+            let op = !searching ? "files" : findText ? "find" : "search"
             let result = try await project.request(op, ["query": query])
             try Task.checkCancellation()
             entries[""] = result.items ?? []
-            repo = result.repo
             partial = result.partial ?? false
-            if !changes && !searching {
+            if !searching {
                 expanded = workspace.settings.expandedFolders?[storageKey] ?? []
                 for path in expanded.sorted() {
                     try Task.checkCancellation()
@@ -207,17 +180,5 @@ struct ProjectSidebar: View {
                 await revealSelection()
             }
         } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
-    }
-}
-
-extension FileItem {
-    static let layers = ["Conflicts", "Staged", "Unstaged", "New"]
-    @MainActor var tint: Color {
-        switch code {
-        case "A": Ink.green
-        case "D", "U": Color(hex: 0xF47D7B)
-        case "R": Ink.amber
-        default: Ink.accent
-        }
     }
 }

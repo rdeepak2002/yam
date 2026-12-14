@@ -8,8 +8,8 @@ struct ThemeScript: Codable, Equatable {
 
     @MainActor static func choose() throws -> ThemeScript? {
         let panel = NSOpenPanel()
-        panel.title = "Choose a trusted Python theme"
-        panel.message = "Python themes can run code, read files and control YAM as your account. Choose a script only after reviewing it and its dependencies."
+        panel.title = "Choose a trusted custom theme"
+        panel.message = "Custom themes run Python code and can read files and control YAM as your account. Choose a script only after reviewing it and its dependencies."
         panel.prompt = "Trust and Run"
         panel.canChooseDirectories = false
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
@@ -155,7 +155,7 @@ final class ThemeRunner {
     }
 
     private func receive(_ bytes: Data) {
-        guard !bytes.isEmpty else { fail("Python theme stopped. Check the script and Python installation."); return }
+        guard !bytes.isEmpty else { fail("Custom theme stopped. Check the script and Python installation."); return }
         buffer.append(bytes)
         guard buffer.count <= 2 * 1024 * 1024 + 1 else { fail("The theme response exceeded 2 MiB."); return }
         guard buffer.last == 10 else { return }

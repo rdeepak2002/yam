@@ -210,7 +210,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return true
         }
         if mods == [.command, .shift], key == "e" || key == "g" {
-            workspace.toggle(key == "e" ? "Files" : "Changes")
+            if key == "e" { workspace.toggle("Files") } else { workspace.openReview() }
             return true
         }
         if mods == [.command, .shift], key == "o" || key == "f" {
@@ -236,7 +236,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return true
     }
 
-    @objc private func settings() { workspace.settingsOpen = true }
+    @objc private func settings() { workspace.showSettings(.general) }
 
     private func setupMenus() {
         let bar = NSMenu()

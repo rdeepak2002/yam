@@ -54,10 +54,10 @@ struct ToolButton: View {
 
 struct ProjectMark: View {
     let space: Space
-    let index: Int
     var body: some View {
         let parts = space.name.split { !$0.isLetter && !$0.isNumber }
         let letters = parts.count > 1 ? parts.prefix(2).compactMap(\.first).map(String.init).joined() : String(space.name.prefix(1))
+        let index = Int(space.id.prefix(2), radix: 16) ?? 0
         let tint = Color(hex: Ink.icons[index % Ink.icons.count])
         Text(letters.uppercased()).font(.system(size: 11, weight: .semibold))
             .foregroundStyle(.white).frame(width: 23, height: 23)

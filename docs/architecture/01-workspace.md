@@ -21,6 +21,22 @@ A tab stores a recursive binary tree. Each split carries an orientation and a fr
 
 AppKit can embed Metal layers and WebKit and talk directly to macOS window APIs. It costs a platform-specific UI. A browser shell for the whole product would also need a native helper for these integrations and would move terminal input through a browser bridge.
 
+### Reordering from either view
+
+The top strip and Spaces tree share the same ordering. During a drag, SwiftUI measures sibling frames in the enclosing scroll view, shows an insertion line and scrolls at the edges. Only the drop changes the persisted order. The command refers to stable IDs, so a concurrent open cannot shift the intended destination. A missing destination or a tab in a different space fails validation. Focus and alerts are separate from order.
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant Views as Tab strip or Spaces tree
+    participant Core as Rust workspace
+    User->>Views: Drag a tab or space
+    Views->>Views: Preview insertion among siblings
+    Views->>Core: Drop with source ID, target ID and side
+    Core->>Core: Validate same parent and save once
+    Core-->>Views: Refresh both views and shortcut numbers
+```
+
 ## State changes
 
 The CLI and GUI use the same parser and mutation path. One writer validates a candidate snapshot, writes a temporary sibling, syncs it and atomically replaces the file before publishing. Invalid state must surface an error without replacing the user's file. Only explicit close terminates a pane session. UI teardown detaches.

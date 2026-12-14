@@ -107,6 +107,9 @@ struct ReviewView: View {
             .onChange(of: selection) {
                 if !visibleFiles.contains(where: { $0.id == selection }) { filter = "" }
             }
+            .onChange(of: workspace.reviewRefresh) {
+                if workspace.state?.pane.id == pane.id { revision += 1 }
+            }
             .task(id: revision) { await refresh() }
     }
 
@@ -279,5 +282,17 @@ struct ReviewView: View {
         var reviews = workspace.settings.reviews ?? [:]
         reviews[pane.id, default: [:]][file.id] = viewed ? hash : nil
         workspace.settings.reviews = reviews
+    }
+}
+
+extension FileItem {
+    static let layers = ["Conflicts", "Staged", "Unstaged", "New"]
+    @MainActor var tint: Color {
+        switch code {
+        case "A": Ink.green
+        case "D", "U": Color(hex: 0xF47D7B)
+        case "R": Ink.amber
+        default: Ink.accent
+        }
     }
 }

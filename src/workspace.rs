@@ -115,6 +115,13 @@ pub enum Action {
     Focus {
         id: String,
     },
+    /// Move a space or tab before (or after) another item in its list.
+    Reorder {
+        id: String,
+        target: String,
+        #[arg(long)]
+        after: bool,
+    },
     Rename {
         id: String,
         name: String,
@@ -534,6 +541,38 @@ impl Workspace {
         bail!("Unknown space, tab or pane")
     }
 
+    fn reorder(&mut self, id: &str, target: &str, after: bool) -> Result<()> {
+        // Resolve both IDs when the drop arrives. Another client may have
+        // opened or closed a tab since the drag began.
+        fn move_item<T>(
+            items: &mut Vec<T>,
+            id: &str,
+            target: &str,
+            after: bool,
+            key: impl Fn(&T) -> &str,
+        ) -> Result<()> {
+            let index = |wanted: &str| items.iter().position(|item| key(item) == wanted);
+            let from = index(id).context("The dragged item is no longer available")?;
+            let anchor = index(target).context("Choose a destination in the same list")?;
+            if from != anchor {
+                let to = anchor + usize::from(after) - usize::from(from < anchor);
+                let item = items.remove(from);
+                items.insert(to, item);
+            }
+            Ok(())
+        }
+
+        if let Some(space) = self
+            .spaces
+            .iter_mut()
+            .find(|s| s.tabs.iter().any(|t| t.id == id))
+        {
+            move_item(&mut space.tabs, id, target, after, |tab| &tab.id)
+        } else {
+            move_item(&mut self.spaces, id, target, after, |space| &space.id)
+        }
+    }
+
     fn close(&mut self, key: &str) -> Result<()> {
         let mut found = false;
         for space in &mut self.spaces {
@@ -752,6 +791,7 @@ impl Workspace {
                 let active = self.selected().id.clone();
                 self.pane_mut(&active)?.alert.clear();
             }
+            Action::Reorder { id, target, after } => self.reorder(id, target, *after)?,
             Action::Rename { id, name } => {
                 for space in &mut self.spaces {
                     if space.id == *id {
@@ -863,6 +903,33 @@ mod tests {
         assert_eq!(state.pane_ids(), [shell, state.selected().id.clone()]);
         assert_eq!(state.selected().value, "new");
         assert_eq!(state.selected().name, "Source");
+        Ok(())
+    }
+
+    #[test]
+    fn moving_tabs_and_spaces_preserves_focus_splits_and_pending_alerts() -> Result<()> {
+        let mut state = Workspace::new("/work");
+        let first = state.active.clone();
+        run(&mut state, &["split", "shell", "--ssh", "demo"])?;
+        run(&mut state, &["notify", "Ready"])?;
+        let split = state.spaces[0].tabs[0].clone();
+        run(&mut state, &["tab"])?;
+        run(&mut state, &["tab"])?;
+        let last = state.spaces[0].active.clone();
+        run(&mut state, &["space"])?;
+        let other = state.spaces[1].clone();
+        run(&mut state, &["reorder", &split.id, &last, "--after"])?;
+        run(&mut state, &["reorder", &other.id, &first])?;
+        let mut state: Workspace = serde_json::from_slice(&serde_json::to_vec(&state)?)?;
+        assert_eq!(state.spaces[0], other);
+        assert_eq!(state.active, other.id);
+        assert_eq!(state.spaces[1].active, last);
+        assert_eq!(state.spaces[1].tabs[2], split);
+        assert!(run(&mut state, &["reorder", &last, &other.active]).is_err());
+        assert!(run(&mut state, &["reorder", &first, &last]).is_err());
+        assert!(run(&mut state, &["reorder", &last, "closed"]).is_err());
+        run(&mut state, &["reorder", &split.id, &last])?;
+        assert_eq!(state.spaces[1].tabs[1], split);
         Ok(())
     }
 

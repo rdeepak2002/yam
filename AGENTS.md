@@ -83,6 +83,10 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [ ] Push frequently, update README with real screenshots and usage, keep this handoff current. Run, interact, inspect, fix and repeat. Remove every remote fixture and temporary file after testing.
 - [x] README title must expand YAM to Yet Another (Agent) Multiplexer. Gallery should show the unique features, including an interactive Blender panel and a real attached Chrome tab. A single pane uses the tab row for its title and controls so "Terminal" does not appear twice above its content.
 
+- [x] Support drag reordering of tabs in the tab strip and Spaces tree, moving spaces with their contents, and right-click tab rename and close in either view. Preserve selection, alerts, order and shortcut numbering.
+- [x] Open Machines, Notifications and Shortcuts as sections of Settings, preserving Spaces. Show one file list for Changes and reuse the same review from the toolbar and keyboard.
+- [ ] Replace Skyport with Whisker Quest. Use the user’s original cat sprites, animations, scene and agent behavior. Update the custom theme guide, recordings and site.
+
 ## Current state
 
 - Main development is in ~/projects/yam. Run `bash scripts/build.sh`. Use an isolated YAM_HOME, a separate app identity and test documents for live checks. Keep existing user sessions and the development builds intact. Do not restart the Mac or reset TCC permissions. Only close fixtures whose ownership and current use you have verified.

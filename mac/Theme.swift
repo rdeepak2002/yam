@@ -120,7 +120,7 @@ struct ThemePreferences: View {
             }
             Divider()
             HStack {
-                Text("Python theme").fontWeight(.medium)
+                Text("Custom theme").fontWeight(.medium)
                 Spacer()
                 Button("Off") { theme.wrappedValue.script = nil }
                     .disabled(theme.wrappedValue.script == nil)
@@ -131,6 +131,9 @@ struct ThemePreferences: View {
                     catch { workspace.error = error.localizedDescription }
                 }
             }
+            Link(destination: URL(string: "https://github.com/rdeepak2002/yam/blob/main/docs/themes.md")!) {
+                Label("Create a theme", systemImage: "arrow.up.right.square")
+            }.help("Read the theme guide and example on GitHub")
             if let issue = workspace.themeRunner.issue, theme.wrappedValue.script != nil {
                 Text(issue).foregroundStyle(Ink.amber).fixedSize(horizontal: false, vertical: true)
             } else if let script = theme.wrappedValue.script {

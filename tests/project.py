@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory(prefix="yam project's ") as temp:
     (root / "src" / "a' $[1].rs").write_text("fn preview() {}")
     (root / "binary").write_bytes(b"\0abc")
     (root / "jump").symlink_to("/etc")
-    print(root, flush=True)
+    print(root.resolve(), flush=True)
     if sys.stdin.readline():
         assert file.read_bytes() == b"saved\r\n" and file.stat().st_mode & 0o111
 """
@@ -64,6 +64,7 @@ def test(host, cwd):
                 new = "src/a' $[1].rs"
                 assert send("find", query="preview")["items"][0]["path"] == new
                 status = send("changes")["items"]
+                assert send("root") == {"repo": cwd}
                 assert len(status) == 7, status
                 args = dict(path="indent", layer="Unstaged")
                 full = send("patch", **args)

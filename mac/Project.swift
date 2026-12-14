@@ -200,9 +200,24 @@ extension Workspace {
         send(["--from", key.pane, "tab", "editor", "--value", path])
     }
 
-    func openReview(_ key: ProjectKey, _ item: FileItem? = nil, repo: String?) {
-        let directory = repo ?? key.directory
-        send(["--from", key.pane, "tab", "review", "--cwd", directory, "--value", item?.id ?? ""])
-        if sidebar == "Changes" { sidebar = nil }
+    func openReview() {
+        guard let pane = state?.pane else { return }
+        if pane.type == "review" {
+            reviewRefresh += 1
+            return
+        }
+        let key = ProjectKey(pane)
+        guard openingReview != key else { return }
+        openingReview = key
+        Task {
+            defer { if openingReview == key { openingReview = nil } }
+            do {
+                let reply = try await ProjectService(key).request("root")
+                guard openingReview == key, state?.pane.id == key.pane, let directory = reply.repo else { return }
+                send(["--from", key.pane, "tab", "review", "--cwd", directory])
+            } catch {
+                if openingReview == key && state?.pane.id == key.pane { self.error = error.localizedDescription }
+            }
+        }
     }
 }
