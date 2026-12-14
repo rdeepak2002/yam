@@ -12,9 +12,11 @@ host = [sys.executable, "-I", "-B", "-u", "runtime/theme_host.py"]
 
 
 def render(process, **event):
-    process.stdin.write(json.dumps({"space": "example", "tab": "home", "dark": True, "agents": [], **event}) + "\n")
+    process.stdin.write(json.dumps({"space": "example", "tab": "home", "spaceIndex": 0, "dark": True, "agents": [], **event}) + "\n")
     process.stdin.flush()
-    return json.loads(process.stdout.readline())
+    reply = json.loads(process.stdout.readline())
+    assert "error" not in reply, reply.get("error")
+    return reply
 
 
 package = Path(os.environ.get("YAM_TEST_THEME", ".build/whisker-quest.yam"))
@@ -29,13 +31,25 @@ with tempfile.TemporaryDirectory() as temp:
     with subprocess.Popen([*host, bundle, digest], text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
         before = render(process)
         after = render(process, action="travel", dark=False)
-        assert before["label"] != after["label"] and before["colors"] != after["colors"]
-        active = [dict(id=str(i), attention=False) for i in range(5)]
+        assert before["label"] != after["label"] and before["colors"] == after["colors"]
+        assert before["appearance"] == after["appearance"] == "dark"
+        assert before["wallpaper"] != after["wallpaper"]
+        assert render(process, space="two")["label"] == before["label"]
+        assert render(process, action="shade")["opacity"] > after["opacity"]
+        active = [dict(id=str(i), tab="home", attention=False, activity="test") for i in range(12)]
         working = render(process, agents=active)
-        assert working["label"] == after["label"] and len(working["layers"][-1]["frames"]) == 12
+        assert working["label"] == after["label"] + " · Wave 1"
+        assert len(working["badges"]) == 12 and working["badges"][0]["title"].endswith("strikes")
+        assert sum(len(layer["frames"]) == 12 for layer in working["layers"]) == 1
+        assert "Wave 2" in render(process, agents=active, turn=12)["label"]
+        assert "Vacuum Golem" in render(process, agents=active, turn=24)["label"]
+        assert render(process, agents=active, turn=5)["label"].isupper()
+        assert render(process, agents=active, tab="other")["label"] == after["label"]
         active[0]["attention"] = True
-        waiting = render(process, agents=active)
-        assert len(waiting["layers"][2]["frames"]) == 2
+        waiting = render(process, agents=active[:1])
+        assert waiting["badges"][0]["title"].endswith("needs you")
+        active[0]["activity"] = "done"
+        assert render(process, agents=active[:1])["badges"][0]["title"].endswith("found treasure")
         assert render(process, action="camp")["buttons"][0]["title"] == "Explore"
         for layer in working["layers"]:
             for frame in layer["frames"]:

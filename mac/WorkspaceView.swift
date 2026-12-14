@@ -40,7 +40,7 @@ struct WorkspaceView: View {
                             PaneTree(node: state.tab.root, workspace: workspace).id(state.tab.root.id)
                         }
                     }
-                    .background(Ink.base).clipShape(RoundedRectangle(cornerRadius: Ink.codeStyle ? 0 : 7))
+                    .clipShape(RoundedRectangle(cornerRadius: Ink.codeStyle ? 0 : 7))
                     .overlay(alignment: .top) {
                         if workspace.modifier == .option {
                             tabHints(state.space).padding(.top, 44)
@@ -55,7 +55,15 @@ struct WorkspaceView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .background(Ink.chrome).foregroundStyle(Ink.text)
+        .background {
+            if let wallpaper = workspace.themeRunner.scene?.wallpaper {
+                GeometryReader { area in
+                    wallpaper.resizable().scaledToFill()
+                        .frame(width: area.size.width, height: area.size.height).clipped()
+                        .overlay(Ink.chrome.opacity(ThemeStore.shared.opacity))
+                }.allowsHitTesting(false)
+            } else { Ink.chrome }
+        }.foregroundStyle(Ink.text)
         .overlay(alignment: .topTrailing) {
             if let item = workspace.banner {
                 HStack(spacing: 8) {
@@ -81,7 +89,8 @@ struct WorkspaceView: View {
             }
         }
         .onChange(of: minimumSize, initial: true) { workspace.constrain(to: minimumSize) }
-        .font(.system(size: 13)).ignoresSafeArea()
+        .font(ThemeStore.shared.font.map { Font.custom($0, size: 13) } ?? .system(size: 13))
+        .ignoresSafeArea()
         .sheet(isPresented: Binding(get: { workspace.chooser != nil }, set: { if !$0 { workspace.chooser = nil } })) {
             if let operation = workspace.chooser, operation.hasPrefix("attach-") {
                 WindowChooser(workspace: workspace, operation: String(operation.dropFirst(7)))
@@ -99,6 +108,7 @@ struct WorkspaceView: View {
         .alert("YAM", isPresented: Binding(get: { workspace.error != nil }, set: { _ in workspace.error = nil })) {
             Button("OK") { workspace.error = nil }
         } message: { Text(workspace.error ?? "") }
+        .environment(\.colorScheme, ThemeStore.shared.dark ? .dark : .light)
     }
 
     @ViewBuilder private func animation(_ placement: String) -> some View {

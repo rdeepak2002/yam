@@ -42,8 +42,10 @@ struct VimBindings {
 /// Commands use UTF-16 offsets and advance by composed character sequences.
 @MainActor
 final class Vim {
-    enum Mode: String { case normal = "Normal", insert = "Insert", visual = "Visual" }
-    enum Result { case handled, native, files, save, find }
+    enum Mode: String { case normal = "Normal", insert = "Insert", visual = "Visual", command = "Command", replace = "Replace" }
+    enum Result { case handled, native, files, save, find, writeQuit, quit, reload, unsupported }
+    private(set) var prompt = ""
+    private var scrollRows: Int?
     private(set) var mode = Mode.normal
     private var prefix = ""
     private var count = 0
@@ -56,6 +58,7 @@ final class Vim {
     private var source = ""
 
     func reset() {
+        prompt = ""
         mode = .normal
         anchor = nil
         prior = nil
@@ -73,6 +76,29 @@ final class Vim {
             reset()
             view.breakUndoCoalescing()
             place(start, in: view)
+            return .handled
+        }
+        if mode == .command {
+            if key == "<BS>" {
+                if prompt.count == 1 { reset() } else { prompt.removeLast() }
+            } else if key == "<CR>" {
+                let value = prompt.dropFirst().trimmingCharacters(in: .whitespaces)
+                reset()
+                switch value {
+                case "w", "write": return .save
+                case "wq", "x", "exit": return .writeQuit
+                case "q", "q!", "quit": return .quit
+                case "e", "e!", "edit": return .reload
+                case "NERDTreeToggle", "NERDTreeFocus": return .files
+                case "$": return command("G", view)
+                default:
+                    if let number = Int(value), (1...9999).contains(number) {
+                        count = number
+                        return command("G", view)
+                    }
+                    return .unsupported
+                }
+            } else if key.count == 1 && prompt.count < 256 { prompt += key }
             return .handled
         }
         if mode == .insert {
@@ -158,6 +184,29 @@ final class Vim {
         count = 0
         var pos = at
         switch action {
+        case ":":
+            mode = .command
+            prompt = ":"
+            return .handled
+        case "<C-d>", "<C-u>", "<C-f>", "<C-b>", "<C-e>", "<C-y>":
+            let font = view.font ?? NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
+            let height = max(1, view.layoutManager?.defaultLineHeight(for: font) ?? 16)
+            let rows = Int(max(1, min(9999, view.visibleRect.height / height)))
+            let down = ["<C-d>", "<C-f>", "<C-e>"].contains(action)
+            let steps: Int
+            if action == "<C-d>" || action == "<C-u>" {
+                if numbered { scrollRows = n }
+                steps = scrollRows ?? max(1, rows / 2)
+            } else if action == "<C-e>" || action == "<C-y>" { steps = n }
+            else { steps = max(1, rows - 2) * n }
+            if let clip = view.enclosingScrollView?.contentView {
+                let delta = height * CGFloat(down ? steps : -steps)
+                clip.scroll(to: CGPoint(x: clip.bounds.minX, y: clip.bounds.minY + delta))
+                view.enclosingScrollView?.reflectScrolledClipView(clip)
+            }
+            if action == "<C-e>" || action == "<C-y>" { return .handled }
+            count = min(steps, 9999)
+            return command(down ? "j" : "k", view)
         case "h", "l", "j", "k", "0", "$", "^", "w", "b", "e", "G", "gg":
             switch action {
             case "0": pos = row.lowerBound

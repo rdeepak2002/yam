@@ -8,7 +8,9 @@ struct VimPreferences: View {
         let text = workspace.settings.vimMappings ?? ""
         let invalid = VimBindings(text).unsupported
         VStack(alignment: .leading, spacing: 6) {
-            Text("Press i to insert, Esc for Normal mode, and ⌃N for the file tree. Try 5j, 2k, gg or 12G.")
+            Text(Neovim.executable != nil
+                ? "Using Neovim for editing. Press ⌃N for the file tree, ⌃D or ⌃U to scroll, and :wq to save and close. Use a terminal for plugins and shell commands."
+                : "Basic Vim keys. Try i, Esc, ⌃D, ⌃U, :wq or ⌃N for the file tree. Install Neovim for the full motion and text object engine.")
                 .fixedSize(horizontal: false, vertical: true)
             DisclosureGroup("Custom Vim mappings") {
                 VStack(alignment: .leading, spacing: 7) {

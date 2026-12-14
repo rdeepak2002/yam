@@ -19,7 +19,11 @@ final class TerminalEngine {
         // colors and always load the user's explicit choices last.
         let palette = Paths.root.appendingPathComponent("palette.generated.conf")
         do {
-            try ThemeStore.shared.palette.terminal.write(to: palette, atomically: true, encoding: .utf8)
+            let theme = ThemeStore.shared
+            var configText = theme.palette.terminal
+            configText += "background-opacity = \(theme.opacity)\n"
+            if let font = theme.monospace { configText += "font-family = \(font)\n" }
+            try configText.write(to: palette, atomically: true, encoding: .utf8)
             ghostty_config_load_file(config, palette.path)
         } catch { NSLog("YAM could not write terminal colors: %@", error.localizedDescription) }
         let userPath = Paths.root.appendingPathComponent("terminal.conf").path

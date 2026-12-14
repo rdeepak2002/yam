@@ -88,8 +88,26 @@ def layer(*frames, x=0, y=0, anchor=0, speed=0, bob=0, period=3, fps=5, tile=Fal
 
 
 def scene(*layers, height=96, scale=2, placement="top", colors=None, syntax=None,
-          ansi=None, buttons=None, label=""):
+          ansi=None, buttons=None, label="", appearance="auto", wallpaper=None, opacity=0.8,
+          font=None, monospace=None, badges=None):
     """Return a native scene. Omit layers for a palette-only theme."""
+    if appearance not in ("auto", "light", "dark"):
+        raise ValueError("Choose auto, light or dark appearance.")
+    if wallpaper is not None and (type(wallpaper) is not Layer or len(wallpaper["frames"]) != 1):
+        raise ValueError("A wallpaper needs a single frame.")
+    if type(opacity) not in (float, int) or not 0.35 <= opacity <= 1:
+        raise ValueError("Set opacity between 0.35 and 1.")
+    for face in (font, monospace):
+        if face is not None and (type(face) is not str or not 1 <= len(face) <= 72 or
+                                 any(not c.isascii() or not (c.isalnum() or c in " ._-") for c in face)):
+            raise ValueError("Use an installed font name.")
+    if len(badges or []) > 12:
+        raise ValueError("Use at most twelve pane badges.")
+    for badge in badges or []:
+        if (set(badge) != {"id", "title", "icon"} or type(badge["icon"]) is not Layer or
+                len(badge["icon"]["frames"]) != 1 or
+                not all(type(badge[k]) is str and len(badge[k]) <= 100 for k in ("id", "title"))):
+            raise ValueError("Each pane badge needs an id, short title and single frame.")
     if len(layers) > 64 or len(buttons or []) > 5:
         raise ValueError("Use at most 64 layers and five actions.")
     if placement not in ("top", "bottom"):
@@ -108,7 +126,8 @@ def scene(*layers, height=96, scale=2, placement="top", colors=None, syntax=None
     return Scene(layers=layers, height=max(0, min(200, int(height))), scale=max(1, min(6, int(scale))),
                 placement=placement, colors={k: color(v) for k, v in (colors or {}).items()},
                 syntax=list(map(color, syntax or [])), ansi=list(map(color, ansi or [])),
-                buttons=buttons or [], label=label)
+                buttons=buttons or [], label=label, appearance=appearance, wallpaper=wallpaper,
+                opacity=opacity, font=font, monospace=monospace, badges=badges or [])
 
 
 def sheet(name, start=0, count=1, **options):

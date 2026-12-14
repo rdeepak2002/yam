@@ -51,6 +51,36 @@ enum SourceSyntax {
 final class CodeTextView: NSTextView {
     weak var model: EditorModel?
     let vim = Vim()
+    var engine: Neovim?
+    var revision = 0
+    var nativeOnly = false
+
+    private var blockCaret: Bool {
+        model?.workspace?.settings.vimEnabled == true && model?.mode != .insert && !hasMarkedText()
+    }
+
+    override var shouldDrawInsertionPoint: Bool { !blockCaret && super.shouldDrawInsertionPoint }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard blockCaret, window?.firstResponder === self, selectedRange().length == 0,
+              let layoutManager, let textContainer, let font else { return }
+        let at = selectedRange().location
+        var box = layoutManager.extraLineFragmentRect
+        if at < (string as NSString).length {
+            let glyph = layoutManager.glyphIndexForCharacter(at: at)
+            box = layoutManager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: textContainer)
+        }
+        box.origin.x += textContainerOrigin.x
+        box.origin.y += textContainerOrigin.y
+        box.size.width = ("M" as NSString).size(withAttributes: [.font: font]).width.rounded()
+        box.size.height = layoutManager.defaultLineHeight(for: font)
+        if model?.mode == .replace { box.origin.y = box.maxY - 3; box.size.height = 3 }
+        if box.intersects(dirtyRect) {
+            NSColor.white.setFill()
+            box.fill(using: .difference)
+        }
+    }
     private let history = UndoManager()
     override var undoManager: UndoManager? { history }
     override func keyDown(with event: NSEvent) {
@@ -69,12 +99,23 @@ final class CodeTextView: NSTextView {
            event.modifierFlags.intersection([.command, .option]).isEmpty,
            var key = event.characters, !key.isEmpty {
             if event.modifierFlags.contains(.control) {
-                switch event.charactersIgnoringModifiers {
-                case "r": key = "<C-r>"
-                default: super.keyDown(with: event); return
-                }
+                guard let letter = event.charactersIgnoringModifiers?.lowercased(), letter.count == 1 else { return }
+                key = "<C-\(letter)>"
+            } else if key == "<" { key = "<lt>" }
+            if let special = [53: "<Esc>", 36: "<CR>", 76: "<CR>", 51: "<BS>", 117: "<Del>",
+                              48: event.modifierFlags.contains(.shift) ? "<S-Tab>" : "<Tab>",
+                              123: "<Left>", 124: "<Right>", 125: "<Down>", 126: "<Up>",
+                              115: "<Home>", 119: "<End>", 116: "<PageUp>", 121: "<PageDown>"][Int(event.keyCode)] {
+                key = special
             }
-            if event.keyCode == 53 { key = "<Esc>" }
+            if engine == nil, !nativeOnly, let executable = Neovim.executable {
+                do { engine = try Neovim(self, executable: executable) }
+                catch { nativeOnly = true }
+            }
+            if let engine {
+                engine.enqueue(key)
+                return
+            }
             if vim.mode != .insert {
                 switch event.keyCode {
                 case 123: key = "h"
@@ -86,7 +127,13 @@ final class CodeTextView: NSTextView {
             }
             let action = vim.handle(key, in: self, mappings: settings.vimMappings ?? "")
             if model.mode != vim.mode { model.mode = vim.mode }
+            model.vimPrompt = vim.prompt
+            needsDisplay = true
             switch action {
+            case .writeQuit: model.save(closeAfter: true); return
+            case .quit: model.workspace?.close(model.pane.id); return
+            case .reload: Task { await model.load(discard: true) }; return
+            case .unsupported: model.vimPrompt = "This command requires Neovim."; return
             case .handled: return
             case .save: model.save(); return
             case .files: model.workspace?.toggleFiles(for: model.pane); return
@@ -149,6 +196,8 @@ final class CodeTextView: NSTextView {
     }
 
     func updateTheme() {
+        font = ThemeStore.shared.monospace.flatMap { NSFont(name: $0, size: 13) }
+            ?? .monospacedSystemFont(ofSize: 13, weight: .regular)
         textColor = NSColor(Ink.text)
         insertionPointColor = NSColor(Ink.text)
         backgroundColor = NSColor(Ink.base)
@@ -157,6 +206,8 @@ final class CodeTextView: NSTextView {
     }
 
     func reload(_ content: String) {
+        resetVim()
+        revision &+= 1
         let position = selectedRange().location
         let clip = enclosingScrollView?.contentView
         let origin = clip?.bounds.origin

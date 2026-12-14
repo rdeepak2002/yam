@@ -37,8 +37,13 @@ struct ActivityList: View {
                     workspace.focus(pane.id)
                 } label: {
                     HStack(spacing: 7) {
-                        Image(systemName: alert ? "bell.fill" : "sparkles")
-                            .foregroundStyle(alert ? Ink.amber : Ink.green).frame(width: 15)
+                        if let badge = workspace.themeRunner.scene?.badges[pane.id] {
+                            badge.0.resizable().scaledToFill().frame(width: 26, height: 26)
+                                .clipped().help(badge.1).accessibilityLabel(badge.1)
+                        } else {
+                            Image(systemName: alert ? "bell.fill" : "sparkles")
+                                .foregroundStyle(alert ? Ink.amber : Ink.green).frame(width: 15)
+                        }
                         VStack(alignment: .leading, spacing: 3) {
                             HStack {
                                 Text(name).lineLimit(1).truncationMode(.middle)

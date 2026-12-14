@@ -74,7 +74,7 @@ struct Pane: View {
                         ConnectionBanner(node: node, connection: workspace.connections[node.id])
                     }
                 }
-        }.background(Ink.base).clipped()
+        }.background(node.isTerminal && ThemeStore.shared.opacity < 1 ? Color.clear : Ink.base).clipped()
     }
     // A document window draws its full title in the captured frame.
     private var headerTitle: String {

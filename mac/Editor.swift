@@ -30,6 +30,7 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
     @Published var symbols: [SourceSymbol] = []
     @Published var position = "1:1"
     @Published var mode: Vim.Mode = .normal
+    @Published var vimPrompt = ""
     weak var tree: TreeKeyView?
     var wantsTree = false
     var treeKeys = [NSEvent]()
@@ -80,6 +81,8 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
             dirty = !text.utf8.elementsEqual(original.utf8)
             if !dirty { try? FileManager.default.removeItem(at: draftURL) }
             if let editor {
+                editor.resetVim()
+                editor.revision &+= 1
                 editor.string = text
                 editor.undoManager?.removeAllActions()
                 colorize()
@@ -137,8 +140,12 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
         return alert.runModal() == .alertSecondButtonReturn
     }
 
-    func save() {
-        guard dirty, !saving else { return }
+    func save(closeAfter: Bool = false) {
+        guard !saving else { return }
+        guard dirty else {
+            if closeAfter { workspace?.close(pane.id) }
+            return
+        }
         let snapshot = text
         saving = true
         issue = nil
@@ -152,6 +159,10 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
                 original = snapshot
                 dirty = !text.utf8.elementsEqual(snapshot.utf8)
                 flush()
+                if closeAfter, !dirty, issue == nil {
+                    saving = false
+                    workspace?.close(pane.id)
+                }
             } catch { issue = error.localizedDescription }
         }
     }
@@ -171,6 +182,7 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
 
     func textDidChange(_ notification: Notification) {
         guard let editor else { return }
+        editor.revision &+= 1
         dismissResults()
         text = editor.string
         dirty = !text.utf8.elementsEqual(original.utf8)
@@ -185,6 +197,7 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
     }
     func textViewDidChangeSelection(_ notification: Notification) {
         guard let editor else { return }
+        if workspace?.settings.vimEnabled == true { editor.needsDisplay = true }
         let loc = editor.selectedRange().location
         let source = editor.string as NSString
         guard loc <= source.length else { return }
@@ -243,9 +256,9 @@ struct EditorView: View {
             }
         }.background(Ink.base).font(.system(size: 12)).foregroundStyle(Ink.text)
             .onChange(of: workspace.settings.vimEnabled) {
-                model.editor?.vim.reset()
-                model.mode = .normal
+                model.editor?.resetVim()
             }
+            .onChange(of: workspace.settings.vimMappings) { model.editor?.resetVim() }
     }
 
     private var document: some View {
@@ -283,6 +296,10 @@ struct EditorView: View {
                         }.padding(7)
                     }
                     SourceView(model: model).clipped().task { await model.watch() }
+                    if !model.vimPrompt.isEmpty {
+                        Text(model.vimPrompt).font(.system(size: 13, design: .monospaced))
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(6).background(Ink.chrome)
+                    }
                     if model.tools.action != nil { CodePanel(model: model) }
                 }
                 .onChange(of: workspace.jumps[model.pane.id]) {

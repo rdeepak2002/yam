@@ -17,6 +17,14 @@ struct SceneData: Decodable {
     let syntax, ansi: [Int]
     let buttons: [Control]
     let layers: [Layer]
+    let wallpaper: Layer?
+    struct Badge: Decodable {
+        let id, title: String
+        let icon: Layer
+    }
+    let badges: [Badge]?
+    let opacity: Double?
+    let appearance, font, monospace: String?
 
     func applying(to palette: Palette) -> Palette {
         var result = palette
@@ -43,13 +51,15 @@ struct AnimatedScene {
     }
     let data: SceneData
     let strips: [Strip]
+    let wallpaper: Image?
+    let badges: [String: (Image, String)]
 
     init(_ data: SceneData) throws {
         guard (0...200).contains(data.height), (1...6).contains(data.scale),
               data.layers.count <= 64, data.buttons.count <= 5,
               Set(data.buttons.map(\.id)).count == data.buttons.count else { throw ProjectError("Invalid theme dimensions.") }
         self.data = data
-        strips = try data.layers.map { item in
+        func decode(_ item: SceneData.Layer) throws -> Strip {
             guard (1...2048).contains(item.width), (1...320).contains(item.height),
                   !item.tile || item.width >= 8, (1...48).contains(item.frames.count),
                   (0...24).contains(item.fps), item.period >= 0.1,
@@ -67,6 +77,13 @@ struct AnimatedScene {
             }
             return Strip(layer: item, frames: images)
         }
+        strips = try data.layers.map(decode)
+        wallpaper = try data.wallpaper.flatMap { try decode($0).frames.first }
+        var icons: [String: (Image, String)] = [:]
+        for badge in data.badges ?? [] {
+            if let image = try decode(badge.icon).frames.first { icons[badge.id] = (image, badge.title) }
+        }
+        badges = icons
     }
 
     func draw(_ context: inout GraphicsContext, size: CGSize, time: Double) {
@@ -101,6 +118,14 @@ struct SceneView: View {
         }.accessibilityLabel(scene.data.label)
             .frame(height: CGFloat(scene.data.height))
             .clipped()
+            .overlay(alignment: .topLeading) {
+                if !scene.data.label.isEmpty {
+                    Text(scene.data.label).font(.system(size: 11, weight: .medium))
+                        .lineLimit(1).padding(.vertical, 5).padding(.horizontal, 9)
+                        .background(Ink.chrome.opacity(0.94), in: Capsule())
+                        .frame(maxWidth: 230, alignment: .leading).padding(8)
+                }
+            }
             .overlay(alignment: .topTrailing) {
                 HStack {
                     ForEach(scene.data.buttons) { control in

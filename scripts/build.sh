@@ -56,9 +56,9 @@ if [[ $name != YAM ]]; then
     plutil -replace CFBundleName -string "$name" "$app/Info.plist"
 fi
 cp "target/$mode/yam" "$app/Helpers/yam"
-cp docs/migrate-herdr.md mac/terminal.conf "$app/Resources/"
-theme_url=https://raw.githubusercontent.com/rdeepak2002/yam-whisker-quest/46cfdeb37482260dc69e3cd3c2c11d3a9f20025f
-fetch .build/whisker-quest.yam "$theme_url/theme.yam" 57cf1d826cf2ef38d548eef0563a948b8e11e41ce0e60b01de50132bbac78025
+cp docs/migrate-herdr.md mac/terminal.conf runtime/editor.lua "$app/Resources/"
+theme_url=https://raw.githubusercontent.com/rdeepak2002/yam-whisker-quest/3f013c9036531c88a88994e3236e378820e8b3c7
+fetch .build/whisker-quest.yam "$theme_url/theme.yam" aa9be5e35f07099c9cee1801232b10ce871e347ded792e3f1d88f0c7ee022571
 cp runtime/AGENTS.md runtime/theme_host.py runtime/theme_language.py .build/whisker-quest.yam "$app/Resources/"
 cp -R "$ghostty"/zig-out/share/{terminfo,ghostty} "$app/Resources/"
 cp "$ghostty/LICENSE" "$app/Resources/Ghostty-LICENSE"

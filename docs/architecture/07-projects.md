@@ -55,6 +55,21 @@ Run `python3 tests/project.py` after `cargo build --locked`. Add `--ssh your-ali
 
 Turn on **Use Vim key bindings** under General when using the built-in editor. AppKit still owns text input, selection and undo. The mode indicator appears next to the cursor position. Normal and Visual mode support motions such as `h j k l`, `w b e`, `0 ^ $`, `gg` and `G`. Try `v` to select, `y` to copy, `p` to paste, `dd` to delete a line, `u` to undo and ⌃R to redo. Use `i`, `a` or `o` to start typing and Escape to finish.
 
+Normal mode draws a block cursor. ⌃D and ⌃U move by half a viewport. Try `:w`, `:wq` or `:q` and Return. When installed in Homebrew or ~/.local/bin, Neovim interprets keys in an in-memory document. It receives no project path. Native mode supplies a smaller set when Neovim is unavailable. The code editor keeps the file tree and guards writes with its existing local or SSH conflict checks.
+
+```mermaid
+sequenceDiagram
+    participant View as AppKit editor
+    participant Keys as Headless Neovim
+    participant File as Local or SSH file
+    View->>Keys: Key, viewport and changed document
+    Keys-->>View: Mode, motion, selection and any edit
+    Keys-->>View: Write and close request
+    View->>File: Save against last observed revision
+    File-->>View: Conflict or confirmed save
+    Note over View: Close only after a successful write
+```
+
 ⌃N moves focus between the document and its tree. In the tree the selected row has an absolute number. Other rows show their distance from the selection. Move with `5j`, `2k`, `12G`, `gg` or `G`. Use `h` for collapse or parent, `l` for expand or child and Return or `o` to open. A short input queue waits for the expanded folders to load, including over SSH. Escape cancels pending input.
 
 **Custom Vim mappings** accepts a single Normal mode key mapped to a supported motion, edit, save, find or tree action. Insert mode accepts one or two characters mapped to Escape. Import reads supported mappings once, skips other lines and never executes Vimscript. Examples follow.
@@ -66,7 +81,7 @@ nnoremap <Space> :NERDTreeToggle<CR>
 inoremap jk <Esc>
 ```
 
-For plugins or full Vim configuration choose the terminal editor. Run `xcrun swiftc -swift-version 6 mac/Vim.swift tests/VimTests.swift -o .build/vim-test && .build/vim-test` to exercise native editing and mapping behavior.
+For plugins, shell commands or full Vim configuration choose the terminal editor. Run `python3 tests/embedded_vim.py` to exercise motions, partial commands, Unicode and the save bridge. Run `xcrun swiftc -swift-version 6 mac/Vim.swift tests/VimTests.swift -o .build/vim-test && .build/vim-test` to exercise native editing and mapping behavior.
 
 ## Inline feedback
 

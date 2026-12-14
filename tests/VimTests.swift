@@ -44,6 +44,15 @@ struct VimTests {
         precondition(input.string == "rk\nlast\nfirst\n")
         if case .files = vim.handle(" ", in: input, mappings: mappings) { }
         else { preconditionFailure("Tree mapping") }
-        print("Vim motion, Unicode, custom mappings, editing, yank, visual, undo and redo passed")
+        input.string = String(repeating: "line\n", count: 80)
+        keys("gg5")
+        _ = vim.handle("<C-d>", in: input, mappings: mappings)
+        precondition(input.selectedRange().location == 25)
+        _ = vim.handle("<C-u>", in: input, mappings: mappings)
+        precondition(input.selectedRange().location == 0)
+        keys(":wq")
+        if case .writeQuit = vim.handle("<CR>", in: input, mappings: mappings) { }
+        else { preconditionFailure("Write and quit") }
+        print("Vim paging, Ex commands, Unicode, mappings, editing, yank, visual, undo and redo passed")
     }
 }

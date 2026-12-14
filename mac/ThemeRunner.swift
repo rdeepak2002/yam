@@ -18,19 +18,22 @@ struct ThemeScript: Codable, Equatable {
             return ThemeScript(path: url.path, digest: ThemePackage.digest(data))
         }
         guard url.pathExtension == "yam" else { throw ProjectError("Select a .yam package or .py script up to 64 KiB.") }
-        let package = try ThemePackage(data)
+        return try install(ThemePackage(data))
+    }
+
+    @MainActor static func install(_ package: ThemePackage) throws -> ThemeScript? {
         let source = package.publisher
         let alert = NSAlert()
-        alert.messageText = "Follow \(source.repository) on GitHub?"
-        alert.informativeText = "YAM checks for updates on launch while this theme is active. Verify this publisher key with the author first.\n\n" + source.publicKey.base64EncodedString()
-        alert.addButton(withTitle: "Follow Theme")
+        alert.messageText = "Install \(source.repository) · Release \(package.release)?"
+        alert.informativeText = "Automatic updates are off. Verify the signing key with the author before trusting this publisher.\n\n" + source.publicKey.base64EncodedString()
+        alert.addButton(withTitle: "Install Theme")
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return nil }
         let file = Paths.root.appending(path: "source-" + source.cacheName)
         if let prior = try? ThemePackage(ThemePackage.read(file), pinned: source), prior.release > package.release {
             throw ProjectError("You already have a newer release from this publisher.")
         }
-        try data.write(to: file, options: .atomic)
+        try package.bytes.write(to: file, options: .atomic)
         return ThemeScript(path: file.path, digest: "", publisher: source)
     }
 
@@ -48,27 +51,35 @@ struct ThemeScript: Codable, Equatable {
 
 private struct ThemeInput: Encodable, Equatable {
     struct Agent: Encodable, Equatable {
-        let id, name: String
+        let id, name, tab, activity: String
         let attention: Bool
     }
+    let turn, spaceIndex: Int
     var action: String?
     let dark: Bool
     let space, tab, focus: String
     let tabs, panes: Int
     let agents: [Agent]
 
-    @MainActor init(_ workspace: Workspace, _ state: WorkspaceSnapshot) {
-        dark = ThemeStore.shared.dark
+    @MainActor init(_ workspace: Workspace, _ state: WorkspaceSnapshot, activity: [String: String], turn: Int) {
+        dark = ThemeStore.shared.systemDark
         space = state.active
         tab = state.tab.id
         focus = state.pane.id
         tabs = state.space.tabs.count
-        let leaves = state.space.tabs.flatMap { $0.root.leaves }
-        panes = leaves.count
-        agents = leaves.compactMap { pane in
-            guard let name = workspace.agents[pane.id] else { return nil }
-            return Agent(id: pane.id, name: name, attention: !pane.message.isEmpty)
+        spaceIndex = state.spaces.firstIndex { $0.id == state.active } ?? 0
+        panes = state.space.tabs.reduce(0) { $0 + $1.root.leaves.count }
+        agents = state.space.tabs.flatMap { tab in
+            tab.root.leaves.compactMap { pane -> Agent? in
+                guard let name = workspace.agents[pane.id] else { return nil }
+                let pending = !pane.message.isEmpty
+                let event = pane.message.contains("finished") ? "done" : "waiting"
+                return Agent(id: pane.id, name: name, tab: tab.id,
+                             activity: pending ? event : activity[pane.id] ?? "idle", attention: pending)
+            }
         }
+        self.turn = agents.contains { $0.tab == state.tab.id &&
+            !["idle", "done", "waiting"].contains($0.activity) } ? turn : 0
     }
 }
 
@@ -88,6 +99,11 @@ final class ThemeRunner {
     private var candidate: ThemePackage?
     private var payloadURL: URL?
     private(set) var status: String?
+    private(set) var checking = false
+    private var sampling: Task<Void, Never>?
+    private var activity = [String: String]()
+    private var turn = 0
+    private var updateTask: Task<Void, Never>?
 
     private var input: FileHandle?
     private var timeout: Task<Void, Never>?
@@ -98,7 +114,7 @@ final class ThemeRunner {
     func refresh(_ workspace: Workspace) {
         guard let state = workspace.state else { return }
         self.workspace = workspace
-        var desired = workspace.settings.theme?.script
+        var desired = workspace.settings.theme?.active
         if desired?.path == "builtin:skyport" { desired = .whisker }
         if desired != script {
             stop()
@@ -114,32 +130,74 @@ final class ThemeRunner {
                     try self.launch(desired, package)
                     self.refresh(workspace)
                     guard let package else { return }
-                    self.status = "Release \(package.release) · Checking GitHub…"
-                    let update = try await package.publisher.latest(after: package.release)
-                    guard !Task.isCancelled else { return }
-                    self.status = "Release \(package.release) · Up to date"
-                    if let update {
-                        self.endProcess()
-                        self.candidate = update
-                        try self.launch(desired, update)
-                        self.refresh(workspace)
-                    }
+                    self.status = "Release \(package.release)"
+                    if workspace.settings.theme?.autoUpdate == true { self.update() }
                 } catch {
                     guard !Task.isCancelled, let self else { return }
-                    if let package = self.installed, self.process != nil, self.candidate == nil {
-                        self.status = "Release \(package.release) · Couldn’t check for updates"
-                    } else {
-                        self.fail(error.localizedDescription)
-                    }
+                    self.fail(error.localizedDescription)
                 }
             }
         }
         guard process != nil else { return }
-        let new = ThemeInput(workspace, state)
+        if workspace.agents.isEmpty {
+            sampling?.cancel()
+            sampling = nil
+            activity.removeAll()
+        } else if sampling == nil {
+            sampling = Task { [weak self] in
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: .milliseconds(1500)) } catch { return }
+                    guard let self, let workspace = self.workspace else { return }
+                    guard !self.suspended, let state = workspace.state else { continue }
+                    // Only category names leave the host, never terminal text.
+                    self.activity = Dictionary(uniqueKeysWithValues: state.tab.root.leaves.compactMap { pane in
+                        guard workspace.agents[pane.id] != nil,
+                              let text = (workspace.views[pane.id] as? TerminalView)?.visibleText() else { return nil }
+                        return (pane.id, ThemeActivity.category(text))
+                    })
+                    self.turn += 1
+                    self.refresh(workspace)
+                }
+            }
+        }
+        let new = ThemeInput(workspace, state, activity: activity, turn: turn)
         guard new != previous else { return }
         previous = new
         pending = new
         submit()
+    }
+
+    func update() {
+        guard let package = installed, let script, let cache = script.cache, !checking, candidate == nil else { return }
+        checking = true
+        let version = "Release \(package.release)"
+        status = version + " · Checking GitHub…"
+        updateTask = Task { [weak self] in
+            defer { if !Task.isCancelled { self?.checking = false } }
+            do {
+                let stamp = cache.appendingPathExtension("etag")
+                let record = try? String(contentsOf: stamp, encoding: .utf8).components(separatedBy: "\n")
+                let digest = ThemePackage.digest(package.bytes)
+                let tag = record?.first == digest && record?.count == 2 ? record?.last : nil
+                let result = try await ThemePublisher.download(package.publisher.repository, pinned: package.publisher, tag: tag)
+                guard !Task.isCancelled, let self, let workspace = self.workspace else { return }
+                if let result, result.release > package.release {
+                    self.endProcess()
+                    self.candidate = result
+                    try self.launch(script, result)
+                    self.refresh(workspace)
+                } else {
+                    if let result, result.bytes == package.bytes, let tag = result.tag {
+                        try? (digest + "\n" + tag).write(to: stamp, atomically: true, encoding: .utf8)
+                    }
+                    self.status = version + " · Up to date"
+                }
+            } catch {
+                guard !Task.isCancelled, let self else { return }
+                if self.candidate != nil { self.fail(error.localizedDescription) }
+                else { self.status = version + " · " + error.localizedDescription }
+            }
+        }
     }
 
     func action(_ id: String) {
@@ -150,6 +208,13 @@ final class ThemeRunner {
     }
 
     func stop() {
+        sampling?.cancel()
+        sampling = nil
+        activity.removeAll()
+        turn = 0
+        updateTask?.cancel()
+        updateTask = nil
+        checking = false
         loadTask?.cancel()
         loadTask = nil
         installed = nil
@@ -258,6 +323,10 @@ final class ThemeRunner {
                 let next = try AnimatedScene(data)
                 if let candidate, let cache = script?.cache {
                     try candidate.bytes.write(to: cache, options: .atomic)
+                    if let tag = candidate.tag {
+                        let record = ThemePackage.digest(candidate.bytes) + "\n" + tag
+                        try? record.write(to: cache.appendingPathExtension("etag"), atomically: true, encoding: .utf8)
+                    }
                     installed = candidate
                     self.candidate = nil
                     status = "Release \(candidate.release) · Updated"

@@ -18,6 +18,16 @@ struct Theme: Equatable, Codable {
     var style: Style = .intellij
     var appearance: Appearance = .light
     var script: ThemeScript?
+    var autoUpdate: Bool?
+    var useCustom: Bool?
+    var active: ThemeScript? { useCustom == false ? nil : script }
+    var baseStyle: Style { active == nil ? style : .intellij }
+
+    mutating func select(_ next: ThemeScript?) {
+        if script != next { autoUpdate = false }
+        script = next
+        useCustom = next != nil
+    }
 }
 
 extension Palette {
@@ -35,15 +45,34 @@ final class ThemeStore {
     static let shared = ThemeStore()
     private(set) var style = Style.intellij
     private(set) var dark = true
+    private(set) var systemDark = true
+    private(set) var opacity = 1.0
+    private(set) var font: String?
+    private(set) var monospace: String?
+
+    private static func installed(_ name: String?, fixed: Bool = false) -> String? {
+        guard let name, name.range(of: #"\A[A-Za-z0-9 ._-]{1,72}\z"#, options: .regularExpression) != nil,
+              let font = NSFont(name: name, size: 13), !fixed || font.isFixedPitch else { return nil }
+        return name
+    }
     private(set) var palette = Palette.builtIn(.intellij, dark: true)
 
     func apply(_ theme: Theme, to workspace: Workspace) {
-        let night = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        let base = Palette.builtIn(theme.style, dark: night)
-        let next = workspace.themeRunner.scene?.data.applying(to: base) ?? base
-        guard next != palette || style != theme.style || dark != night else { return }
-        style = theme.style
+        let data = workspace.themeRunner.scene?.data
+        systemDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let night = data?.appearance == "dark" || (data?.appearance != "light" && systemDark)
+        let base = Palette.builtIn(theme.baseStyle, dark: night)
+        let next = data?.applying(to: base) ?? base
+        let alpha = data?.wallpaper == nil ? 1 : max(0.35, min(1, data?.opacity ?? 0.8))
+        let face = Self.installed(data?.font)
+        let code = Self.installed(data?.monospace, fixed: true)
+        guard next != palette || style != theme.baseStyle || dark != night ||
+              alpha != opacity || face != font || code != monospace else { return }
+        style = theme.baseStyle
         dark = night
+        opacity = alpha
+        font = face
+        monospace = code
         palette = next
         workspace.window?.backgroundColor = NSColor(Ink.chrome)
         if workspace.state != nil { TerminalEngine.shared.reload() }
@@ -57,6 +86,7 @@ final class ThemeStore {
 
 struct ThemePreferences: View {
     @ObservedObject var workspace: Workspace
+    @State private var installing = false
     private var theme: Binding<Theme> {
         Binding(get: { workspace.settings.theme ?? Theme() }, set: { workspace.settings.theme = $0 })
     }
@@ -68,49 +98,68 @@ struct ThemePreferences: View {
             HStack(spacing: 12) {
                 ForEach(Style.allCases, id: \.self) { style in
                     Button {
-                        theme.wrappedValue = Theme(style: style, appearance: theme.wrappedValue.appearance)
+                        var next = theme.wrappedValue
+                        next.useCustom = false
+                        next.style = style
+                        theme.wrappedValue = next
                     } label: {
                         preview(style)
                     }.buttonStyle(.plain).accessibilityLabel(style.rawValue)
                 }
+                Button {
+                    theme.wrappedValue.select(theme.wrappedValue.script ?? .whisker)
+                } label: { preview(nil) }.buttonStyle(.plain).accessibilityLabel("Custom")
             }
-            Divider()
-            HStack {
-                Text("Custom theme").fontWeight(.medium)
-                Spacer()
-                Button("Off") { theme.wrappedValue.script = nil }
-                    .disabled(theme.wrappedValue.script == nil)
-                Button("Whisker Quest") { theme.wrappedValue.script = .whisker }
-                    .disabled(theme.wrappedValue.script == .whisker)
-                Button("Choose Theme…") {
-                    do { if let script = try ThemeScript.choose() { theme.wrappedValue.script = script } }
-                    catch { workspace.error = error.localizedDescription }
-                }
-            }
-            Link(destination: URL(string: "https://github.com/rdeepak2002/yam/blob/main/docs/themes.md")!) {
-                Label("Create a theme", systemImage: "arrow.up.right.square")
-            }.help("Read the theme guide and example on GitHub")
-            if let issue = workspace.themeRunner.issue, theme.wrappedValue.script != nil {
-                Text(issue).foregroundStyle(Ink.amber).fixedSize(horizontal: false, vertical: true)
-            } else if let script = theme.wrappedValue.script {
+            if theme.wrappedValue.active != nil {
+                Divider()
                 HStack {
-                    Label(script.name, systemImage: "sparkles").help(script.publisher?.repository ?? script.path)
-                    if let status = workspace.themeRunner.status { Text(status).foregroundStyle(Ink.muted) }
+                    Text("Custom theme").fontWeight(.medium)
+                    Spacer()
+                    Button("Whisker Quest") { theme.wrappedValue.select(.whisker) }
+                        .disabled(theme.wrappedValue.script == .whisker)
+                    Button("Add from GitHub…") { installing = true }
+                        .sheet(isPresented: $installing) {
+                            ThemeInstaller { script in theme.wrappedValue.select(script) }
+                        }
+                }
+                Link(destination: URL(string: "https://github.com/rdeepak2002/yam/blob/main/docs/themes.md")!) {
+                    Label("Create a theme", systemImage: "arrow.up.right.square")
+                }.help("Read the theme guide and example on GitHub")
+                if let issue = workspace.themeRunner.issue, theme.wrappedValue.script != nil {
+                    Text(issue).foregroundStyle(Ink.amber).fixedSize(horizontal: false, vertical: true)
+                } else if let script = theme.wrappedValue.script {
+                    HStack {
+                        Label(script.name, systemImage: "sparkles").help(script.publisher?.repository ?? script.path)
+                        Spacer()
+                        if script.publisher != nil {
+                            Toggle("Auto-update on launch", isOn: Binding(get: { theme.wrappedValue.autoUpdate == true },
+                                   set: { theme.wrappedValue.autoUpdate = $0 }))
+                            Button("Update") { workspace.themeRunner.update() }
+                                .disabled(workspace.themeRunner.checking || workspace.themeRunner.status == nil)
+                        }
+                    }
+                    if let status = workspace.themeRunner.status {
+                        Text(status).fixedSize(horizontal: false, vertical: true).foregroundStyle(Ink.muted).font(.callout)
+                    }
                 }
             }
-            Text("System follows your Mac. Changes apply to YAM, the built-in editor and running terminals. Embedded apps keep their own appearance.")
+            Text(theme.wrappedValue.active == nil
+                 ? "System follows your Mac. Changes apply to YAM, the built-in editor and running terminals. Embedded apps keep their own appearance."
+                 : "Custom themes may use a fixed palette. Whisker Quest uses the same night colors in Light and Dark.")
                 .foregroundStyle(Ink.muted).font(.callout).fixedSize(horizontal: false, vertical: true)
         }.padding(6)
     }
 
-    private func preview(_ style: Style) -> some View {
-        let palette = Palette.builtIn(style, dark: ThemeStore.shared.dark)
-        let selected = style == theme.wrappedValue.style
+    private func preview(_ style: Style?) -> some View {
+        let store = ThemeStore.shared
+        let custom = theme.wrappedValue.active != nil
+        let selected = custom ? style == nil : style == theme.wrappedValue.style
+        let palette = style.map { Palette.builtIn($0, dark: store.systemDark) } ?? (custom ? store.palette : .builtIn(.intellij, dark: true))
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 4) {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(selected ? Ink.accent : Ink.muted)
-                Text(style.rawValue).fontWeight(.medium)
+                Text(style?.rawValue ?? "Custom").fontWeight(.medium)
             }
             VStack(alignment: .leading, spacing: 0) {
                 Text("  mixer.rs  ").padding(.vertical, 4)
@@ -125,5 +174,48 @@ struct ThemePreferences: View {
                 .padding(6).background(Color(hex: palette.chrome), in: RoundedRectangle(cornerRadius: 5))
         }.padding(10).contentShape(Rectangle())
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? Ink.blue : Ink.border, lineWidth: selected ? 2 : 1))
+    }
+}
+
+private struct ThemeInstaller: View {
+    let install: (ThemeScript) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var link = ""
+    @State private var error: String?
+    @State private var task: Task<Void, Never>?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Add a custom theme").font(.title2.bold())
+            Text("Paste a public GitHub repository link. YAM checks the signed theme.yam on its main branch.")
+                .fixedSize(horizontal: false, vertical: true)
+            TextField("https://github.com/owner/theme", text: $link)
+                .textFieldStyle(.roundedBorder).disabled(task != nil)
+            if let error { Text(error).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
+            HStack {
+                Button("Open Local File…") {
+                    do { apply(try ThemeScript.choose()) }
+                    catch { self.error = error.localizedDescription }
+                }.disabled(task != nil)
+                Spacer()
+                if task != nil { ProgressView().controlSize(.small) }
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Check Theme") {
+                    error = nil
+                    task = Task {
+                        defer { task = nil }
+                        do {
+                            guard let package = try await ThemePublisher.download(link) else { return }
+                            try Task.checkCancellation()
+                            apply(try ThemeScript.install(package))
+                        } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+                    }
+                }.keyboardShortcut(.defaultAction).disabled(link.isEmpty || task != nil)
+            }
+        }.frame(width: 438).padding(24).onDisappear { task?.cancel() }
+    }
+
+    private func apply(_ script: ThemeScript?) {
+        if let script { install(script); dismiss() }
     }
 }
