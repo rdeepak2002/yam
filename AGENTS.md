@@ -10,6 +10,9 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ### Current release checks
 
+- [x] Verified overlap refusal, reconnect, moved-document recovery text, fixed-size margins, drag release outside the image, shortcut precedence and nested split restoration. Local and SSH shells each opened a real test app through the agent bridge twice and received one local pane. See [window checks](docs/window-tests.md) and [reattachment measurements](docs/performance.md).
+- [x] Closed readers no longer panic `yam inspect` or `yam list`. Exercise this with `tests/sessions.py`. Include `WindowProjectionTests.swift` when changing the AppKit capture or pointer path.
+
 - [x] In the built-in editor, verified a block cursor and half-page moves 1 → 19 → 1, then saved through :wq and verified contents on disk. Use `python3 tests/embedded_vim.py` for partial commands and text objects. Plugin configuration still belongs in a terminal.
 - [x] Release 2 of Whisker Quest passed signature, missing repository, isolation, appearance, wave and multi-agent tests. Checked GitHub source verification, manual Update, VS Code → Custom, scenery and Dim in the app. Automatic checks are off by default. The mobile preview showed two live test panes in device light and dark modes.
 

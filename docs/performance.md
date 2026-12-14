@@ -16,6 +16,8 @@ One paired run on an Apple M1 Pro, macOS 26.5.2, 1300 × 810 pt at 2×. Release 
 
 ## Repeat the comparison
 
+For a reattachment check, alternate between a fixed-size app pane and a selector tab 30 times. In a debug build on macOS 26.5.2 the host had 25 open file descriptors while attached both before and after the run. Samples every five cycles on the other tab all had 19. Attached resident memory changed from 128,224 to 132,752 KiB. The image returned after the last switch. These short samples check stream teardown and reconnection. Longer runs and multiple displays still need measurement.
+
 1. Use `YAM_BUILD_DIR=.build/profile bash scripts/build.sh release` on each revision. Run its executable with a separate temporary `YAM_HOME`, the same screen scale, one shell, and the same window bounds. Use that home for CLI commands as well. Finish onboarding before profiling.
 2. Record `ps -p "$pid" -o time= -o rss=` at the start and end of each interval. Divide the difference in CPU seconds by elapsed wall seconds and multiply by 100 for percent of one core. Divide RSS in KiB by 1024. These are YAM GUI process measurements. Helper, shell and Calculator processes are excluded.
 3. Start `sample "$pid" 5 2 -file ".build/After-$task.sample"` in parallel. Use the names `idle`, `typing`, `resize`, `live` and `restore`. For typing and resize start 200 ms in and space commands evenly over 4.3 seconds.

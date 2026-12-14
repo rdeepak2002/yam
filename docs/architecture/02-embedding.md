@@ -31,6 +31,12 @@ YAM checks the relative order of the two windows on attach and after interaction
 
 ### Window identity
 
+Before using Accessibility to move or close a window, match its process and bounds. A title can distinguish two matches only if it picks a single window. With indistinguishable candidates YAM asks the user to separate them. On relaunch, prefer the most recently observed document URL over the initial launch file. A missing file requires a new selection. Full bracketed paths in Blender titles also identify projects when Accessibility omits the file URL.
+
+The capture layer and pointer routing use the same `WindowProjection`. AppKit coordinates are in points with a bottom-left origin. The window server measures down from the primary display's top edge. Only capture resolution changes with backing density. Recompute it when the backing properties change, even if the view size stays constant. If a stream fails to deliver its first frame within eight seconds, offer reconnect and source selection.
+
+Each pressed mouse button owns its drag until release or suspension. Ignore a press on a margin or resize edge and ignore its subsequent drag and release. Forward releases for accepted presses outside the visible image. When a panel goes away, release any buttons already sent to the still-valid source.
+
 The picker records the process launch time when available, PID, bundle ID and window number. Labels disambiguate repeated titles with the window position or Chrome tab number. Those hints never drive attachment. A targeted on-screen lookup can miss hidden windows. Check the full window list for the same ID and process before attempting recovery. Some command-line GUI apps have no bundle ID. Normalize an empty identifier and a missing one only for live matching. A closed unbundled source needs reattachment. Never use its display name as an instruction to execute a program. Closing resources that YAM created requires a separate ownership record.
 
 ### Chrome identity and rendering

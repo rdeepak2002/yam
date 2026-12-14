@@ -120,7 +120,7 @@ final class WindowPlacement {
         return url.absoluteString
     }
 
-    init?(_ source: WindowSource) {
+    init?(_ source: WindowSource) throws {
         guard AXIsProcessTrusted(), let frame = source.frame, source.owner != nil else { return nil }
         let app = AXUIElementCreateApplication(source.pid)
         AXUIElementSetMessagingTimeout(app, 0.25)
@@ -137,6 +137,9 @@ final class WindowPlacement {
                 var title: CFTypeRef?
                 AXUIElementCopyAttributeValue(window, kAXTitleAttribute as CFString, &title)
                 return title as? String == source.title
+            }
+            guard candidates.count == 1 else {
+                throw AttachError(reason: "These \(source.application) windows overlap. Move one window aside, then reconnect.")
             }
         }
         guard candidates.count == 1, let target = candidates.first else { return nil }
@@ -245,8 +248,7 @@ final class WindowPlacement {
         guard let window = view.window, let primary = NSScreen.screens.first,
               view.bounds.width > 100, view.bounds.height > 60 else { return }
         let screen = window.convertToScreen(view.convert(view.bounds, to: nil))
-        let target = CGRect(x: screen.minX.rounded(), y: (primary.frame.height - screen.maxY).rounded(),
-                            width: screen.width.rounded(), height: screen.height.rounded())
+        let target = WindowProjection.screenFrame(screen, primary: primary.frame)
         guard request != target, parking == nil else { return }
         request = target
         if let actual = Self.frame(of: element), actual.size == target.size {
@@ -261,8 +263,7 @@ final class WindowPlacement {
         if let rect = applied {
             // The pane may be at a screen edge or part of a nested split
             // whose aggregate minimum is larger than the workspace.
-            let outer = CGRect(x: window.frame.minX, y: primary.frame.height - window.frame.maxY,
-                               width: window.frame.width, height: window.frame.height).insetBy(dx: 6, dy: 6)
+            let outer = WindowProjection.screenFrame(window.frame, primary: primary.frame).insetBy(dx: 6, dy: 6)
             var centered = CGPoint(
                 x: max(outer.minX, min(outer.maxX - rect.width, (target.midX - rect.width / 2).rounded())),
                 y: max(outer.minY, min(outer.maxY - rect.height, (target.midY - rect.height / 2).rounded())))

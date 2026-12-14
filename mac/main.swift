@@ -94,6 +94,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         positionControls()
     }
     func windowDidEndLiveResize(_ notification: Notification) { windowDidMove(notification) }
+    func windowDidChangeScreen(_ notification: Notification) { windowDidMove(notification) }
     @objc private func activeAppChanged(_ notification: Notification) { workspace.updateOrder() }
     func windowDidEnterFullScreen(_ notification: Notification) {
         workspace.updateOrder()

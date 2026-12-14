@@ -14,7 +14,7 @@ final class WindowInput {
     static var supported: Bool { setLocalPoint != nil }
     private(set) var lastPoint: CGPoint?
     private var firstDrag: CGPoint?
-    private var heldButton: CGEvent?
+    private var heldButtons = [Int64: CGEvent]()
     private var initialMotion: Task<Void, Never>?
     private var latest: CGEvent?
 
@@ -122,9 +122,10 @@ final class WindowInput {
         // AppKit may otherwise discard intermediate movement while the
         // host waits for native focus, especially for fast forwarded drags.
         if event.type == .leftMouseDragged { event.flags.insert(.maskNonCoalesced) }
+        let button = event.getIntegerValueField(.mouseEventButtonNumber)
         switch event.type {
         case .leftMouseDown:
-            heldButton = event
+            heldButtons[button] = event
             firstDrag = source.bundle == "org.blenderfoundation.blender" ? event.location : nil
         case .leftMouseDragged:
             if let start = firstDrag {
@@ -146,12 +147,12 @@ final class WindowInput {
                     lead.postToPid(source.pid)
                 }
             }
-            heldButton = event
+            heldButtons[button] = event
         case .rightMouseDown, .rightMouseDragged, .otherMouseDown, .otherMouseDragged:
-            heldButton = event
+            heldButtons[button] = event
         case .leftMouseUp, .rightMouseUp, .otherMouseUp:
-            heldButton = nil
-            firstDrag = nil
+            heldButtons[button] = nil
+            if event.type == .leftMouseUp { firstDrag = nil }
         default: break
         }
         event.postToPid(source.pid)
@@ -163,13 +164,16 @@ final class WindowInput {
         latest = nil
         lastPoint = nil
         firstDrag = nil
-        defer { heldButton = nil }
-        guard let source, let up = heldButton?.copy(), source.frame != nil, source.owner != nil else { return }
-        switch up.type {
-        case .rightMouseDown, .rightMouseDragged: up.type = .rightMouseUp
-        case .otherMouseDown, .otherMouseDragged: up.type = .otherMouseUp
-        default: up.type = .leftMouseUp
+        defer { heldButtons.removeAll() }
+        guard !heldButtons.isEmpty, let source, source.frame != nil, source.owner != nil else { return }
+        for held in heldButtons.values {
+            guard let up = held.copy() else { continue }
+            switch up.type {
+            case .rightMouseDown, .rightMouseDragged: up.type = .rightMouseUp
+            case .otherMouseDown, .otherMouseDragged: up.type = .otherMouseUp
+            default: up.type = .leftMouseUp
+            }
+            up.postToPid(source.pid)
         }
-        up.postToPid(source.pid)
     }
 }

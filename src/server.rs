@@ -239,21 +239,6 @@ pub fn submit(root: &Path, args: &[String]) -> Result<Value> {
     Ok(response)
 }
 
-pub fn client(root: &Path, args: &[String]) -> Result<()> {
-    let response = submit(root, args)?;
-    if matches!(
-        Request::try_parse_from(std::iter::once("yam".to_string()).chain(args.iter().cloned()))?
-            .command,
-        crate::workspace::Action::List
-    ) {
-        println!("{}", serde_json::to_string_pretty(&response["state"])?);
-    } else {
-        let state: Workspace = serde_json::from_value(response["state"].clone())?;
-        println!("{}", state.selected().id);
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

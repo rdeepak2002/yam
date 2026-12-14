@@ -37,9 +37,11 @@ final class EmbeddedWindow: NSView {
     private let retry = NSButton(title: "Reconnect", target: nil, action: nil)
     private let choose = NSButton(title: "Choose Window or Tab…", target: nil, action: nil)
     private var stream: SCStream?
+    private var capturePixels = CGSize.zero
     private var sink: FrameSink?
     private var operation: Task<Void, Never>?
     private var check: Task<Void, Never>?
+    private var firstFrameTimeout: Task<Void, Never>?
     private var generation = UUID()
     private let chrome: ChromePane
     private var sourceRect: CGRect = .zero {
@@ -47,6 +49,7 @@ final class EmbeddedWindow: NSView {
     }
     private var placement: WindowPlacement?
     private let input = WindowInput()
+    private var gesture = WindowGesture()
     private var routing = false
     private var orderCheck: Task<Void, Never>?
     private var queued = [CGEvent]()
@@ -106,17 +109,20 @@ final class EmbeddedWindow: NSView {
         scheduleFit()
     }
 
-    private var imageScale: CGFloat {
-        min(1, bounds.width / max(sourceRect.width, 1), bounds.height / max(sourceRect.height, 1))
+    private var projection: WindowProjection {
+        WindowProjection(source: sourceRect, bounds: bounds)
     }
 
     private func updateDisplayFrame() {
-        let width = sourceRect.width * imageScale
-        let height = sourceRect.height * imageScale
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        display.frame = CGRect(x: bounds.midX - width / 2, y: bounds.midY - height / 2, width: width, height: height)
+        display.frame = projection.viewport
         CATransaction.commit()
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        alignCapture(to: sourceRect)
     }
 
     private func scheduleFit() {
@@ -221,9 +227,10 @@ final class EmbeddedWindow: NSView {
         let token = generation
         operation = Task { [weak self] in
             guard let self else { return }
+            var resolved = false
             do {
                 if isDriveHelper, let source {
-                    guard let live = WindowPlacement(source) else {
+                    guard let live = try WindowPlacement(source) else {
                         throw AttachError(reason: "This Google Drive background window has no visible content. To work in Drive, choose an open Chrome tab or a Finder window.")
                     }
                     placement = live
@@ -263,6 +270,7 @@ final class EmbeddedWindow: NSView {
                     persist(current)
                 }
                 guard let source else { throw AttachError(reason: "Choose an application window.") }
+                resolved = true
                 let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
                 guard generation == token, !Task.isCancelled else { return }
                 guard let target = content.windows.first(where: {
@@ -271,14 +279,15 @@ final class EmbeddedWindow: NSView {
                 }) else {
                     throw AttachError(reason: "The original window is unavailable. Choose another window from Attach to Workspace.")
                 }
+                if placement == nil { placement = try WindowPlacement(source) }
                 if source.tabID != nil {
                     var current = source
                     try chrome.connect(&current, reconnectTunnel: needsNavigation)
                     needsNavigation = false
                     if current.tabID != source.tabID { persist(current) }
                 }
-                if placement == nil { placement = WindowPlacement(source) }
                 if placement == nil && !target.isOnScreen && source.tabID == nil {
+                    _ = try ApplicationSource.savedFile(source, launch: pane.launch)
                     throw AttachError(reason: "\(source.application) has no visible window to display. Open the window first or choose another source.")
                 }
                 workspace?.updateOrder()
@@ -290,10 +299,13 @@ final class EmbeddedWindow: NSView {
                 // frames after a fit. Use the bounds the app just accepted.
                 sourceRect = placement?.applied ?? source.frame ?? target.frame
                 let filter = SCContentFilter(desktopIndependentWindow: target)
-                let config = configuration(sourceRect, density: CGFloat(filter.pointPixelScale))
+                let density = window?.backingScaleFactor ?? CGFloat(filter.pointPixelScale)
+                let config = configuration(WindowProjection.pixels(for: sourceRect.size, density: density))
                 let sink = FrameSink(renderer: display.sampleBufferRenderer, firstFrame: { [weak self] in
                     DispatchQueue.main.async {
                         guard let self, self.generation == token else { return }
+                        self.firstFrameTimeout?.cancel()
+                        self.firstFrameTimeout = nil
                         self.show("", canRetry: false)
                         if self.source?.tabID != nil, self.workspace?.takeAddressFocus(self.pane.id) == true,
                            self.window?.firstResponder === self {
@@ -317,6 +329,14 @@ final class EmbeddedWindow: NSView {
                 try active.addStreamOutput(sink, type: .screen, sampleHandlerQueue: DispatchQueue(label: "dev.yam.capture.\(pane.id)"))
                 self.sink = sink
                 self.stream = active
+                // A protected or paused source may never emit a first frame
+                // or report an error. Leave a way to pick another window.
+                firstFrameTimeout = Task { [weak self] in
+                    do { try await Task.sleep(for: .seconds(8)) } catch { return }
+                    guard let self, generation == token else { return }
+                    suspend()
+                    show("No live picture from \(source.application). Check that the window is visible and allows screen capture.", canRetry: true)
+                }
                 try await active.startCapture()
                 guard generation == token, !Task.isCancelled else {
                     try? await active.stopCapture()
@@ -327,8 +347,10 @@ final class EmbeddedWindow: NSView {
                 guard generation == token else { return }
                 // Immediately after quit a closing window can still appear in
                 // the shareable list but disappear before the first frame.
-                let vanished = source.map { $0.frame == nil } ?? false
-                if stream != nil || (vanished && !isDriveHelper) {
+                // A failure to resolve a saved document needs its own message.
+                // A stale window ID is expected in that case.
+                let vanished = resolved && source?.frame == nil
+                if stream != nil || vanished {
                     recover(vanished ? "The previous window closed." : "Waiting for the first live frame.")
                 } else {
                     suspend()
@@ -406,8 +428,15 @@ final class EmbeddedWindow: NSView {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(650))
                 guard !Task.isCancelled, let self else { return }
-                if placement == nil { placement = WindowPlacement(source) }
-                guard let current = source.frame else {
+                if placement == nil {
+                    do { placement = try WindowPlacement(source) }
+                    catch {
+                        suspend()
+                        show(error.localizedDescription, canRetry: true)
+                        return
+                    }
+                }
+                guard let current = source.frame, source.owner != nil else {
                     recover("The original window closed.")
                     return
                 }
@@ -426,11 +455,11 @@ final class EmbeddedWindow: NSView {
         }
     }
 
-    private func configuration(_ frame: CGRect, density: CGFloat) -> SCStreamConfiguration {
+    private func configuration(_ pixels: CGSize) -> SCStreamConfiguration {
         let config = SCStreamConfiguration()
-        let scale = min(density, 2560 / max(1, frame.width))
-        config.width = max(2, Int(frame.width * scale))
-        config.height = max(2, Int(frame.height * scale))
+        capturePixels = pixels
+        config.width = Int(pixels.width)
+        config.height = Int(pixels.height)
         config.pixelFormat = kCVPixelFormatType_32BGRA
         config.minimumFrameInterval = CMTime(value: 1, timescale: 60)
         config.queueDepth = 3
@@ -440,10 +469,11 @@ final class EmbeddedWindow: NSView {
     }
 
     private func alignCapture(to frame: CGRect) {
-        let resized = frame.size != sourceRect.size
         sourceRect = frame
-        guard resized, let stream, let window else { return }
-        let config = configuration(frame, density: window.backingScaleFactor)
+        guard let stream, let window else { return }
+        let pixels = WindowProjection.pixels(for: frame.size, density: window.backingScaleFactor)
+        guard pixels != capturePixels else { return }
+        let config = configuration(pixels)
         let token = generation
         stream.updateConfiguration(config) { [weak self] error in
             if error != nil {
@@ -454,6 +484,7 @@ final class EmbeddedWindow: NSView {
 
     private func suspend() {
         orderCheck?.cancel()
+        gesture = WindowGesture()
         input.cancel(source)
         queued.removeAll()
         routing = false
@@ -461,6 +492,8 @@ final class EmbeddedWindow: NSView {
         fitTask?.cancel()
         operation?.cancel()
         check?.cancel()
+        firstFrameTimeout?.cancel()
+        firstFrameTimeout = nil
         if let active = stream { active.stopCapture(completionHandler: { _ in }) }
         stream = nil
         sink = nil
@@ -495,15 +528,11 @@ final class EmbeddedWindow: NSView {
         guard let source, stream != nil, !display.isHidden, event.cgEvent != nil,
               sourceRect.width > 0, sourceRect.height > 0 else { return }
         let local = convert(event.locationInWindow, from: nil)
-        let scale = imageScale
-        guard scale > 0 else { return }
-        let point = CGPoint(x: sourceRect.midX + (local.x - bounds.midX) / scale,
-                            y: sourceRect.midY - (local.y - bounds.midY) / scale)
+        let button = event.type == .scrollWheel || event.type == .mouseMoved ? 0 : event.buttonNumber
+        guard let point = projection.point(local),
+              gesture.accepts(event.type, button: button, at: point, in: sourceRect) else { return }
         let down = [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type)
         if down {
-            guard sourceRect.contains(point) else { return }
-            guard point.x > sourceRect.minX + 4, point.x < sourceRect.maxX - 4,
-                  point.y > sourceRect.minY + 4, point.y < sourceRect.maxY - 4 else { return }
             window?.makeFirstResponder(self)
             guard WindowInput.supported else {
                 show("This macOS version requires native input. Use the pane gear to show the original window.", canRetry: true)
@@ -516,7 +545,6 @@ final class EmbeddedWindow: NSView {
             }
             beginInput(source)
         }
-        if event.type == .mouseMoved && !sourceRect.contains(point) { return }
         input.pointer(event, at: point, in: sourceRect, source: source) { forward($0, to: source) }
         if down || [.leftMouseUp, .rightMouseUp, .otherMouseUp].contains(event.type) {
             // A background source can order itself forward on mouse-up.

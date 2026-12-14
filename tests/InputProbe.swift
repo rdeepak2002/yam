@@ -14,12 +14,16 @@ final class Probe: NSView {
         bounds.fill()
         (key ? NSColor.systemGreen : NSColor.systemBlue).setFill()
         NSBezierPath(ovalIn: CGRect(x: point.x - 26, y: point.y - 26, width: 52, height: 52)).fill()
-        status.draw(at: .init(x: 12, y: 15), withAttributes: [.font: NSFont.systemFont(ofSize: 20)])
+        status.draw(at: .init(x: 12, y: 15), withAttributes: [
+            .font: NSFont.systemFont(ofSize: 20), .foregroundColor: NSColor.labelColor
+        ])
     }
 
     func record(_ event: NSEvent) {
         let p = event.locationInWindow
-        let message = "\(event.type.rawValue) \(Int(p.x)),\(Int(p.y)) \(String(describing: event.cgEvent?.location)) window \(event.windowNumber)"
+        let mouse = [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type)
+        let clicks = mouse ? " clicks \(event.clickCount)" : ""
+        let message = "\(event.type.rawValue) \(Int(p.x)),\(Int(p.y)) \(String(describing: event.cgEvent?.location)) window \(event.windowNumber)\(clicks)"
         FileHandle.standardOutput.write(Data((message + "\n").utf8))
     }
     func input(_ event: NSEvent) {
@@ -38,13 +42,15 @@ let app = NSApplication.shared
 app.setActivationPolicy(.regular)
 // The single-window test deliberately omits the minimize button. The twins
 // exercise per-window behavior when hiding the entire app would hide a sibling.
-let twins = CommandLine.arguments.contains("--twins")
+let overlap = CommandLine.arguments.contains("--overlap")
+let twins = overlap || CommandLine.arguments.contains("--twins")
 let windows = (0..<(twins ? 2 : 1)).map { index in
     var style: NSWindow.StyleMask = [.titled, .closable, .resizable]
     if twins { style.insert(.miniaturizable) }
     let view = Probe()
     view.key = index == 1
-    let win = NSWindow(contentRect: .init(x: 120 + 640 * index, y: 110, width: 600, height: 400),
+    if CommandLine.arguments.contains("--fixed") { style.remove(.resizable) }
+    let win = NSWindow(contentRect: .init(x: 120 + (overlap ? 0 : 640 * index), y: 110, width: 600, height: 400),
                        styleMask: style, backing: .buffered, defer: false)
     win.title = "YAM input test"
     win.contentView = view
@@ -54,7 +60,9 @@ let windows = (0..<(twins ? 2 : 1)).map { index in
     fflush(nil)
     return win
 }
-let monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown,.leftMouseUp,.leftMouseDragged,.scrollWheel,.keyDown,.rightMouseDown]) { e in
+let monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp, .leftMouseDragged,
+    .rightMouseDown, .rightMouseUp, .rightMouseDragged, .otherMouseDown, .otherMouseUp, .otherMouseDragged,
+    .scrollWheel, .keyDown, .keyUp, .flagsChanged]) { e in
     (e.window?.contentView as? Probe)?.record(e)
     return e
 }

@@ -6,16 +6,18 @@ Use expendable documents in an isolated YAM_HOME. Record macOS and app versions 
 
 - [x] Window picker shows app icons and identifies each document. Exclude AutoFill, YAM and transient helpers. Filter by app and document. Test an empty result and Refresh.
 - [x] Select one of two windows with matching titles in the same process. Only the chosen document moves or receives input.
-- [ ] Check two windows with identical bounds and title. Reject ambiguous ownership.
+- [x] Check two windows with identical bounds and title. Reject ambiguous ownership.
+- [x] Restore an unavailable saved file with an identically titled window still present. Leave the other window in place and show a recovery choice.
 - [ ] Verify missing Screen Recording, Accessibility and Chrome Automation permissions individually. Grant, reconnect and check recovery. Handle protected or absent content.
 - [ ] No secrets, app image data or user paths in diagnostic logs or published screenshots.
 
 ## Presentation and input
 
-- [ ] Launch a new installed app from a local and a remote agent. YAM stays visible. No competing original window. Repeated requests reuse the intended pane.
+- [x] Run the agent launch command from both a local session and a remote session. YAM stays visible. No competing original window. Repeated requests reuse the intended pane.
 - [ ] Attach an existing unsaved Blender scene. Check the workspace tool, cube selection, transform, undo, orbit, zoom, context menus and timeline scrubbing against Blender state.
 - [x] Attach a background Chrome tab with unsaved form data. Check typing, paste, scroll, navigation, tab identity and preservation of sibling tabs on release.
-- [ ] Check left, right, middle and double clicks, drag across pane bounds, modifier drag, precise trackpad scroll and release outside the content. Test both at native size and with scaling.
+- [x] Check left, right, middle and double clicks, wheel input, a drag across the image boundary and release outside the content at natural size.
+- [ ] Repeat at reduced scale with a physical trackpad, including modifier drag and precise scrolling.
 - [ ] Test text, repeated keys, modifiers, editing shortcuts, app shortcuts that conflict with YAM, and focus changes with a modifier held. Check per-pane and global preference precedence after restart.
 - [ ] Click repeatedly between terminal and app. Only the target accepts input. Test single-pane, split and zoom modes. No duplicated headings or inactive terminal cursor in the wrong pane.
 - [ ] Check menus, modal dialogs and app-owned auxiliary windows. Show Original Window must remain usable if native interaction is required.
@@ -34,7 +36,8 @@ Track both axes with a nested split. Drag the vertical handle beside a Chrome wi
 - [ ] Check Slack, Obsidian, Blender, a dedicated Chrome window and an existing Chrome tab. For each, verify identity, click, keyboard, switching to a terminal, app restart and document or URL recovery using disposable content.
 
 - [ ] Attach at a different size. Repeatedly resize an adjacent terminal, side rail and workspace. Full application stays visible. Preserve aspect ratio below the native minimum.
-- [ ] Drag horizontal and vertical dividers into both neighbors. Double-click reset. Verify actual split ratios survive relaunch. Resize an underlying native edge and check for feedback loops.
+- [x] Drag horizontal and vertical dividers. Double-click reset. Verify actual split ratios survive relaunch.
+- [ ] Resize an underlying native edge and check for feedback loops.
 - [ ] Move YAM, including across displays with different scale factors and negative origins. Check placement and pointer accuracy. Disconnect a display and restore.
 - [ ] Enter and exit native full screen. Check the first click, keyboard, zoom, divider and return to the original desktop.
 - [ ] Minimize and restore YAM. Hide and unhide. Switch apps and macOS Spaces. Never steal focus during a restore, timer or launch. No orphaned native window covering other work.
@@ -46,6 +49,11 @@ Track both axes with a nested split. Drag the vertical handle beside a Chrome wi
 - [ ] Measure idle resource use, capture latency, redraws during resize, file descriptors and repeated attach/detach. Check capture stream teardown and memory growth.
 
 ### December 13 results on macOS 26.5.2
+
+- With `--overlap --fixed`, two 600 × 432 pt windows occupied the same position. YAM refused an ambiguous attachment. Removing the duplicate and choosing Reconnect attached the correct window. A saved source with a missing document and an old window ID produced the moved-file explanation.
+- Click, scroll and drag from the margin into the picture produced no events. A drag from (219, 220) to (631, 224) reached the original window including the release 31 pt beyond the right edge. The probe recorded click counts 1 and 2, right and middle buttons, wheel and A. The original stayed behind YAM.
+- With app shortcuts enabled globally and YAM shortcuts selected for the probe, ⌘D split the workspace. A divider reset from 0.686 to 0.500 on double-click. After a second split and dragging both dividers, the saved ratios of 0.66476 and 0.76611 and the pane override survived quit and reopen. Quitting returned the borrowed window to (120, 575).
+- [Local and remote commands](architecture/04-agent-control.md) opened the Mac probe in a single panel per request pair. [Thirty tab cycles](performance.md) checked capture teardown and reattachment.
 
 - Launched Blender 5.0.1, saved the original Pulse.blend fixture and restarted YAM. A fresh Blender process reopened the 97-object document. The visible title was reduced to Blender with the full title in help. Increased the split width from 638 to 778 pt and checked the actual window bounds. A rapid 90-pixel drag along the blue gizmo moved Pad 10 from Z 0.485 to −0.4223. The reverse drag returned to exactly 0.485. Right Arrow twice advanced the timeline from 1 to 3. The YAM window stayed above Blender after mouse-up. Typing a shell command in the adjacent pane produced the expected output.
 
@@ -68,3 +76,5 @@ For a resize regression test, keep a real web document open in an attached Chrom
 Compile `xcrun swiftc tests/InputProbe.swift -o .build/YAMInputProbe` and run the executable. Attach **YAM input test**. Drag its circle and compare the printed local coordinates with the intended points. The probe window should receive the entire gesture, including mouse-up, at its own window number. Press A to toggle the circle color, right-click and scroll. Inspect the resulting text. Stop the disposable probe after detaching.
 
 Run the same executable with `--twins` to open two documents with identical titles and different starting colors. Pick the left document. Check the event log against the first window number. Switch tabs, hide YAM and confirm the right document remains visible. Return, zoom the pane, quit and reopen. Restore the split and close it. Both original windows should remain open.
+
+Use `--overlap` to put both windows at the same origin. YAM should ask you to move one aside. Add `--fixed` to remove native resizing and test the surrounding margins. Compare down, drag and up coordinates with the event log, then check that the original window has returned to its starting frame on release.

@@ -5,8 +5,18 @@ mod workspace;
 
 use anyhow::{Context, Result};
 use clap::Parser;
+use std::io::{self, Write};
 use std::{env, path::PathBuf};
-use workspace::{Action, Request};
+use workspace::{Action, Request, Workspace};
+
+// An agent may read a prefix of a large workspace with `head`. A reader
+// leaving early does not change the result of an already completed request.
+fn reply(text: &str) -> Result<()> {
+    match writeln!(io::stdout().lock(), "{text}") {
+        Err(error) if error.kind() != io::ErrorKind::BrokenPipe => Err(error.into()),
+        _ => Ok(()),
+    }
+}
 
 fn main() -> Result<()> {
     let root = env::var_os("YAM_HOME")
@@ -70,11 +80,8 @@ fn main() -> Result<()> {
                     .from
                     .or_else(|| env::var("YAM_PANE").ok())
                     .unwrap_or_else(|| state.selected().id.clone());
-                println!(
-                    "{}",
-                    serde_json::to_string_pretty(&server::inspect(&root, &id)?)?
-                );
-                return Ok(());
+                let space = server::inspect(&root, &id)?;
+                return reply(&serde_json::to_string_pretty(&space)?);
             }
             if let Action::Send { .. } | Action::Capture { .. } = request.command {
                 return session::interact(&server::load(&root)?, &request.command);
@@ -84,7 +91,13 @@ fn main() -> Result<()> {
             {
                 args.splice(0..0, ["--from".into(), id]);
             }
-            server::client(&root, &args)
+            let mut response = server::submit(&root, &args)?;
+            if matches!(request.command, Action::List) {
+                reply(&serde_json::to_string_pretty(&response["state"])?)
+            } else {
+                let state: Workspace = serde_json::from_value(response["state"].take())?;
+                reply(&state.selected().id)
+            }
         }
     }
 }

@@ -87,6 +87,12 @@ def exercise(host):
         os.environ.pop("YAM_PANE", None)
         command = "echo yam_probe_ready; exec /bin/bash --noprofile --norc -i"
         with server():
+            # A pipeline consumer may exit before the CLI writes its response.
+            read, write = os.pipe()
+            os.close(read)
+            with os.fdopen(write, "wb") as closed_pipe:
+                for action in ("list", "inspect"):
+                    subprocess.run([executable, action], stdout=closed_pipe, check=True, timeout=5)
             args = ["tab", "command", "--value", command, "--resume", "echo restored; " + command]
             if host:
                 args.extend(["--ssh", host])

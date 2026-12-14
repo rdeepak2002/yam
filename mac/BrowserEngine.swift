@@ -71,7 +71,7 @@ enum BrowserWindow {
             let created = candidates.filter { source in !before.contains { $0.window == source.window } }
             let matching = candidates.filter { candidate in
                 guard let target else { return false }
-                return WindowPlacement(candidate)?.page == target.absoluteString
+                return (try? WindowPlacement(candidate)?.page) == target.absoluteString
             }
             let match: WindowSource?
             if matching.count == 1 { match = matching.first }

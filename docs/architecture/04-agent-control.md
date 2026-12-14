@@ -31,6 +31,8 @@ The injected [agent guide](../../runtime/AGENTS.md) pairs each tool with its CLI
 
 Verification includes isolated local and SSH pseudo-terminal tests for the request and reply path, a two-space privacy test, stable app pane IDs and automatic naming tests. Calculator was relaunched after terminating its disposable process and rebound at a new window number under the original pane ID.
 
+On macOS 26.5.2, a local shell and a shell on a Linux SSH host each requested an installed test bundle twice through the agent bridge. Each pair returned one stable pane ID. In both cases `yam inspect` reported exactly one local window in the caller's tab. Window Server confirmed the live Mac source was behind YAM. Closing the panel released the window. The test exercised the same CLI agents use. The separate language-driven preview checks exercise agent tool selection.
+
 ## Attention and completion
 
 The sidebar and Settings share a pending message per pane. Selecting a message focuses its exact space, tab and pane, including when that pane already has focus. Dismissing the temporary banner leaves the request available. Muting notifications disables banners, sounds and Dock badges while preserving the list.

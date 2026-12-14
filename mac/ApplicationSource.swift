@@ -26,8 +26,25 @@ enum ApplicationSource {
         throw AttachError(reason: "Could not find \(name). Install it in Applications or use its bundle ID.")
     }
 
+    // A missing document must never fall through to matching by title. Prefer
+    // the last observed document over the original launch file after Save As.
+    static func savedFile(_ previous: WindowSource?, launch: Node.Launch?) throws -> URL? {
+        guard previous?.document != nil || launch?.file != nil else { return nil }
+        let file: URL?
+        if let document = previous?.document {
+            file = URL(string: document)
+        } else {
+            file = launch?.file.map { URL(filePath: $0) }
+        }
+        guard let file, file.isFileURL, FileManager.default.fileExists(atPath: file.path) else {
+            throw AttachError(reason: "The saved document has moved. Open it again and choose its window.")
+        }
+        return file
+    }
+
     static func resolve(_ name: String, previous: WindowSource?, launch: Node.Launch?, parent: NSWindow?,
                         createdWindow: (SourceLease) -> Void) async throws -> WindowSource {
+        let priorDocument = try savedFile(previous, launch: launch)
         if previous == nil && launch?.file == nil && launch?.url == nil {
             let matches = try await WindowSource.windows().filter { $0.application.caseInsensitiveCompare(name) == .orderedSame }
             if matches.count == 1 { return matches[0] }
@@ -38,18 +55,21 @@ enum ApplicationSource {
             throw AttachError(reason: "Choose another application.")
         }
         let windows = try await WindowSource.windows().filter { $0.bundle == bundle }
-        let priorDocument = (previous?.document.flatMap { URL(string: $0) } ?? launch?.file.map { URL(filePath: $0) }).flatMap {
-            $0.isFileURL && FileManager.default.fileExists(atPath: $0.path) ? $0 : nil
-        }
         func match(_ list: [WindowSource]) -> WindowSource? {
             if let priorDocument {
-                return list.first { WindowPlacement($0)?.document == priorDocument.absoluteString
-                    || $0.title.contains(priorDocument.path(percentEncoded: false)) }
+                let matches = list.filter { source in
+                    if let doc = try? WindowPlacement(source)?.document {
+                        return URL(string: doc)?.standardizedFileURL == priorDocument.standardizedFileURL
+                    }
+                    // Blender includes the full path in brackets on macOS.
+                    let path = priorDocument.path(percentEncoded: false)
+                    return source.title == path || source.title.contains("[\(path)]")
+                }
+                return matches.count == 1 ? matches.first : nil
             }
             if let previous {
                 let exact = list.filter { $0.title == previous.title }
                 if exact.count == 1 { return exact.first }
-                if previous.document != nil { return nil }
                 if !windows.isEmpty { return nil }
             }
             return list.count == 1 ? list.first : nil
@@ -67,7 +87,6 @@ enum ApplicationSource {
         if let target = priorDocument ?? page {
             app = try await NSWorkspace.shared.open([target], withApplicationAt: url, configuration: config)
         } else {
-            guard previous?.document == nil, launch?.file == nil else { throw AttachError(reason: "The saved document has moved.") }
             app = try await NSWorkspace.shared.openApplication(at: url, configuration: config)
         }
         for _ in 0..<48 {
