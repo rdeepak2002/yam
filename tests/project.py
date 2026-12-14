@@ -22,6 +22,8 @@ with tempfile.TemporaryDirectory(prefix="yam project's ") as temp:
     file = root / "main.rs"
     file.write_bytes(b"initial\r\n")
     file.chmod(0o755)
+    whitespace = root / "indent"
+    whitespace.write_text("one two\n")
     (root / "original").write_text("preserve unchanged text")
     git("add", ".")
     git("commit", "-qm", "Initial")
@@ -29,6 +31,7 @@ with tempfile.TemporaryDirectory(prefix="yam project's ") as temp:
     file.write_bytes(b"staged\r\n")
     git("add", "main.rs")
     file.write_bytes(b"unstaged\r\n")
+    whitespace.write_text("one    two\n")
     (root / "src").mkdir()
     (root / "src" / "a' $[1].rs").write_text("fn preview() {}")
     (root / "binary").write_bytes(b"\0abc")
@@ -61,7 +64,12 @@ def test(host, cwd):
                 new = "src/a' $[1].rs"
                 assert send("find", query="preview")["items"][0]["path"] == new
                 status = send("changes")["items"]
-                assert len(status) == 6, status
+                assert len(status) == 7, status
+                args = dict(path="indent", layer="Unstaged")
+                full = send("patch", **args)
+                hidden = send("patch", **args, whitespace="hide")
+                assert hidden["text"] == "" and "+one    two" in full["text"]
+                assert full["hash"] == hidden["hash"] == send("patch", **args, digest="only")["hash"]
                 assert send("patch", layer="New", path="jump")["text"].endswith("\n/etc")
                 assert next(i for i in status if i["code"] == "R")["old"] == "original"
                 patch = send("patch", layer="New", path=new)["text"]

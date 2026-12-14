@@ -70,7 +70,7 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [ ] Verify syntax highlighting, editor color schemes and ANSI, 256-color and truecolor terminal output on dark and light backgrounds. When zoomed keep a single tab bar with Restore split.
 
 - [ ] Built-in project explorer and editor with JetBrains-level code navigation and IntelliSense. Check project search, definitions, references, completion, diagnostics, editing and saving.
-- [ ] GitHub-style pre-commit review. Verify patch fidelity, changed files, additions/deletions and review progress for working tree, staged and new files before commit.
+- [x] GitHub-style pre-commit review. Verify patch fidelity, changed files, additions/deletions and review progress for working tree, staged and new files before commit.
 - [ ] Python mods for behavior and layout. Customize the whole UI, including rich themes and dynamic scenes like github.com/rdeepak2002/herdr-whisker-quest.
 - [ ] Keep IntelliJ as the default with dark, light and system appearance. Include a distinct VS Code UI theme. Let users author similarly powerful animated custom themes. Evaluate RustPython for the scripting runtime.
 - [ ] Persist Settings defaults. Choose WebKit or the user's installed Google Chrome for browser panels, including agent previews. Open and embed a real Chrome tab. Support built-in editor or a custom executable and arguments such as nvim and . on the correct machine.
@@ -84,6 +84,8 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [ ] README title must expand YAM to Yet Another (Agent) Multiplexer. Gallery should show the unique features, including an interactive Blender panel and a real attached Chrome tab. A single pane uses the tab row for its title and controls so "Terminal" does not appear twice above its content.
 
 ## Current state
+
+Verified split/unified Git rendering, expanded context, filter and collapse, whitespace suppression and staged review tracking on Hermes. The parser test, local and remote project tests passed. See [07](docs/architecture/07-projects.md). Capture both themes in the final gallery.
 
 Repeated review requests are serialized in Rust. Verified on an old duplicate pair after a QA restart and six simultaneous SSH project requests. The selected review ID survived. Keep named tabs and split layouts during migration.
 

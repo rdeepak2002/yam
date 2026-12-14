@@ -26,6 +26,23 @@ Save compares the original SHA-256 digest, writes a temporary file next to the o
 
 The UI passes Git’s worktree root for a review. The workspace serializes open requests and reuses a review within its space, host and directory. A new file selection updates that pane. On startup YAM combines old unnamed standalone duplicates, keeping the active selection and carrying forward viewed digests for revalidation. Named tabs and splits stay intact.
 
-Review uses Git's NUL-delimited porcelain status for the entire repository. A path with both index and worktree edits has two independent entries. Staged compares HEAD to index, unstaged compares index to working tree, and new uses a no-index comparison to an empty file. A new symbolic link shows just its target. Git's external diff and text conversion are disabled. A patch larger than 4 MiB reports an error. Keep review state tied to the exact patch digest.
+Review uses Git's NUL-delimited porcelain status for the entire repository. A path with both index and worktree edits has two independent entries. Staged compares HEAD to index, unstaged compares index to working tree, and new uses a no-index comparison to an empty file. A new symbolic link shows just its target. Git's external diff and text conversion are disabled. A patch larger than 4 MiB reports an error. The canonical patch includes full object IDs. An expanded or whitespace-filtered preview is bracketed with two canonical reads to detect concurrent edits. Revalidation requests only the digest over SSH. YAM disables new checkmarks while whitespace changes are hidden.
+
+Unified and split presentations share one line-number parser. The split view pairs successive deletions and additions by index, pads unmatched rows and highlights the span between common prefixes and suffixes. It retains original diff text separately. This is a local approximation of Files changed. GitHub may choose different rename or line matching heuristics, and the inspector displays one file at a time.
+
+```mermaid
+flowchart LR
+    Git --> Original[Full patch]
+    Original --> Digest[SHA-256]
+    Git --> Options[Context and whitespace options]
+    Options --> Parse[Hunks with old and new line numbers]
+    Parse --> Unified
+    Parse --> Split[Paired rows]
+    Digest --> Compare{Still current?}
+    Compare -->|Yes| Viewed
+    Compare -->|No| Refresh
+```
+
+Compile `mac/Patch.swift` with `tests/PatchTests.swift` to exercise asymmetric hunks, Unicode, CRLF and binary changes. The QA app on Hermes passed switching views, increasing context, selecting a new file by filter and preserving a staged Viewed check while suppressing new checks with whitespace hidden.
 
 Run `python3 tests/project.py` after `cargo build --locked`. Add `--ssh your-alias` for the remote test. The fixture makes a private temporary repository and checks both sides of a partially staged file, renames, a symbolic link to a directory, binary and new files, literal path characters, search, CRLF text, executable bits and a stale save. Both local and Hermes runs passed on December 13.

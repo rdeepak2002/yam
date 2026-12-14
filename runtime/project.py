@@ -176,8 +176,26 @@ def review(root, request):
     item = next((i for i in items if (i["path"], i["layer"]) == (request["path"], request["layer"])), None)
     if not item:
         raise ValueError("This change moved or was removed. Refresh Changes.")
+    # The viewed key always represents the original patch. Recheck it if
+    # Git produced an alternate rendering while an editor could be saving.
+    patch = diff(repo, item)
+    if request.get("digest") == "only":
+        return dict(hash=digest(patch))
+    rendered = patch
+    extended = request.get("context") == "30"
+    ignore = request.get("whitespace") == "hide"
+    if extended or ignore:
+        rendered = diff(repo, item, extended, ignore)
+        if patch != diff(repo, item):
+            raise ValueError("The file changed during review. Refresh Changes.")
+    return dict(text=rendered.decode("utf-8", errors="replace"), hash=digest(patch))
+
+
+def diff(repo, item, extended=False, ignore=False):
     flags = ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-relative",
-             "--src-prefix=a/", "--dst-prefix=b/", "--unified=3"]
+             "--src-prefix=a/", "--dst-prefix=b/", "--full-index", "--unified=30" if extended else "--unified=3"]
+    if ignore:
+        flags.append("--ignore-all-space")
     if item["layer"] == "New":
         source = repo / item["path"]
         if source.is_symlink():
@@ -193,7 +211,7 @@ def review(root, request):
             flags.append("--cached")
         paths = [item["old"], item["path"]] if item.get("old") else [item["path"]]
         patch = git(repo, *flags, "--find-renames", "--", *paths)
-    return dict(text=patch.decode("utf-8", errors="replace"), hash=digest(patch))
+    return patch
 
 
 def handle(root, request):

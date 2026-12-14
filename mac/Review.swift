@@ -5,7 +5,6 @@ struct ReviewView: View {
     let pane: Node
     @State private var project: ProjectService
     @State private var files: [FileItem]?
-    @State private var repo = ""
     @State private var patch: Patch?
     @State private var issue: String?
     @State private var fileIssue: String?
@@ -14,6 +13,20 @@ struct ReviewView: View {
     @State private var checking = false
     @State private var raw = false
     @State private var changeNotice: String?
+    @State private var filter = ""
+    @State private var collapsed = false
+    @State private var hideWhitespace = false
+    @State private var extended = false
+    @AppStorage("splitDiff") private var split = false
+
+    private struct RenderKey: Equatable {
+        let id: String
+        let hideWhitespace, extended: Bool
+    }
+
+    private func renderKey(_ file: FileItem) -> RenderKey {
+        RenderKey(id: file.id, hideWhitespace: !raw && hideWhitespace, extended: !raw && extended)
+    }
 
     init(workspace: Workspace, pane: Node) {
         self.workspace = workspace
@@ -22,7 +35,11 @@ struct ReviewView: View {
     }
 
     private var selection: String { workspace.state?.panes.first { $0.id == pane.id }?.source ?? pane.source }
-    private var current: FileItem? { files?.first { $0.id == selection } ?? files?.first }
+    private var visibleFiles: [FileItem] {
+        guard !filter.isEmpty else { return files ?? [] }
+        return (files ?? []).filter { $0.path.localizedCaseInsensitiveContains(filter) }
+    }
+    private var current: FileItem? { visibleFiles.first { $0.id == selection } ?? visibleFiles.first }
     private var saved: [String: String] { workspace.settings.reviews?[pane.id] ?? [:] }
 
     var body: some View {
@@ -34,7 +51,24 @@ struct ReviewView: View {
                     ProgressView(value: Double(verified.count), total: Double(files.count)).frame(maxWidth: 100)
                 }
                 Spacer(minLength: 0)
-                Text(repo).lineLimit(1).truncationMode(.head).foregroundStyle(Ink.muted)
+                ViewThatFits(in: .horizontal) {
+                    Picker("Diff layout", selection: $split) {
+                        Text("Unified").tag(false)
+                        Text("Split").tag(true)
+                    }.labelsHidden().pickerStyle(.segmented).frame(width: 135).disabled(raw)
+                    EmptyView()
+                }
+                Menu {
+                    Picker("Layout", selection: $split) {
+                        Text("Unified").tag(false)
+                        Text("Split").tag(true)
+                    }.pickerStyle(.inline)
+                    Divider()
+                    Toggle("Hide whitespace changes", isOn: $hideWhitespace).disabled(raw)
+                    Toggle("Show 30 lines of context", isOn: $extended).disabled(raw)
+                    Toggle("Original patch", isOn: $raw)
+                } label: { Image(systemName: "gearshape") }
+                    .menuStyle(.borderlessButton).fixedSize().help("Diff settings").accessibilityLabel("Diff settings")
                 ToolButton("arrow.clockwise", "Refresh Changes") { revision += 1 }
             }.padding(.horizontal, 12).frame(height: 39).background(Ink.chrome)
             Divider()
@@ -46,12 +80,22 @@ struct ReviewView: View {
                     GeometryReader { size in
                         HStack(spacing: 0) {
                             if size.size.width >= 675 {
-                                fileList(files).frame(width: min(310, size.size.width * 0.29))
+                                VStack(spacing: 6) {
+                                    TextField("Filter changed files", text: $filter)
+                                        .textFieldStyle(.roundedBorder).padding(.horizontal, 10).padding(.top, 10)
+                                    fileList(visibleFiles)
+                                }.frame(width: min(285, size.size.width * 0.26))
                                 Divider()
                             }
                             if let current {
                                 detail(current, compact: size.size.width < 675)
-                                    .task(id: current.id) { await load(current) }
+                                    .padding(12)
+                                    .task(id: renderKey(current)) { await load(current) }
+                                    .onChange(of: current.id) { collapsed = false }
+                            } else {
+                                ContentUnavailableView {
+                                    Label("No matching files", systemImage: "magnifyingglass")
+                                } actions: { Button("Clear Filter") { filter = "" } }
                             }
                         }
                     }
@@ -60,6 +104,9 @@ struct ReviewView: View {
                 ProjectNotice(error: issue, loading: "Loading changes from \(project.key.label)…") { revision += 1 }
             }
         }.background(Ink.base).foregroundStyle(Ink.text).font(.system(size: 12))
+            .onChange(of: selection) {
+                if !visibleFiles.contains(where: { $0.id == selection }) { filter = "" }
+            }
             .task(id: revision) { await refresh() }
     }
 
@@ -101,32 +148,61 @@ struct ReviewView: View {
                         }
                     } label: { Image(systemName: "list.bullet") }.fixedSize()
                 }
-                if !compact { Text(file.layer ?? "").foregroundStyle(Ink.muted) }
-                Text(file.path).fontWeight(.semibold).truncationMode(.middle).lineLimit(1).help(file.path)
+                ToolButton(collapsed ? "chevron.right" : "chevron.down", collapsed ? "Expand file" : "Collapse file", size: 20) { collapsed.toggle() }
+                Text(file.old.map { $0 + " → " + file.path } ?? file.path).font(.system(size: 12, weight: .semibold, design: .monospaced)).truncationMode(.middle).lineLimit(1).help(file.path)
                 Spacer(minLength: 0)
                 if let patch {
-                    if !compact { Text("+\(patch.additions)").foregroundStyle(Ink.green)
-                        Text("−\(patch.deletions)").foregroundStyle(Ink.removed) }
-                    ToolButton("doc.plaintext", "Show Original Patch", selected: raw) { raw.toggle() }
+                    if !compact { summary(patch) }
                     Toggle("Viewed", isOn: Binding(get: { verified.contains(file.id) }, set: { value in
                         Task { await mark(file, hash: patch.hash, viewed: value) }
-                    })).disabled(checking)
+                    })).disabled(checking || (!raw && hideWhitespace && !verified.contains(file.id)))
                 }
                 ToolButton("chevron.up", "Previous Change") { step(-1) }
                 ToolButton("chevron.down", "Next Change") { step(1) }
             }.padding(.horizontal, 10).frame(height: 40).background(Ink.chrome.opacity(0.5))
+            if !raw && hideWhitespace {
+                HStack {
+                    Text("Whitespace changes hidden").foregroundStyle(Ink.muted)
+                    Button("Show all to review") { hideWhitespace = false }.buttonStyle(.link)
+                }.padding(7)
+            }
             if let changeNotice { Text(changeNotice).foregroundStyle(Ink.amber).padding(6) }
-            if let patch {
-                if raw {
+            if collapsed {
+                Spacer(minLength: 0)
+            } else if let patch {
+                if patch.raw.isEmpty {
+                    ContentUnavailableView("No visible changes", systemImage: "line.3.horizontal.decrease.circle")
+                } else if raw {
                     ScrollView([.horizontal, .vertical]) {
-                        Text(patch.lines.map(\.text).joined(separator: "\n")).textSelection(.enabled)
+                        Text(patch.raw).textSelection(.enabled)
                             .font(.system(size: 12, design: .monospaced)).padding(12)
                     }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                } else { PatchView(patch: patch).id(file.id + patch.hash) }
+                } else {
+                    PatchView(patch: patch, path: file.path, split: split, extended: $extended)
+                        .id(file.id + patch.hash)
+                }
             } else {
                 ProjectNotice(error: fileIssue, loading: "Reading \(file.name) on \(project.key.label)…") { revision += 1 }
             }
-        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Ink.border))
+    }
+
+    private func summary(_ patch: Patch) -> some View {
+        let total = patch.additions + patch.deletions
+        let blocks = min(total, 5)
+        let green = total > 0 ? Int((Double(blocks * patch.additions) / Double(total)).rounded()) : 0
+        return HStack(spacing: 5) {
+            Text("+\(patch.additions)").foregroundStyle(Ink.green)
+            Text("−\(patch.deletions)").foregroundStyle(Color(hex: 0xE65554))
+            HStack(spacing: 1) {
+                ForEach(0..<5, id: \.self) { i in
+                    Rectangle().fill(i >= blocks ? Ink.border : i < green ? Ink.green : Color(hex: 0xE65554))
+                        .frame(width: 8, height: 8)
+                }
+            }
+        }.fontWeight(.semibold)
     }
 
     private func select(_ file: FileItem) {
@@ -134,12 +210,16 @@ struct ReviewView: View {
     }
 
     private func step(_ amount: Int) {
-        guard let files, let i = files.firstIndex(where: { $0.id == current?.id }) else { return }
+        let files = visibleFiles
+        guard let i = files.firstIndex(where: { $0.id == current?.id }) else { return }
         select(files[(i + amount + files.count) % files.count])
     }
 
-    private func fetch(_ file: FileItem) async throws -> ProjectReply {
-        try await project.request("patch", ["path": file.path, "layer": file.layer ?? ""])
+    private func fetch(_ file: FileItem, digestOnly: Bool = false) async throws -> ProjectReply {
+        let mode = renderKey(file)
+        return try await project.request("patch", ["path": file.path, "layer": file.layer ?? "",
+            "context": mode.extended ? "30" : "3", "whitespace": mode.hideWhitespace ? "hide" : "show",
+            "digest": digestOnly ? "only" : "full"])
     }
 
     private func refresh() async {
@@ -150,7 +230,6 @@ struct ReviewView: View {
         do {
             let result = try await project.request("changes")
             try Task.checkCancellation()
-            repo = result.repo ?? ""
             let items = (result.items ?? []).sorted { a, b in
                 let layers = FileItem.layers
                 return (layers.firstIndex(of: a.layer ?? "") ?? 0, a.path) < (layers.firstIndex(of: b.layer ?? "") ?? 0, b.path)
@@ -158,7 +237,7 @@ struct ReviewView: View {
             files = items
             for item in items where saved[item.id] != nil && item.id != current?.id {
                 try Task.checkCancellation()
-                let latest = try? await fetch(item)
+                let latest = try? await fetch(item, digestOnly: true)
                 try Task.checkCancellation()
                 if let hash = latest?.hash, hash == saved[item.id] { verified.insert(item.id) }
             }
@@ -185,7 +264,7 @@ struct ReviewView: View {
         defer { checking = false }
         if viewed {
             do {
-                let latest = try await fetch(file)
+                let latest = try await fetch(file, digestOnly: true)
                 guard latest.hash == hash else {
                     if current?.id == file.id {
                         await load(file)
@@ -200,38 +279,5 @@ struct ReviewView: View {
         var reviews = workspace.settings.reviews ?? [:]
         reviews[pane.id, default: [:]][file.id] = viewed ? hash : nil
         workspace.settings.reviews = reviews
-    }
-}
-
-extension Ink {
-    static var removed: Color { Color(hex: 0xF47D7B) }
-}
-
-struct PatchView: View {
-    let patch: Patch
-    var body: some View {
-        GeometryReader { size in
-            ScrollView([.horizontal, .vertical]) {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(patch.lines) { line in
-                        HStack(spacing: 0) {
-                            Text(line.old.map(String.init) ?? "").frame(width: 47, alignment: .trailing)
-                            Text(line.new.map(String.init) ?? "").frame(width: 47, alignment: .trailing)
-                            Text(line.text).textSelection(.enabled).fixedSize().padding(.leading, 14)
-                                .foregroundStyle(line.kind == .hunk ? Ink.accent : line.kind == .header ? Ink.muted : Ink.text)
-                        }.frame(minWidth: size.size.width, minHeight: 22, alignment: .leading)
-                            .background(color(line.kind))
-                    }
-                }.foregroundStyle(Ink.muted).font(.system(size: 12, design: .monospaced))
-            }
-        }
-    }
-    private func color(_ kind: PatchLine.Kind) -> Color {
-        switch kind {
-        case .added: Ink.green.opacity(0.17)
-        case .removed: Ink.removed.opacity(0.17)
-        case .hunk: Ink.blue.opacity(0.16)
-        default: .clear
-        }
     }
 }
