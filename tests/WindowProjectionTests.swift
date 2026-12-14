@@ -27,6 +27,20 @@ enum WindowProjectionTests {
         precondition(WindowProjection.pixels(for: CGSize(width: 1920, height: 1080), density: 2)
                      == CGSize(width: 2560, height: 1440))
 
+        // The first coalesced diagonal could orbit by zero degrees even
+        // when a horizontal drag of the same length moved the view.
+        for delta in [CGPoint(x: -36, y: -36), CGPoint(x: 36, y: 36),
+                      CGPoint(x: -42.5, y: 24), CGPoint(x: 24, y: -42.5),
+                      CGPoint(x: 0, y: 45), CGPoint(x: -45, y: 0)] {
+            let step = WindowGesture.blenderDragStep(delta)!
+            precondition(max(abs(step.x), abs(step.y)) == 4)
+            precondition(abs(step.x * delta.y - step.y * delta.x) < 0.0001)
+            precondition(step.x * delta.x + step.y * delta.y > 0)
+        }
+        precondition(WindowGesture.blenderDragStep(.zero) == nil)
+        precondition(WindowGesture.blenderDragStep(CGPoint(x: 4, y: 4)) == nil)
+        precondition(WindowGesture.blenderDragStep(CGPoint(x: 0, y: 6)) == nil)
+
         var gesture = WindowGesture()
         let parent = WindowTarget(id: 1, frame: source)
         let sheet = WindowTarget(id: 2, frame: source.insetBy(dx: 170, dy: 120))

@@ -57,6 +57,16 @@ struct WindowTarget: Equatable {
 /// mouse-down opened a new sheet over the parent window.
 struct WindowGesture {
     private var buttons = [Int: WindowTarget]()
+
+    // A coalesced Blender drag needs a sample past the tool's threshold
+    // before the endpoint. Four points along a diagonal can move neither
+    // axis far enough. Stay on the path and advance the larger axis by four.
+    static func blenderDragStep(_ delta: CGPoint) -> CGPoint? {
+        guard hypot(delta.x, delta.y) > 6 else { return nil }
+        let span = max(abs(delta.x), abs(delta.y))
+        return CGPoint(x: delta.x * 4 / span, y: delta.y * 4 / span)
+    }
+
     // A context menu can consume the right-button release itself.
     var dragging: Bool { buttons[0] != nil || buttons[2] != nil }
 

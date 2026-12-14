@@ -10,6 +10,8 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ### Current release checks
 
+- [x] Fixed rapid diagonal drags that left the Blender viewport unchanged. Verified the unsaved scene through the window picker and compared both directions of orbit with live Blender data in a signed Mac build. The [window tests](docs/window-tests.md) record the measurements and remaining hardware checks. Keep diagonal and axis-aligned samples in `WindowProjectionTests`.
+
 - [x] Reproduced an alert collapsing to 160 bytes on a busy mobile connection. The Mac now preserves both recently requested panels and gives their alerts priority. Tested alternating previews, escaped text, a 2,001-panel overflow and a single input delivery over the real transport. Run `python3 tests/mobile_ui.py` for the 101-panel iPad UI test. It scrolls to the last line, reconnects on relaunch and checks that Unpair and Reset App returns to the introduction after a second relaunch. This is a simulator test.
 - [x] Verified signed native full screen, first click, keyboard, zoom, divider, minimize and hide with the independent probe. Checked note input and restoration with an isolated Obsidian vault. See [window tests](docs/window-tests.md). All jobs passed on [ab13e8c](https://github.com/rdeepak2002/yam/actions/runs/49269568905).
 

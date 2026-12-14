@@ -15,7 +15,7 @@ Use expendable documents in an isolated YAM_HOME. Record macOS and app versions 
 ## Presentation and input
 
 - [x] Run the agent launch command from both a local session and a remote session. YAM stays visible. No competing original window. Repeated requests reuse the intended pane.
-- [ ] Attach an existing unsaved Blender scene. Check the workspace tool, cube selection, transform, undo, orbit, zoom, context menus and timeline scrubbing against Blender state.
+- [x] Attach an existing unsaved Blender scene. Check the workspace tool, cube selection, transform, undo, orbit, zoom, context menus and timeline scrubbing against Blender state.
 - [x] Attach a background Chrome tab with unsaved form data. Check typing, paste, scroll, navigation, tab identity and preservation of sibling tabs on release.
 - [x] Check left, right, middle and double clicks, wheel input, a drag across the image boundary and release outside the content at natural size.
 - [ ] Repeat at reduced scale with a physical trackpad, including modifier drag and precise scrolling.
@@ -65,6 +65,12 @@ Track both axes with a nested split. Drag the vertical handle beside a Chrome wi
 - [ ] Reopen from disk after update and simulated laptop restart. Use an available document or an explicit reattachment path.
 - [x] Measure idle costs, frame latency, divider redraws and file counts through repeated panel switches with `--measure`. See [results and limitations](performance.md#switching-back-to-a-live-window).
 - [x] Verify the rendered window independently with `--verify-frames`. The color bar changed six times in the attached panel, disappeared on another tab, returned when selected and changed again. Closing the panel removed the bar and restored the borrowed window. This requires local screen access for the observer.
+
+### December 14 · Blender 5.0.1 on macOS 26.5.2
+
+Attached an existing unsaved scene through the window picker. Read back the application state after each gesture. The Move tool became active. Clicking empty space deselected the cube, clicking the cube selected it, and G X 2 Return moved it two units. Command-Z restored its location. Shade Smooth in the context menu changed all six faces. The viewport distance went from 18.388 to 15.323. Scrubbing moved the timeline to frame 120 and back to 72. The same Blender process kept the unsaved scene when the isolated YAM host quit.
+
+On a Retina display, dragging the navigation widget by 72 pixels along both axes could leave the viewport unchanged. The first intermediate sample now advances four points on the larger axis. In the signed build, two such drags and their reverses returned the viewport quaternion to its starting value at three decimal places. Two 85 by 48 pixel drags also rotated the view. On the return path the largest component difference was 0.005. This covers rapid pointer events. Physical trackpad gestures remain a separate check.
 
 ### December 13 results on macOS 26.5.2
 

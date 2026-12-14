@@ -133,10 +133,8 @@ final class WindowInput {
                 // threshold. A coalesced drag can arrive at the endpoint in
                 // one event, producing a zero-distance transform.
                 let delta = CGPoint(x: event.location.x - start.x, y: event.location.y - start.y)
-                let distance = hypot(delta.x, delta.y)
-                if distance >= 3 { firstDrag = nil }
-                if distance > 6, let lead = event.copy() {
-                    let step = CGPoint(x: delta.x * 4 / distance, y: delta.y * 4 / distance)
+                if max(abs(delta.x), abs(delta.y)) >= 4 { firstDrag = nil }
+                if let step = WindowGesture.blenderDragStep(delta), let lead = event.copy() {
                     let point = CGPoint(x: start.x + step.x, y: start.y + step.y)
                     lead.location = point
                     Self.setLocalPoint?(lead, CGPoint(x: point.x - sourceRect.minX, y: point.y - sourceRect.minY))
