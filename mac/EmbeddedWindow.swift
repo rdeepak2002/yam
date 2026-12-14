@@ -40,6 +40,7 @@ final class EmbeddedWindow: NSView {
     private var capturePixels = CGSize.zero
     private var sink: FrameSink?
     private var operation: Task<Void, Never>?
+    private var nativeLaunch: Task<Void, Error>?
     private var check: Task<Void, Never>?
     private var firstFrameTimeout: Task<Void, Never>?
     private var generation = UUID()
@@ -220,6 +221,58 @@ final class EmbeddedWindow: NSView {
         workspace?.chooser = (isDriveHelper || source?.tabID != nil ? "attach-chrome:" : "attach-window:") + pane.id
     }
 
+    private func install(_ source: WindowSource) {
+        needsNavigation = false
+        var current = source
+        if route != nil { current.page = nil }
+        placement?.restore()
+        placement = nil
+        persist(current)
+    }
+
+    // Launch Services can finish opening a window after capture was cancelled.
+    // Share one launch across remounts. On close, release only the window for
+    // which this launch produced a receipt, even if the panel is already gone.
+    private func openNative(_ name: String, requested: String?, browser: BrowserEngine?,
+                            workspace: Workspace) async throws {
+        if let nativeLaunch { return try await nativeLaunch.value }
+        workspace.pendingNativeLaunches += 1
+        let task = Task<Void, Error> { [self] in
+            defer {
+                nativeLaunch = nil
+                workspace.pendingNativeLaunches -= 1
+            }
+            let canLaunch = { !self.stopped && workspace.settings.allowed(self.pane) }
+            guard canLaunch() else { throw CancellationError() }
+            let occupied = Set(workspace.state?.panes.filter { $0.id != pane.id }
+                .compactMap { workspace.source(for: $0)?.window } ?? [])
+            let record: (SourceLease) -> Void = { lease in
+                guard workspace.settings.allowsLease(lease) else { return }
+                if self.stopped { lease.close() }
+                else { workspace.record(lease, for: self.pane.id) }
+            }
+
+            var current: WindowSource
+            if let browser, browser != .webKit {
+                let address = route != nil ? pageAddress : source?.page ?? pane.launch?.url ?? ""
+                let target = route?.target(address) ?? URL(string: address)
+                guard address.isEmpty || target.flatMap({ ChromeGroup.safeAddress($0.absoluteString) }) != nil
+                else { throw AttachError(reason: "Enter an HTTP or HTTPS address without credentials.") }
+                current = try await BrowserWindow.open(browser, target: address.isEmpty ? nil : target,
+                                                       occupied: occupied, canLaunch: canLaunch, record: record)
+            } else {
+                current = try await ApplicationSource.resolve(name, previous: source, launch: pane.launch,
+                                                              occupied: occupied, canLaunch: canLaunch, record: record)
+            }
+            guard canLaunch() else { return }
+            current.requested = requested
+            install(current)
+            if NSApp.isActive { window?.orderFrontRegardless() }
+        }
+        nativeLaunch = task
+        try await task.value
+    }
+
     @objc private func connect() {
         guard !stopped, route?.available != false else { return }
         suspend()
@@ -241,33 +294,17 @@ final class EmbeddedWindow: NSView {
                     let requested = old?.requested ?? (pane.source.hasPrefix("app:") ? String(pane.source.dropFirst(4)) : nil)
                     let name = requested ?? old?.application ?? pane.display
                     show("Opening \(name)…", canRetry: false)
-                    let currentSource: WindowSource
                     let installed = route == nil ? BrowserEngine.matching(name) : engine
-                    if let installed, installed != .webKit, installed != .chrome, let workspace {
-                        let address = route != nil ? pageAddress : old?.page ?? pane.launch?.url ?? ""
-                        let target = route?.target(address) ?? URL(string: address)
-                        guard address.isEmpty || target.flatMap({ ChromeGroup.safeAddress($0.absoluteString) }) != nil
-                        else { throw AttachError(reason: "Enter an HTTP or HTTPS address without credentials.") }
-                        currentSource = try await BrowserWindow.open(installed, target: address.isEmpty ? nil : target,
-                                                                     parent: window, workspace: workspace, pane: pane)
-                        needsNavigation = false
-                    } else if route != nil || old?.tabID != nil ||
-                        ["google chrome", "com.google.chrome"].contains(name.lowercased()) {
+                    if installed == .chrome || old?.tabID != nil {
                         let address = route != nil ? pane.source : old?.page ?? pane.launch?.url ?? (old == nil ? "" : nil)
-                        currentSource = try await chrome.open(address, in: self)
-                        needsNavigation = false
-                    } else {
-                        currentSource = try await ApplicationSource.resolve(name, previous: old, launch: pane.launch, parent: window) {
-                            self.workspace?.record($0, for: self.pane.id)
-                        }
+                        var current = try await chrome.open(address, in: self)
+                        guard generation == token, !Task.isCancelled else { return }
+                        current.requested = requested
+                        install(current)
+                    } else if let workspace {
+                        try await openNative(name, requested: requested, browser: installed, workspace: workspace)
+                        guard generation == token, !Task.isCancelled else { return }
                     }
-                    guard generation == token, !Task.isCancelled else { return }
-                    var current = currentSource
-                    current.requested = requested
-                    if route != nil { current.page = nil }
-                    placement?.restore()
-                    placement = nil
-                    persist(current)
                 }
                 guard let source else { throw AttachError(reason: "Choose an application window.") }
                 resolved = true

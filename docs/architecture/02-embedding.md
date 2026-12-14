@@ -63,6 +63,10 @@ On macOS 26.5.2, Safari 26.5.2 and Firefox 131.0.3 both navigated from separate 
 
 ### Who closes each window
 
+Launch Services can create a window after its requesting panel closes. Once YAM submits the request, the pending launch belongs to the pane independently of capture. Reopening the tab joins that launch. If the pane closes first, YAM uses the arriving ownership record to request normal closure. Quitting gives pending launches up to two seconds to report their windows. An unusually slow app may outlive that deadline. YAM leaves an unidentified window alone.
+
+When capture stops, Accessibility sometimes reports an extra window for a single query. Before requesting an application quit, YAM checks for the exact attached window. If there are extra entries it requires a fresh query to return that window alone. A sibling or an uncertain result limits cleanup to the owned window. A user-opened browser tab also prevents closing its enclosing window.
+
 Only the Mac launcher can create an ownership record. It checks the process, launch date, bundle ID and window number before closing. Chrome records the IDs returned by its tab creation commands. A new tab created manually stays open when YAM closes, even if it shares the same window. YAM reuses surviving IDs when possible. A cold reopen recreates saved HTTP(S) pages in tab order and restores the selected page. The preview route translates each tunneled address to the new local listener. This restores URLs and selection. It cannot reconstruct unsaved form state after a tab is destroyed.
 
 ```mermaid

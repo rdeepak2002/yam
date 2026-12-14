@@ -53,7 +53,11 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         signal(SIGTERM, SIG_IGN)
         let signalSource = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
-        signalSource.setEventHandler { NSApp.terminate(nil) }
+        // terminateLater runs a nested AppKit loop. Enter it outside the
+        // dispatch callback so pending main-queue launches can finish.
+        signalSource.setEventHandler {
+            RunLoop.main.perform { MainActor.assumeIsolated { NSApp.terminate(nil) } }
+        }
         signalSource.resume()
         termination = signalSource
         window.makeKeyAndOrderFront(nil)
@@ -112,6 +116,23 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if !window.isMiniaturized { workspace.parkWindows(false) }
     }
     func windowWillClose(_ notification: Notification) { NSApp.terminate(nil) }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard workspace.pendingNativeLaunches > 0 else { return .terminateNow }
+        // Let Launch Services finish reporting a newly created window before
+        // stop() closes it. A slow or unresponsive app must not block quit.
+        let deadline = ContinuousClock.now + .seconds(2)
+        let timer = Timer(timeInterval: 0.05, repeats: true) { timer in
+            let ready = MainActor.assumeIsolated { self.workspace.pendingNativeLaunches == 0 }
+            guard ready || ContinuousClock.now >= deadline else { return }
+            timer.invalidate()
+            MainActor.assumeIsolated { sender.reply(toApplicationShouldTerminate: true) }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        RunLoop.main.add(timer, forMode: .modalPanel)
+        return .terminateLater
+    }
+
     func applicationWillTerminate(_ notification: Notification) { workspace.stop() }
     func applicationDidBecomeActive(_ notification: Notification) {
         workspace.cover()

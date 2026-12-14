@@ -30,6 +30,9 @@ The packaged build distinguished two identical Service monitor titles by their a
 
 ## Geometry and lifetime
 
+- [x] Close a native panel while its app is launching, close after attachment and quit during launch. Check that the YAM-launched test process exits. Run `python3 tests/window_lifecycle.py dist/YAM.app` from a built checkout with screen access and Accessibility already granted. The test uses an isolated profile with Chrome Automation disabled.
+- [x] Launch a single-window app, then create a second document in that process. Close the YAM panel. Confirm the other window and its owner remain alive.
+
 Track both axes with a nested split. Drag the vertical handle beside a Chrome window, then drag the horizontal handle between the two terminals. Check the saved ratios after restart. The split no longer saves a native window's transient size as a constraint. When minimum sizes exceed available space, the split leaves room for both captures and the divider remains movable.
 
 - [ ] Verify Calculator stays at natural size in large panes and cannot extend beyond the outer window in small panes. Measure source stacking after individual clicks, rapid clicks and drag, including after mouse-up. Keep the divider grip visible on hover and after focus loss.
@@ -49,6 +52,8 @@ Track both axes with a nested split. Drag the vertical handle beside a Chrome wi
 - [ ] Measure idle resource use, capture latency, redraws during resize, file descriptors and repeated attach/detach. Check capture stream teardown and memory growth.
 
 ### December 13 results on macOS 26.5.2
+
+- Before the launch fix, closing 140 ms after requesting the probe left a process behind. The lifecycle test now waits for the exact process, interrupts the launch before the ownership record arrives and checks that the process disappears. It passed three consecutive runs. In the separate sibling check a second 440 × 362 pt window opened at (200, 655) after the first was embedded. Closing the panel removed only the original window. The sibling kept its position and size.
 
 - With `--overlap --fixed`, two 600 × 432 pt windows occupied the same position. YAM refused an ambiguous attachment. Removing the duplicate and choosing Reconnect attached the correct window. A saved source with a missing document and an old window ID produced the moved-file explanation.
 - Click, scroll and drag from the margin into the picture produced no events. A drag from (219, 220) to (631, 224) reached the original window including the release 31 pt beyond the right edge. The probe recorded click counts 1 and 2, right and middle buttons, wheel and A. The original stayed behind YAM.

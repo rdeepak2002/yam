@@ -43,20 +43,18 @@ enum BrowserEngine: String, Codable, CaseIterable {
 /// the requested address via Accessibility before it is eligible for display.
 @MainActor
 enum BrowserWindow {
-    static func open(_ engine: BrowserEngine, target: URL?, parent: NSWindow?,
-                     workspace: Workspace, pane: Node) async throws -> WindowSource {
+    static func open(_ engine: BrowserEngine, target: URL?, occupied: Set<CGWindowID>,
+                     canLaunch: () -> Bool, record: (SourceLease) -> Void) async throws -> WindowSource {
         guard let bundle = engine.bundle,
               let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) else {
             throw AttachError(reason: "Install \(engine.label) to restore this pane, or choose another browser in Settings.")
         }
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundle)
         let before = try await WindowSource.windows().filter { $0.bundle == bundle }
-        let occupied = Set(workspace.state?.panes.filter { $0.id != pane.id }
-            .compactMap { workspace.source(for: $0)?.window } ?? [])
         let config = NSWorkspace.OpenConfiguration()
         config.activates = false
         config.addsToRecentItems = false
-        try Task.checkCancellation()
+        guard canLaunch() else { throw CancellationError() }
         let app: NSRunningApplication
         if let target {
             app = try await NSWorkspace.shared.open([target], withApplicationAt: appURL, configuration: config)
@@ -79,14 +77,12 @@ enum BrowserWindow {
             else if target == nil && candidates.count == 1 && attempt >= 4 { match = candidates.first }
             else { match = nil }
             if var item = match {
-                try Task.checkCancellation()
                 if var lease = SourceLease(item) {
                     lease.launchedApp = !running.contains(app)
                     lease.createdWindow = created.contains { $0.window == item.window }
-                    workspace.record(lease, for: pane.id)
+                    record(lease)
                 }
                 item.page = target?.absoluteString
-                if NSApp.isActive { parent?.orderFrontRegardless() }
                 return item
             }
         }

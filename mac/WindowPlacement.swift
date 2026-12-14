@@ -8,15 +8,25 @@ final class WindowPlacement {
     private let element: AXUIElement
     private let id: CGWindowID
     private let chromeWindow: Int?
-    var isOnlyWindow: Bool {
-        var pid: pid_t = 0
-        guard AXUIElementGetPid(element, &pid) == .success else { return false }
+    private static func windows(of pid: pid_t) -> [AXUIElement]? {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.25)
         var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success,
-              let windows = value as? [AXUIElement] else { return false }
-        return windows.count == 1 && CFEqual(windows[0], element)
+        guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success
+        else { return nil }
+        return value as? [AXUIElement]
+    }
+
+    var isOnlyWindow: Bool {
+        var pid: pid_t = 0
+        guard AXUIElementGetPid(element, &pid) == .success,
+              let windows = Self.windows(of: pid), windows.contains(where: { CFEqual($0, element) })
+        else { return false }
+        if windows.count == 1 { return true }
+        // AppKit can leave a stale entry as capture stops. A second query
+        // must return this window alone. Never discard a sibling by its role.
+        guard let current = Self.windows(of: pid) else { return false }
+        return current.count == 1 && CFEqual(current[0], element)
     }
     func matches(_ window: CGWindowID) -> Bool { id == window }
     var isMain: Bool {
@@ -122,11 +132,7 @@ final class WindowPlacement {
 
     init?(_ source: WindowSource) throws {
         guard AXIsProcessTrusted(), let frame = source.frame, source.owner != nil else { return nil }
-        let app = AXUIElementCreateApplication(source.pid)
-        AXUIElementSetMessagingTimeout(app, 0.25)
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success,
-              let windows = value as? [AXUIElement] else { return nil }
+        guard let windows = Self.windows(of: source.pid) else { return nil }
         // Never guess which of several similarly positioned documents to move.
         var candidates = windows.filter { window in
             guard let rect = Self.frame(of: window) else { return false }

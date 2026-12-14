@@ -42,12 +42,12 @@ enum ApplicationSource {
         return file
     }
 
-    static func resolve(_ name: String, previous: WindowSource?, launch: Node.Launch?, parent: NSWindow?,
-                        createdWindow: (SourceLease) -> Void) async throws -> WindowSource {
+    static func resolve(_ name: String, previous: WindowSource?, launch: Node.Launch?, occupied: Set<CGWindowID>,
+                        canLaunch: () -> Bool, record: (SourceLease) -> Void) async throws -> WindowSource {
         let priorDocument = try savedFile(previous, launch: launch)
         if previous == nil && launch?.file == nil && launch?.url == nil {
             let matches = try await WindowSource.windows().filter { $0.application.caseInsensitiveCompare(name) == .orderedSame }
-            if matches.count == 1 { return matches[0] }
+            if matches.count == 1, !occupied.contains(matches[0].window) { return matches[0] }
         }
         let url = try appURL(name, prior: previous)
         guard let bundle = Bundle(url: url)?.bundleIdentifier,
@@ -75,12 +75,18 @@ enum ApplicationSource {
             return list.count == 1 ? list.first : nil
         }
         let page = launch?.url.flatMap { URL(string: $0) }
-        if page == nil, let source = match(windows) { return source }
+        if page == nil, let source = match(windows) {
+            guard !occupied.contains(source.window) else {
+                throw AttachError(reason: "This window is already attached to another panel. Choose a different window.")
+            }
+            return source
+        }
         if !windows.isEmpty && priorDocument == nil && page == nil {
             throw AttachError(reason: "Choose the right \(name) document from the window picker.")
         }
         let config = NSWorkspace.OpenConfiguration()
         let alreadyRunning = NSRunningApplication.runningApplications(withBundleIdentifier: bundle)
+        guard canLaunch() else { throw CancellationError() }
         config.activates = false
         config.addsToRecentItems = false
         let app: NSRunningApplication
@@ -92,15 +98,16 @@ enum ApplicationSource {
         for _ in 0..<48 {
             try await Task.sleep(for: .milliseconds(250))
             if app.isTerminated { break }
-            let list = try await WindowSource.windows().filter { $0.pid == app.processIdentifier && $0.bundle == bundle }
+            let list = try await WindowSource.windows().filter {
+                $0.pid == app.processIdentifier && $0.bundle == bundle && !occupied.contains($0.window)
+            }
             let created = list.filter { item in !windows.contains { $0.window == item.window } }
             if let target = match(list) ?? (created.count == 1 ? created.first : nil) {
                 if created.contains(where: { $0.window == target.window }), var lease = SourceLease(target) {
                     lease.launchedApp = !alreadyRunning.contains(app)
                     lease.createdWindow = true
-                    createdWindow(lease)
+                    record(lease)
                 }
-                if NSApp.isActive { parent?.orderFrontRegardless() }
                 return target
             }
         }

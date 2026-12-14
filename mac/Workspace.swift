@@ -302,6 +302,7 @@ final class Workspace: ObservableObject {
     var showTreeForFile: (String, String, String)?
     @Published var projectSearch: SearchMode?
     var views: [String: NSView] = [:]
+    var pendingNativeLaunches = 0
     private(set) var editors: [String: EditorModel] = [:]
     func editor(for pane: Node) -> EditorModel? {
         guard pane.type == "editor" else { return nil }
