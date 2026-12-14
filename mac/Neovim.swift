@@ -13,6 +13,7 @@ final class Neovim {
     }()
 
     struct Request: Encodable, Sendable {
+        var ticket = 0
         let key: String
         let rows, columns: Int
         var text: String?
@@ -33,6 +34,7 @@ final class Neovim {
     private let input = Pipe(), output = Pipe()
     private var waiting = [String]()
     private var busy = false
+    private var ticket = 0
     private var selection: NSRange?
     private var revision: Int?
     private var watchdog: Task<Void, Never>?
@@ -67,6 +69,8 @@ final class Neovim {
         let key = waiting.removeFirst()
         var request = Request(key: key, rows: Int(max(2, min(9999, view.visibleRect.height / height))),
                               columns: Int(max(10, min(9999, view.visibleRect.width / max(cell, 1)))))
+        ticket += 1
+        request.ticket = ticket
         let edited = view.revision
         let range = view.selectedRange()
         if revision == nil {
@@ -122,8 +126,10 @@ final class Neovim {
             }
             data.append(chunk)
         }
-        struct Pending: Decodable { let waiting: Bool? }
-        if try JSONDecoder().decode(Pending.self, from: data).waiting == true {
+        struct Pending: Decodable { let ticket: Int; let waiting: Bool? }
+        let pending = try JSONDecoder().decode(Pending.self, from: data)
+        guard pending.ticket == request.ticket else { throw ProjectError("Out-of-order editor reply.") }
+        if pending.waiting == true {
             return Reply(mode: "pending", cursor: 0, top: 0, anchor: nil, text: nil,
                          prompt: nil, action: nil, error: nil)
         }

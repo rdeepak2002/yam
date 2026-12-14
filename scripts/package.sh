@@ -5,6 +5,17 @@ cd "$(dirname "$0")/.."
 output=${YAM_BUILD_DIR:-dist}
 app="$output/YAM.app"
 plist="$app/Contents/Info.plist"
+if [[ ${1:-} == --feed ]]; then
+    [[ -n ${YAM_IDENTITY:-} && -n ${YAM_NOTARY_PROFILE:-} ]] || {
+        echo "An update feed requires a signed and notarized release." >&2
+        exit 1
+    }
+    [[ ${YAM_BUILD:-} =~ ^[1-9][0-9]*$ && $YAM_BUILD == "$(plutil -extract CFBundleVersion raw "$plist")" ]] || {
+        echo "Set YAM_BUILD to the release build number before generating the feed." >&2
+        exit 1
+    }
+    codesign --verify --strict -R='anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and identifier "dev.yam.workspace"' "$app"
+fi
 version=$(plutil -extract CFBundleShortVersionString raw "$plist")
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Expected a numeric release version.' >&2; exit 1; }
 [[ -d "$app/Contents/Frameworks/Sparkle.framework" ]] || { echo 'Build release first.' >&2; exit 1; }

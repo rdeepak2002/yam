@@ -107,6 +107,7 @@ final class MobileSession {
     private var link: MobileLink?
     private var worker: Task<Void, Never>?
     private var pending: MobileRequest?
+    @ObservationIgnored private var accepted: (@MainActor () -> Void)?
     @ObservationIgnored private var refreshDelay: Task<Void, Never>?
     private(set) var appearance = MobileAppearance.initial
     private(set) var panes = [SharedPane]()
@@ -212,6 +213,7 @@ final class MobileSession {
         if sending { warning = "Delivery is uncertain. Check the terminal before sending again." }
         sending = false
         pending = nil
+        accepted = nil
     }
 
     func unpair() -> Bool {
@@ -245,14 +247,17 @@ final class MobileSession {
     }
 
     @discardableResult
-    func send(_ action: MobileRequest.Action, to id: String, text: String? = nil, key: TerminalKey? = nil) -> Bool {
+    func send(_ action: MobileRequest.Action, to id: String, text: String? = nil, key: TerminalKey? = nil,
+              onAccepted: (@MainActor () -> Void)? = nil) -> Bool {
         guard connected, !sending, selected == id, panes.contains(where: { $0.id == id && (action == .focus ? $0.canFocus : $0.input) }) else { return false }
         if demonstrating {
             demo?.apply(action, to: id, text: text)
             panes = demo?.panes ?? []
+            onAccepted?()
             return true
         }
         pending = MobileRequest(action: action, pane: id, text: text, key: key)
+        accepted = onAccepted
         sending = true
         refreshDelay?.cancel()
         return true
@@ -291,6 +296,7 @@ final class MobileSession {
                     if sending { warning = "Delivery is uncertain. Check the terminal before sending again." }
                     sending = false
                     pending = nil
+                    accepted = nil
                     status = "Mac unavailable"
                     connectionHint = Self.hint(for: error)
                     for remaining in (1...delay).reversed() {
@@ -364,6 +370,8 @@ final class MobileSession {
             }
             if let error = answer.error { warning = error }
             if request.action != .refresh {
+                if answer.error == nil { accepted?() }
+                accepted = nil
                 sending = false
                 last = nil
                 try await Task.sleep(for: .milliseconds(65))

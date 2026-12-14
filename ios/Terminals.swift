@@ -561,8 +561,11 @@ private struct PanelInput: View {
     }
 
     private func submit() {
-        guard !line.isEmpty, session.send(.submit, to: pane.id, text: line) else { return }
-        line = ""
+        let sent = line
+        guard !sent.isEmpty else { return }
+        session.send(.submit, to: pane.id, text: sent) { [binding = $line] in
+            if binding.wrappedValue == sent { binding.wrappedValue = "" }
+        }
     }
 }
 
@@ -598,7 +601,10 @@ private struct TerminalKeys: View {
                     key("PgDn", .pageDown, "Page down")
                     key("Space", .space)
                     Button("Send text") {
-                        if session.send(.paste, to: id, text: line) { line = "" }
+                        let sent = line
+                        session.send(.paste, to: id, text: sent) { [binding = $line] in
+                            if binding.wrappedValue == sent { binding.wrappedValue = "" }
+                        }
                     }.disabled(line.isEmpty).accessibilityLabel("Send draft without Return")
                 }.buttonStyle(.bordered)
             }.scrollIndicators(.hidden)

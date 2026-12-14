@@ -339,8 +339,10 @@ struct SettingsSheet: View {
             Divider()
             MigrationPrompt()
             #if canImport(Sparkle)
-            Divider()
-            UpdatePreferences()
+            if Updates.available {
+                Divider()
+                UpdatePreferences()
+            }
             #endif
         }.padding(5)
     }

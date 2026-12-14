@@ -5,13 +5,19 @@ import select
 import subprocess
 
 
+ticket = 0
+
+
 def drive(*keys, **initial):
+    global ticket
     for key in keys:
+        ticket += 1
         line = dict(key=key, rows=20, columns=80, **initial)
         initial.clear()
         print(json.dumps(line), file=process.stdin, flush=True)
         assert select.select([process.stdout], [], [], 3)[0], key
         reply = json.loads(process.stdout.readline())
+        assert reply["ticket"] == ticket, reply
         assert "failure" not in reply, reply
     return reply
 
@@ -20,6 +26,7 @@ with subprocess.Popen(["nvim", "-u", "NONE", "-i", "NONE", "-n", "--headless",
                        "-c", "luafile editor.lua"], cwd=Path(__file__).resolve().parents[1] / "runtime",
                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as process:
     try:
+        assert drive("x", text="a\r\nb\n", row=1, column=0)["text"] == "\r\nb\n"
         body = "one two three\n" * 60
         assert drive("<C-d>", text=body, row=1, column=0)["cursor"] == 140
         assert drive("<C-u>")["cursor"] == 0

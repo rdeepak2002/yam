@@ -1,74 +1,87 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:04.000
-[Driving drums and bright synth notes]
-Four Rust tests pass in Soundstage.
+00:00:00.000 --> 00:00:02.400
+[Four drum hits]
+YAM
 
-00:00:04.000 --> 00:00:08.500
-A drag turns the drum machine
-in a live Blender panel.
+00:00:02.500 --> 00:00:06.600
+A Mac workspace for your apps, code and agents.
+The user asks Codex to open the drum machine.
 
-00:00:08.500 --> 00:00:11.000
-The editor shows a limiter in the mixer.
+00:00:06.700 --> 00:00:10.800
+The remote agent opens a browser
+on the Mac. [A kick thumps.]
 
 00:00:11.000 --> 00:00:15.000
-An inline comment asks for
-a negative peak test.
+“Try the blue pad.” Codex clicks it.
+[A snare answers the kick.]
 
-00:00:15.000 --> 00:00:18.800
-Codex reads the feedback and checks
-that both peaks clip equally.
+00:00:15.300 --> 00:00:19.900
+“Map the four pads to A S D F.”
+Codex starts editing.
 
-00:00:18.800 --> 00:00:22.000
-The agent runs the tests.
-All four pass.
+00:00:20.000 --> 00:00:24.100
+In Studio, Claude Code opens
+the original model in Blender.
 
-00:00:22.000 --> 00:00:27.000
-Command 2 opens Interview Prep.
-A lesson runs beside its Python code.
+00:00:24.300 --> 00:00:29.900
+The instrument turns. Codex finishes.
+A click in Agents switches back to Live kit.
 
-00:00:27.000 --> 00:00:32.000
-Option 2 switches tabs.
-Neovim sits beside the test output.
+00:00:30.100 --> 00:00:33.800
+[The music drops out.]
+A plays one kick.
 
-00:00:32.000 --> 00:00:36.600
-[The beat softens]
-“Show me the trail guide.”
+00:00:34.000 --> 00:00:37.800
+[The snare rattles while S is held.
+It stops on release.]
 
-00:00:36.600 --> 00:00:40.000
-The agent asks to open a preview.
-The user approves.
+00:00:38.000 --> 00:00:41.200
+The user opens Changes with ⇧⌘G
+and clicks line 12.
 
-00:00:40.000 --> 00:00:45.000
-[The drums return]
-A remote agent opens a browser on the Mac.
+00:00:41.300 --> 00:00:46.100
+“One hit per press, even if I hold the key.”
+The review note is saved.
 
-00:00:45.000 --> 00:00:48.000
-The user saves Mirror Lake Loop.
+00:00:46.300 --> 00:00:50.800
+The laptop closes. A paired phone appears.
+YAM keeps running on the awake Mac.
 
-00:00:48.000 --> 00:00:52.000
-The request appears in the server log.
+00:00:51.000 --> 00:00:55.600
+YAM Mobile connects over Wi-Fi or Tailscale.
+The user switches from Studio to Live kit.
 
-00:00:52.000 --> 00:00:58.000
-Command comma opens Settings.
-Under Appearance, choose Custom.
+00:00:55.800 --> 00:00:59.500
+The phone unfolds. Spaces and Agents
+sit beside Codex and the review note.
 
-00:00:58.000 --> 00:01:04.000
-A Whisker Quest cat fires a beam.
-Mix review finishes. Victory!
+00:00:59.700 --> 00:01:03.200
+“Fix my review note and run the tests.”
+Codex filters out repeated key events.
 
-00:01:04.000 --> 00:01:08.750
-On the phone, a tap opens Spaces
-and switches to Soundstage.
+00:01:03.300 --> 00:01:07.600
+All four tests pass. The laptop reopens.
 
-00:01:08.750 --> 00:01:11.650
-The phone unfolds to reveal
-Spaces, Agents and two shared terminals.
+00:01:08.000 --> 00:01:13.900
+The user quits and reopens YAM.
+The same panels return.
 
-00:01:11.650 --> 00:01:16.000
-On the wider display, a tap moves
-input from Audio engine to Mix review.
+00:01:14.200 --> 00:01:16.900
+[One clean snare, even with S held.]
 
-00:01:16.000 --> 00:01:20.000
-[Music resolves] YAM. A workspace
-your agents can build around you.
+00:01:17.000 --> 00:01:21.900
+[A S D F play the four opening hits.
+Bass and synths return.]
+
+00:01:22.100 --> 00:01:26.100
+Make it yours. With the tests running,
+the user chooses Whisker Quest.
+
+00:01:26.300 --> 00:01:31.800
+A cat battles while Codex works.
+The tests pass. Victory!
+
+00:01:32.000 --> 00:01:36.000
+YAM. Your agents, code and apps. One workspace.
+rdeepak2002.github.io/yam

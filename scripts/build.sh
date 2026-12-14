@@ -53,6 +53,8 @@ if [[ -n ${YAM_VERSION:-} ]]; then
     plutil -replace CFBundleShortVersionString -string "$YAM_VERSION" "$app/Info.plist"
 fi
 if [[ $name != YAM ]]; then
+    plutil -remove SUFeedURL "$app/Info.plist"
+    plutil -replace SUEnableAutomaticChecks -bool false "$app/Info.plist"
     plutil -replace CFBundleIdentifier -string "$identifier" "$app/Info.plist"
     plutil -replace CFBundleName -string "$name" "$app/Info.plist"
 fi
@@ -73,6 +75,7 @@ bash scripts/bundle.sh "$app" "$mode"
 sign=(codesign --force --sign "${YAM_IDENTITY:-${YAM_LOCAL_IDENTITY:--}}")
 if [[ -n ${YAM_IDENTITY:-} ]]; then sign+=(--options runtime --timestamp); fi
 "${sign[@]}" --identifier dev.yam.cli "$app/Helpers/yam"
+if [[ -n ${YAM_IDENTITY:-} ]]; then sign+=(--entitlements mac/YAM.entitlements); fi
 "${sign[@]}" --identifier "$identifier" "$bundle"
 codesign --verify --deep --strict "$bundle"
 cmp -s "$app/MacOS/YAM" "$app/Helpers/yam" && exit 1

@@ -119,7 +119,11 @@ struct ThemePreferences: View {
                         .disabled(theme.wrappedValue.script == .whisker)
                     Button("Add from GitHub…") { installing = true }
                         .sheet(isPresented: $installing) {
-                            ThemeInstaller { script in theme.wrappedValue.select(script) }
+                            ThemeInstaller { script in
+                                let replacing = theme.wrappedValue.active == script
+                                theme.wrappedValue.select(script)
+                                if replacing { workspace.themeRunner.refresh(workspace, reinstall: true) }
+                            }
                         }
                 }
                 Link(destination: URL(string: "https://github.com/rdeepak2002/yam/blob/main/docs/themes.md")!) {

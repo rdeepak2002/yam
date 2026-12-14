@@ -4,10 +4,15 @@ import SwiftUI
 
 @MainActor
 enum Updates {
+    static var available: Bool {
+        Bundle.main.bundleIdentifier == "dev.yam.workspace" &&
+            Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") != nil
+    }
     static let controller = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: nil,
                                                          userDriverDelegate: nil)
 
     static func addMenuItem(to menu: NSMenu) {
+        guard available else { return }
         menu.addItem(withTitle: "Check for Updates…",
                      action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)),
                      keyEquivalent: "").target = controller

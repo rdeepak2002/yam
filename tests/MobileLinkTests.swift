@@ -255,10 +255,11 @@ struct LinkTests {
                                phase: "ready", agent: nil, alert: nil, input: true)
         server.start(address: "127.0.0.1") { request in
             if request.action != .refresh {
-                precondition(request.pane == "shell" && request.action == .up)
+                precondition(request.pane == "shell" && [.up, .paste, .submit].contains(request.action))
                 inputs += 1
             }
             var reply = MobileReply(panes: [pane, browser, shell], pane: request.pane)
+            if request.action == .paste { reply.error = "Input is unavailable." }
             if request.pane == "web" {
                 reply.setPreview(frame, for: request)
                 if reply.previewUnchanged == true { reused += 1 }
@@ -285,6 +286,14 @@ struct LinkTests {
         precondition(phone.send(.up, to: shell.id))
         precondition(!phone.send(.up, to: shell.id))
         try await wait { !phone.sending && inputs == 1 }
+        var draft = "test"
+        precondition(phone.send(.paste, to: shell.id, text: draft) { draft = "" })
+        try await wait { !phone.sending && inputs == 2 }
+        precondition(draft == "test" && phone.warning == "Input is unavailable.")
+        precondition(phone.send(.submit, to: shell.id, text: draft) { draft = "" })
+        precondition(draft == "test")
+        try await wait { !phone.sending && inputs == 3 }
+        precondition(draft.isEmpty)
         phone.suspend()
         precondition(phone.previews.isEmpty && phone.panes.isEmpty && phone.text(for: shell.id).isEmpty)
         phone.reconnect()
@@ -295,7 +304,7 @@ struct LinkTests {
         precondition(phone.unpair() && !phone.paired && !phone.connected)
         precondition(!MobileSession(credentials: saved).paired && phone.selected == nil)
         try await wait { server.paired == 0 }
-        precondition(inputs == 1)
+        precondition(inputs == 3)
         server.stop()
         print("Retry, replace pairing, background recovery and unpair passed.")
         print("Mobile TLS pairing, wrong-key rejection, framing, reconnect and revocation passed.")

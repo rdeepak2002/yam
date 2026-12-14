@@ -116,12 +116,12 @@ final class ThemeRunner {
         refresh(workspace)
     }
 
-    func refresh(_ workspace: Workspace) {
+    func refresh(_ workspace: Workspace, reinstall: Bool = false) {
         guard let state = workspace.state else { return }
         self.workspace = workspace
         var desired = workspace.settings.theme?.active
         if desired?.path == "builtin:skyport" { desired = .whisker }
-        if desired != script {
+        if reinstall || desired != script {
             stop()
             script = desired
             issue = nil

@@ -194,7 +194,8 @@ for path in (first, second):
     assert path.stat().st_mode & 0o777 == 0o600
     assert hashlib.sha256(path.read_bytes()).hexdigest() == sys.argv[3]
 """
-    observed = machine("python3", "-c", inspect, first, second, digest)
+    # In the installer suite python3 is inside the sealed app bundle.
+    observed = machine("python3", "-B", "-c", inspect, first, second, digest)
     assert not observed.returncode, observed.stderr
 
 

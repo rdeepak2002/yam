@@ -24,7 +24,6 @@ function display() {
     const art = name === "whisker-quest" ? name + (animate ? ".gif" : ".png") : name + "-" + theme + ".png";
     img.src = "gallery/" + art;
   }
-  player.poster = "gallery/blender-" + theme + ".png";
   motion.textContent = animate ? "Pause animation" : "Play animation";
   if (zoom.open) zoom.querySelector("img").src = previewImage();
 }
@@ -48,7 +47,7 @@ reduced.addEventListener("change", () => {
 });
 function previewImage() {
   if (enlarged?.dataset.layout) return "gallery/" + enlarged.dataset.layout + "-" + page.dataset.color + ".png";
-  return enlarged?.src ?? player.poster;
+  return enlarged?.src ?? "gallery/blender-" + page.dataset.color + ".png";
 }
 function enlarge(source) {
   enlarged = source;

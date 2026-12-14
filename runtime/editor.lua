@@ -18,7 +18,11 @@ vim.bo.buftype = 'acwrite'
 vim.bo.fixendofline = false
 local action, trailing, version, newline = nil, false, -1, '\n'
 local lastHeight, lastWidth
+local ticket, answered = 0, -1
 local function write(data)
+    if answered == ticket then return end
+    answered = ticket
+    data.ticket = ticket
     io.stdout:write(vim.json.encode(data) .. '\n')
     io.stdout:flush()
 end
@@ -56,6 +60,10 @@ end
 for _, key in ipairs({'<CR>', '<C-j>'}) do
     vim.keymap.set('c', key, submit, {expr = true})
 end
+-- Keep an in-memory buffer from evaluating expressions on the local host.
+for _, mode in ipairs({'i', 'c'}) do
+    vim.keymap.set(mode, '<C-r>=', '<Nop>')
+end
 
 -- Positions crossing the bridge are UTF-8 byte offsets, including CRLF.
 local function offset(row, column)
@@ -91,7 +99,10 @@ end
 local function run(request)
     if request.text then
         local content = request.text
-        newline = content:find('\r\n', 1, true) and '\r\n' or '\n'
+        -- For mixed endings preserve the CR on the lines that have one.
+        -- Removing two bytes from a bare final LF would drop a character.
+        newline = content:find('\r\n', 1, true) and not content:find('[^\r]\n')
+            and content:sub(1, 1) ~= '\n' and '\r\n' or '\n'
         trailing = content:sub(-1) == '\n'
         if trailing then content = content:sub(1, -#newline - 1) end
         local undo = vim.bo.undolevels
@@ -130,7 +141,6 @@ local function sendkey(key)
     end, 3)
 end
 
-local ticket = 0
 local partial = ''
 stdin:read_start(function(_, data)
     if not data then
