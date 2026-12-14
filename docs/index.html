@@ -8,6 +8,13 @@
       name="description"
       content="Run agents on your Mac and over SSH. Work with real apps, terminals, project files and live previews side by side."
     />
+    <meta name="theme-color" content="#fffbf7" />
+    <meta property="og:title" content="YAM · A workspace your agents can build around you" />
+    <meta
+      property="og:description"
+      content="Run an agent on Linux. See its work in Blender or your browser on Mac. Come back to the same project from your phone."
+    />
+    <meta property="og:image" content="https://rdeepak2002.github.io/yam/gallery/blender-light.png" />
     <link rel="icon" href="yam.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="site.css" />
     <script src="site.js" defer></script>
@@ -16,9 +23,7 @@
     <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <symbol id="sun" viewBox="0 0 24 24">
         <circle cx="12" cy="12" r="4" />
-        <path
-          d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"
-        />
+        <path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2" />
       </symbol>
       <symbol id="moon" viewBox="0 0 24 24">
         <path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10Z" />
@@ -33,11 +38,8 @@
     </svg>
     <header>
       <nav aria-label="Main">
-        <a class="brand" href="index.html"
-          ><img src="yam.svg" width="36" height="36" alt="" />YAM</a
-        >
-        <a class="wide" href="#features">Features</a
-        ><a class="wide" href="#start">Get started</a>
+        <a class="brand" href="index.html"><img src="yam.svg" width="36" height="36" alt="" />YAM</a>
+        <a class="wide" href="#features">Tour</a><a class="wide" href="#start">Install</a>
         <a class="github" href="https://github.com/rdeepak2002/yam"
           >GitHub <svg><use href="#arrow" /></svg
         ></a>
@@ -45,11 +47,7 @@
           <button data-mode="light" title="Light" aria-label="Light">
             <svg><use href="#sun" /></svg>
           </button>
-          <button
-            data-mode="auto"
-            title="Follow system"
-            aria-label="Follow system"
-          >
+          <button data-mode="auto" title="Follow system" aria-label="Follow system">
             <svg><use href="#auto" /></svg>
           </button>
           <button data-mode="dark" title="Dark" aria-label="Dark">
@@ -63,134 +61,272 @@
         <div class="kicker"><i></i> Yet Another (Agent) Multiplexer</div>
         <h1>A workspace your agents<br /><span>can build around you.</span></h1>
         <p>
-          Run agents on your Mac or over SSH. Bring terminals, browsers,
-          editors and native Mac apps together in one persistent workspace.
+          Run agents on your Mac or over SSH. Let them open live apps beside your code, from a browser
+          preview to Blender. Come back to the same workspace tomorrow.
         </p>
         <div class="actions">
-          <a class="primary" href="https://github.com/rdeepak2002/yam/archive/refs/heads/main.zip" download
-            >Download source
-            <svg viewBox="0 0 24 24"><path d="M12 3v17m-7-7 7 7 7-7" /></svg
+          <a
+            class="primary"
+            href="https://github.com/rdeepak2002/yam/archive/refs/heads/main.zip"
+            download
+            >Download source <svg viewBox="0 0 24 24"><path d="M12 3v17m-7-7 7 7 7-7" /></svg
           ></a>
-          <a class="secondary" href="https://github.com/rdeepak2002/yam#readme"
-            >Read the docs <svg><use href="#arrow" /></svg
-          ></a>
+          <a class="secondary" href="gallery/yam.mp4" id="watch" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="currentColor" d="M6 4 20 12 6 20Z" />
+            </svg>
+            Watch the film <small>0:48</small>
+          </a>
         </div>
         <a class="build-note" href="#start">Apple silicon · Build instructions</a>
       </section>
       <figure id="showcase">
         <div class="stage">
-          <button id="expand" aria-label="Enlarge screenshot">
+          <button class="expand" aria-label="Enlarge the Blender workspace">
             <img
               id="screen"
               data-art="blender"
               src="gallery/blender-light.png"
-              alt="A live Blender scene and a Ghostty terminal in a YAM split"
+              alt="The Soundstage space, with a Rust mixer in Ghostty beside its drum machine in Blender"
               fetchpriority="high"
-              width="1920"
-              height="1196"
+              width="2048"
+              height="1277"
             />
           </button>
         </div>
         <figcaption>
-          <div class="examples" aria-label="Workspace examples" role="group">
-            <button data-view="blender" aria-pressed="true">Live apps</button>
-            <button data-view="mobile">Mobile</button>
-          </div>
-          <p id="caption" aria-live="polite">
-            Move a control in Blender, then click back into the terminal to run
-            tests.
-          </p>
+          Drag a pad in Blender. Click the terminal. Run the tests. Both stay live.
         </figcaption>
+        <details class="tour">
+          <summary>Read the film transcript</summary>
+          <p>
+            An electronic beat starts. A laptop turns into view. In Soundstage, a drum machine rotates
+            in Blender next to four passing Rust tests.
+          </p>
+          <p>
+            ⌘2 opens Interview Prep. An interactive attention lesson sits beside its Python code. ⌥2
+            opens the tab with the mask tests in Neovim. ⌘] moves focus back to the terminal.
+          </p>
+          <p>
+            Back in the built-in editor, a limiter changes. A review comment asks the agent to test a
+            negative peak.
+          </p>
+          <p>
+            “Show me the trail guide next to this conversation.” After approval, a Linux agent opens the
+            Field Notes site on the Mac over SSH. In Studio Ops, an agent with Google Sheets access
+            estimates $3,600 for a fictional $4,000 recording session.
+          </p>
+          <p>
+            Codex and Claude Code can resume saved conversations after a server reboot. Whisker Quest
+            animates above the mixer. The laptop closes. A phone opens wider to show the same terminal,
+            shared projects and an agent alert. The music resolves on the YAM icon.
+          </p>
+        </details>
       </figure>
       <section id="features" class="block">
-        <div class="eyebrow">Inside YAM</div>
-        <h2>A machine for each pane.</h2>
+        <div class="eyebrow">01 &nbsp; / &nbsp; Agent control</div>
+        <h2>“Show me the trail guide.”</h2>
         <p class="lede">
-          An agent on Linux can open a preview on your Mac. The service stays on
-          the remote machine. YAM handles the SSH tunnel.
+          A real request to a remote agent. Codex opens a browser on your Mac, right next to the
+          conversation. The server stays on Linux.
         </p>
+        <div class="remote">
+          <div>
+            <p class="prompt">
+              <span>FIELD NOTES</span>Show me the trail guide next to this conversation.
+            </p>
+            <h3>A remote server. A local browser.</h3>
+            <p>
+              YAM forwards the port over SSH. Edit the remote project, try the local preview and see
+              what changed, all in the same tab.
+            </p>
+            <a href="https://github.com/rdeepak2002/yam/blob/main/docs/architecture/04-agent-control.md"
+              >Agent tools and permissions <svg><use href="#arrow" /></svg
+            ></a>
+          </div>
+          <button class="expand" aria-label="Enlarge the connected preview">
+            <img
+              data-art="field"
+              src="gallery/field-light.png"
+              loading="lazy"
+              width="2048"
+              height="1277"
+              alt="A remote server receives the Save route request from a local WebKit preview of Mirror Lake Loop"
+            />
+          </button>
+        </div>
         <div class="features">
           <article>
-            <span>01 / CONTROL</span>
-            <h3>Ask for a preview</h3>
+            <h3>Ask your agent to arrange things</h3>
             <p>
-              Codex and Claude can inspect the current space and open a browser,
-              app or file beside their own terminal. Pi and custom tools can use
-              the same commands.
+              Agents can see the tabs and panels in their space, update the project folder and open a
+              file, a web app or a native window. You choose which permissions to grant.
             </p>
             <code>yam preview http://127.0.0.1:3000</code>
           </article>
           <article>
-            <span>02 / RECOVERY</span>
-            <h3>Pick up after a reboot</h3>
+            <h3>Come back after a restart</h3>
             <p>
-              Reconnect to surviving sessions. If the host restarted, YAM uses
-              saved conversation IDs to resume supported agents. The sidebar
-              shows who needs your input.
+              YAM reconnects to live terminals. If the host reboots, it uses saved conversation IDs. We
+              restarted a Linux server and reopened YAM. Codex and Claude Code each picked up their own
+              thread.
             </p>
-            <a
-              href="https://github.com/rdeepak2002/yam/blob/main/docs/architecture/03-sessions.md"
-              >See what survives <svg><use href="#arrow" /></svg
+            <a href="https://github.com/rdeepak2002/yam/blob/main/docs/architecture/03-sessions.md"
+              >What survives a restart <svg><use href="#arrow" /></svg
             ></a>
-          </article>
-          <article>
-            <span>03 / DESKTOP</span>
-            <h3>Keep the actual app</h3>
-            <p>
-              Choose an existing Chrome tab or attach a Mac window. Interact
-              with the original document, drag a divider to resize it and return
-              it to your desktop.
-            </p>
-            <a
-              href="https://github.com/rdeepak2002/yam/blob/main/docs/architecture/02-embedding.md"
-              >How window capture works <svg><use href="#arrow" /></svg
-            ></a>
-          </article>
-          <article>
-            <span>04 / REVIEW</span>
-            <h3>Follow a change to the source</h3>
-            <p>
-              Jump to a definition in the built-in editor, turn on Vim keys
-              or switch to Neovim. Review changes in a GitHub-style diff.
-              Leave a comment on a line for your agent to read.
-            </p>
-            <a
-              href="https://github.com/rdeepak2002/yam/blob/main/docs/architecture/07-projects.md"
-              >Explore the editor <svg><use href="#arrow" /></svg
-            ></a>
-          </article>
-          <article>
-            <span>05 / THEMES</span>
-            <h3>Give each agent a cat</h3>
-            <p>In Whisker Quest, an agent asking for input wakes its cat.
-              Switch between seven landscapes, set up camp or write your own theme.</p>
-            <a href="https://github.com/rdeepak2002/yam-whisker-quest">Meet the party <svg><use href="#arrow" /></svg></a>
-          </article>
-          <article>
-            <span>06 / MOBILE</span>
-            <h3>Step away from the desk</h3>
-            <p>Pair an iPhone on your network. Read the latest terminal output
-              and answer a waiting agent. Choose which terminals to share and whether to enable input.</p>
-            <a href="https://github.com/rdeepak2002/yam/blob/main/docs/architecture/10-mobile.md">How pairing works <svg><use href="#arrow" /></svg></a>
           </article>
         </div>
+      </section>
+      <section class="block" id="workflow">
+        <div class="eyebrow">02 &nbsp; / &nbsp; Spaces, tabs and splits</div>
+        <h2>Switch projects in a keystroke.</h2>
+        <p class="lede">
+          Each space remembers its own layout. Go from a study session to a code review while your other
+          terminals keep running.
+        </p>
+        <div class="keys">
+          <span><kbd>⌘ 2</kbd> Space 2</span><span><kbd>⌥ 2</kbd> Tab 2</span
+          ><span><kbd>⌘ ]</kbd> Next pane</span>
+        </div>
+        <div class="features">
+          <article>
+            <button class="expand" aria-label="Enlarge the attention lesson">
+              <img
+                data-art="lesson"
+                src="gallery/lesson-light.png"
+                loading="lazy"
+                alt="A causal attention lesson runs in the browser alongside a Python implementation"
+                width="2048"
+                height="1277"
+              />
+            </button>
+            <h3>Learn it. Build it.</h3>
+            <p>
+              Try a self-attention example next to the code. Start with WebKit or use an installed
+              browser. Bring an existing Chrome tab into a split without losing the page you’re on.
+            </p>
+            <a href="https://github.com/rdeepak2002/yam/blob/main/docs/architecture/02-embedding.md"
+              >How app panels work <svg><use href="#arrow" /></svg
+            ></a>
+          </article>
+          <article>
+            <button class="expand" aria-label="Enlarge the limiter review">
+              <img
+                data-art="review"
+                src="gallery/review-light.png"
+                loading="lazy"
+                alt="GitHub-style diff with a line comment requesting a test for a negative audio peak"
+                width="2048"
+                height="1277"
+              />
+            </button>
+            <h3>Review it with your agent</h3>
+            <p>
+              Compare changes in a split or unified Git diff. Leave a comment on the exact line for your
+              agent. It can read open feedback in its space before you push.
+            </p>
+            <a href="https://github.com/rdeepak2002/yam/blob/main/docs/architecture/07-projects.md"
+              >Inside a review <svg><use href="#arrow" /></svg
+            ></a>
+          </article>
+        </div>
+      </section>
+      <section class="block">
+        <div class="eyebrow">03 &nbsp; / &nbsp; Make it yours</div>
+        <h2>Your editor. Your shortcuts.<br />Your cat.</h2>
+        <p class="lede">
+          Pick what opens in a split. Set a start page, reorder the panel picker or give each installed
+          agent its own launch flags.
+        </p>
+        <div class="features">
+          <article>
+            <button class="expand" aria-label="Enlarge the project editor">
+              <img
+                data-art="editor"
+                src="gallery/editor-light.png"
+                loading="lazy"
+                alt="The syntax-highlighted Rust mixer with the project tree open"
+                width="2048"
+                height="1277"
+              />
+            </button>
+            <h3>Set up the editor your way</h3>
+            <p>
+              Browse local or SSH files with a project tree, search and language tools. Turn on Vim
+              keys, or swap the built-in editor for a command like <strong>nvim .</strong>
+            </p>
+            <a
+              href="https://github.com/rdeepak2002/yam/blob/main/docs/architecture/09-language-tools.md"
+              >Code navigation <svg><use href="#arrow" /></svg
+            ></a>
+          </article>
+          <article>
+            <button class="expand" aria-label="Enlarge Whisker Quest">
+              <img
+                data-art="whisker-quest"
+                src="gallery/whisker-quest-light.png"
+                loading="lazy"
+                alt="Pixel cats exploring Frost Ridge above Soundstage in Whisker Quest"
+                width="1220"
+                height="760"
+              />
+            </button>
+            <h3>Give each agent a cat</h3>
+            <p>
+              Choose an IntelliJ or VS Code look, or build an animated theme. In Whisker Quest, the cats
+              react when an agent needs your attention.
+            </p>
+            <button id="motion">Play animation</button>
+            <a href="https://github.com/rdeepak2002/yam/blob/main/docs/themes.md"
+              >Theme guide <svg><use href="#arrow" /></svg
+            ></a>
+          </article>
+        </div>
+      </section>
+      <section class="block mobile">
+        <div>
+          <div class="eyebrow">04 &nbsp; / &nbsp; YAM Mobile</div>
+          <h2>Take the session with you.</h2>
+          <p>
+            Share the terminals you choose. See a finished test run, answer an agent or watch in
+            read-only mode. On a wider screen, keep your spaces in view.
+          </p>
+          <a href="https://github.com/rdeepak2002/yam/blob/main/docs/architecture/10-mobile.md"
+            >Pair a phone <svg><use href="#arrow" /></svg
+          ></a>
+        </div>
+        <figure>
+          <button class="expand" aria-label="Enlarge the mobile layouts">
+            <img
+              data-art="duo"
+              src="gallery/duo-light.png"
+              alt="A folded and open device showing the same shared Soundstage terminal and alert"
+              width="1920"
+              height="1080"
+              loading="lazy"
+            />
+          </button>
+          <figcaption>Live simulator sessions shown in a rendered iPhone Duo model.</figcaption>
+        </figure>
       </section>
       <section id="start" class="block">
         <div class="eyebrow">Developer preview</div>
         <h2>Build YAM for your Mac.</h2>
         <p class="lede">
-          Tested on Apple silicon with macOS 26.5.2. This AI-generated proof of
-          concept is awaiting human review. Read the setup notes and permissions
-          before running it.
+          Tested on Apple silicon with macOS 26.5.2. This AI-generated proof of concept is awaiting
+          human review. Read the setup notes and permissions before running it.
+        </p>
+        <p>
+          Start with Xcode and Rust via rustup. Install libevent, utf8proc, pkgconf and zstd with
+          Homebrew.
         </p>
         <pre><code>git clone https://github.com/rdeepak2002/yam.git
 cd yam
 bash scripts/build.sh release
 bash scripts/package.sh</code></pre>
         <p>
-          Open the disk image in <code>dist/</code> and drag YAM to
-          Applications. Local builds use ad-hoc signing. A notarized download is
-          pending.
+          Open the disk image in <code>dist/</code> and drag YAM to Applications. Local builds use
+          ad-hoc signing. A notarized download is pending.
         </p>
         <a href="https://github.com/rdeepak2002/yam#run-on-macos"
           >Setup and permissions <svg><use href="#arrow" /></svg
@@ -198,19 +334,23 @@ bash scripts/package.sh</code></pre>
       </section>
     </main>
     <footer>
-      <a class="brand" href="index.html"
-        ><img src="yam.svg" width="28" height="28" alt="" />YAM</a
-      ><a href="https://github.com/rdeepak2002/yam/tree/main/docs/architecture"
-        >Architecture</a
-      ><a href="https://github.com/rdeepak2002/yam/blob/main/docs/themes.md"
-        >Theme guide</a
+      <a class="brand" href="index.html"><img src="yam.svg" width="28" height="28" alt="" />YAM</a
+      ><a href="https://github.com/rdeepak2002/yam/tree/main/docs/architecture">Architecture</a
+      ><a href="https://github.com/rdeepak2002/yam/blob/main/docs/themes.md">Theme guide</a
       ><a href="https://github.com/rdeepak2002/yam">Source</a>
     </footer>
-    <dialog>
+    <dialog id="zoom" aria-label="Enlarged screenshot">
       <form method="dialog">
         <button aria-label="Close screenshot">×</button>
       </form>
       <img alt="" />
+    </dialog>
+    <dialog id="film" aria-label="YAM product film">
+      <form method="dialog"><button aria-label="Close film">×</button></form>
+      <video controls playsinline preload="none" width="1920" height="1080" src="gallery/yam.mp4">
+        <track kind="captions" srclang="en" label="English" src="gallery/yam.vtt" />
+      </video>
+      <a href="gallery/yam.mp4" download>Download the film</a>
     </dialog>
   </body>
 </html>

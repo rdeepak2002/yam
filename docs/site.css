@@ -3,15 +3,15 @@
 }
 :root {
   color-scheme: light;
-  --bg: #f9faff;
-  --text: #161830;
+  --bg: #fffaf6;
+  --text: #221622;
   --muted: #545a73;
-  --line: #d9dded;
+  --line: #e5dcd9;
   --panel: #fff;
-  --link: #5542d1;
-  --end: #077a99;
-  --glow: #b9aeff78;
-  --wash: #86e9ff96;
+  --link: #913364;
+  --end: #b5451a;
+  --glow: #ff97437a;
+  --wash: #c380eb7d;
 }
 :root[data-color="dark"] {
   color-scheme: dark;
@@ -62,7 +62,6 @@ nav,
 footer,
 .actions,
 .switch,
-.examples,
 .switch button,
 .kicker {
   display: flex;
@@ -110,8 +109,7 @@ footer {
 .github {
   color: var(--text);
 }
-.switch,
-.examples {
+.switch {
   border-radius: 11px;
   border: 1px solid var(--line);
   padding: 3px;
@@ -133,7 +131,7 @@ main {
 .hero {
   text-align: center;
   position: relative;
-  padding: clamp(48px, 6vw, 94px) 18px 0;
+  padding: clamp(38px, 4.1vw, 70px) 18px 0;
 }
 .kicker,
 .eyebrow,
@@ -165,7 +163,7 @@ figure {
   margin: 0;
 }
 h1 {
-  font-size: clamp(30px, 7.2vw, 92px);
+  font-size: clamp(30px, 6.85vw, 84px);
   font-weight: 750;
   letter-spacing: -0.049em;
   line-height: 1.06;
@@ -173,7 +171,12 @@ h1 {
   margin: 23px auto;
 }
 h1 span {
-  background: linear-gradient(108deg, var(--link) 7%, #6e96f8 60%, var(--end));
+  background: linear-gradient(
+    108deg,
+    var(--link) 7%,
+    color-mix(in srgb, var(--link) 66%, var(--end)) 60%,
+    var(--end)
+  );
   background-clip: text;
   color: transparent;
 }
@@ -225,7 +228,7 @@ p {
 .stage {
   position: relative;
   isolation: isolate;
-  margin: clamp(42px, 5vw, 72px) auto 0;
+  margin: clamp(32px, 3vw, 50px) auto 0;
   width: min(90%, 1090px);
 }
 .stage:before,
@@ -247,7 +250,7 @@ p {
   opacity: 0.23;
   mask-image: radial-gradient(ellipse, #000 40%, transparent 73%);
 }
-#expand {
+.stage .expand {
   display: block;
   width: 100%;
   background: color-mix(in srgb, var(--panel) 45%, transparent);
@@ -259,29 +262,19 @@ p {
     0 5px 20px #11153317;
   cursor: zoom-in;
 }
-#screen {
+.expand img {
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 1300/810;
+
   object-fit: contain;
   border-radius: clamp(6px, 1.2vw, 13px);
 }
 figcaption {
   text-align: center;
-  margin: 38px 20px 0;
+  margin: 26px 12px 0;
+  color: var(--muted);
   font-size: 14px;
-}
-.examples {
-  width: fit-content;
-  margin: 0 auto 14px;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-.examples button {
-  padding: 7px 14px;
-  border-radius: 7px;
-  font-weight: 550;
 }
 .block {
   width: min(90%, 1030px);
@@ -300,12 +293,12 @@ h2 {
 .features {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0 48px;
+  gap: 0 32px;
   margin-top: 45px;
 }
 article {
-  border-top: 1px solid var(--line);
-  padding: 32px 0 38px;
+  min-width: 0;
+  padding: 0 0 8px;
 }
 h3 {
   font-size: clamp(21px, 2.2vw, 28px);
@@ -313,7 +306,7 @@ h3 {
   margin: 11px 0;
 }
 article p {
-  min-height: 5em;
+  min-height: 4.7em;
   text-wrap: pretty;
 }
 .block a,
@@ -351,6 +344,143 @@ footer {
   height: 95px;
   gap: 24px;
 }
+small {
+  color: var(--muted);
+  font-weight: 450;
+  font-variant-numeric: tabular-nums;
+}
+.expand {
+  display: block;
+  cursor: zoom-in;
+  width: 100%;
+  border-radius: 14px;
+  box-shadow:
+    0 14px 34px -10px #160a2523,
+    0 0 0 1px var(--line);
+}
+.expand:hover {
+  transform: translateY(-3px);
+}
+article .expand {
+  margin-bottom: 28px;
+}
+.tour {
+  max-width: 620px;
+  padding: 13px 20px;
+  margin: auto;
+  font-size: 14px;
+}
+.tour summary {
+  width: fit-content;
+  margin: auto;
+  cursor: pointer;
+  color: var(--link);
+}
+.tour p {
+  margin-top: 12px;
+}
+.remote,
+.mobile {
+  display: grid;
+  grid-template-columns: 0.85fr 1.75fr;
+  align-items: center;
+  gap: 44px;
+}
+.remote {
+  margin: 45px 0 50px;
+  background: linear-gradient(
+    133deg,
+    var(--panel) 33%,
+    color-mix(in srgb, var(--link) 12%, var(--panel))
+  );
+  padding: clamp(22px, 3.5vw, 48px);
+  border-radius: 28px;
+  border: 1px solid var(--line);
+}
+.prompt {
+  font-size: 18px;
+  text-wrap: balance;
+  font-weight: 550;
+  letter-spacing: -0.02em;
+  padding: 17px 21px;
+  border-radius: 20px 20px 3px 20px;
+  background: color-mix(in srgb, var(--link) 10%, var(--panel));
+  color: var(--text);
+  margin-bottom: 24px;
+}
+.prompt span {
+  display: block;
+  color: var(--link);
+  font:
+    650 11px/2.1 ui-monospace,
+    monospace;
+  letter-spacing: 0.1em;
+}
+.mobile h2 {
+  font-size: clamp(38px, 4.2vw, 54px);
+}
+.mobile figcaption {
+  font-size: 13px;
+  margin: 16px 0 0;
+}
+.keys,
+.keys span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  font-weight: 500;
+}
+.keys {
+  margin-top: 25px;
+  gap: 14px 26px;
+}
+kbd {
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: 0 2px var(--line);
+  border-radius: 7px;
+  font:
+    550 15px/1.45 -apple-system,
+    system-ui,
+    sans-serif;
+}
+#motion {
+  margin-right: 18px;
+  color: var(--link);
+  font-weight: 550;
+  font-size: 14px;
+}
+#motion:hover {
+  text-decoration: underline;
+}
+:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: 4px;
+}
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+#film {
+  color: white;
+}
+#film video {
+  display: block;
+  border-radius: 14px;
+  width: min(94vw, 146vh, 1600px);
+  height: auto;
+  background: black;
+}
+#film a {
+  font-size: 13px;
+  margin: 13px auto 0;
+}
+#film a:hover {
+  color: white;
+  text-decoration: underline;
+}
 dialog {
   border: none;
   padding: 0;
@@ -369,6 +499,7 @@ dialog img {
 }
 dialog button {
   position: fixed;
+  z-index: 1;
   top: 8px;
   right: 12px;
   background: #171823;
@@ -377,6 +508,16 @@ dialog button {
   width: 38px;
   height: 38px;
   font-size: 25px;
+}
+@media (max-width: 880px) {
+  .remote,
+  .mobile {
+    grid-template-columns: 1fr;
+    gap: 29px;
+  }
+  .prompt {
+    max-width: 350px;
+  }
 }
 @media (max-width: 730px) {
   .wide {
@@ -388,6 +529,7 @@ dialog button {
     height: 65px;
   }
   .features {
+    gap: 40px;
     grid-template-columns: 1fr;
   }
   .block {
@@ -409,10 +551,6 @@ dialog button {
     font-size: 14px;
     padding: 12px 15px;
   }
-  .examples button {
-    font-size: 13px;
-    padding: 6px 9px;
-  }
   footer {
     font-size: 12px;
   }
@@ -423,6 +561,7 @@ dialog button {
     max-width: 450px;
   }
   .actions {
+    flex-wrap: wrap;
     gap: 8px;
   }
   pre {
@@ -437,6 +576,9 @@ dialog button {
     font-size: 13px;
     padding: 10px;
   }
+  small {
+    display: none;
+  }
   .brand {
     font-size: 20px;
   }
@@ -447,5 +589,6 @@ dialog button {
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
+    transform: none !important;
   }
 }

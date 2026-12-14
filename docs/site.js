@@ -1,65 +1,68 @@
 const page = document.documentElement;
 const system = matchMedia("(prefers-color-scheme: dark)");
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const modes = document.querySelectorAll("[data-mode]");
-const examples = document.querySelectorAll("[data-view]");
-const shot = document.querySelector("#screen");
-const zoom = document.querySelector("dialog");
-const captions = {
-  blender:
-    "Move a control in Blender, then click back into the terminal to run tests.",
-  mobile:
-    "Pair an iPhone to see alerts and interact with the terminals you choose.",
-};
+const motion = document.querySelector("#motion");
+const zoom = document.querySelector("#zoom");
+const film = document.querySelector("#film");
+const player = film.querySelector("video");
+let animate = !reduced.matches;
 let mode = "light";
+let enlarged;
 try {
   const saved = localStorage.getItem("yam-mode");
   if (["light", "auto", "dark"].includes(saved)) mode = saved;
 } catch {}
+
 function display() {
   const theme = mode === "auto" ? (system.matches ? "dark" : "light") : mode;
   page.dataset.color = theme;
-  modes.forEach((button) =>
-    button.setAttribute("aria-pressed", button.dataset.mode === mode),
-  );
-  examples.forEach((button) =>
-    button.setAttribute(
-      "aria-pressed",
-      button.dataset.view === shot.dataset.art,
-    ),
-  );
+  modes.forEach((button) => button.setAttribute("aria-pressed", button.dataset.mode === mode));
   for (const img of document.querySelectorAll("img[data-art]")) {
     const name = img.dataset.art;
-    img.src = "gallery/" + name + "-" + theme + ".png";
+    const ext = name === "whisker-quest" && animate ? "gif" : "png";
+    img.src = "gallery/" + name + "-" + theme + "." + ext;
   }
-  if (zoom.open) zoom.querySelector("img").src = shot.src;
+  motion.textContent = animate ? "Pause animation" : "Play animation";
+  if (zoom.open) zoom.querySelector("img").src = enlarged.src;
 }
-modes.forEach(
-  (button) =>
-    (button.onclick = () => {
-      mode = button.dataset.mode;
-      try {
-        localStorage.setItem("yam-mode", mode);
-      } catch {}
-      display();
-    }),
-);
-examples.forEach(
-  (button) =>
-    (button.onclick = () => {
-      shot.dataset.art = button.dataset.view;
-      shot.alt = document.querySelector("#caption").textContent =
-        captions[shot.dataset.art];
-      display();
-    }),
-);
-document.querySelector("#expand").onclick = () => {
-  const img = zoom.querySelector("img");
-  img.src = shot.src;
-  img.alt = shot.alt;
-  zoom.showModal();
-};
-zoom.onclick = (event) => {
-  if (event.target === zoom) zoom.close();
+for (const button of modes) {
+  button.onclick = () => {
+    mode = button.dataset.mode;
+    try {
+      localStorage.setItem("yam-mode", mode);
+    } catch {}
+    display();
+  };
+}
+motion.onclick = () => {
+  animate = !animate;
+  display();
 };
 system.addEventListener("change", display);
+reduced.addEventListener("change", () => {
+  animate = !reduced.matches;
+  display();
+});
+for (const button of document.querySelectorAll(".expand")) {
+  button.onclick = () => {
+    enlarged = button.querySelector("img");
+    const img = zoom.querySelector("img");
+    img.src = enlarged.src;
+    img.alt = enlarged.alt;
+    zoom.showModal();
+  };
+}
+document.querySelector("#watch").onclick = (event) => {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  film.showModal();
+  player.play().catch(() => player.focus());
+};
+film.onclose = () => player.pause();
+for (const dialog of [zoom, film]) {
+  dialog.onclick = (event) => {
+    if (event.target === dialog) dialog.close();
+  };
+}
 display();
