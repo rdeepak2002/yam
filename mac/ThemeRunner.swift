@@ -121,7 +121,9 @@ final class ThemeRunner {
             else { throw ProjectError("Select this theme again to confirm its source.") }
         let process = Process(), input = Pipe(), output = Pipe()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        process.arguments = ["python3", "-I", "-B", "-u", resources.appendingPathComponent("theme_host.py").path,
+        let python = resources.appendingPathComponent("Runtime/bin/python3").path
+        let interpreter = FileManager.default.isExecutableFile(atPath: python) ? python : "python3"
+        process.arguments = [interpreter, "-I", "-B", "-u", resources.appendingPathComponent("theme_host.py").path,
                              path, script.digest]
         process.currentDirectoryURL = Paths.root
         process.standardInput = input

@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 import time
 
-executable = Path("target/debug/yam").resolve()
+executable = Path(os.environ.get("YAM_TEST_EXECUTABLE", "target/debug/yam")).resolve()
 
 
 def wait_for(condition, label, timeout=18):

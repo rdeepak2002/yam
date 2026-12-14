@@ -220,7 +220,7 @@ def launch():
 
 
 def main(args):
-    if Path(sys.argv[0]).name == "nvim":
+    if sys.argv[1] == "nvim":
         recovery.nvim(root, args)
     elif args == ["_attach"]:
         attach()
@@ -250,4 +250,4 @@ def main(args):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    main(sys.argv[2:])

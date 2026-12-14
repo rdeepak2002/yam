@@ -273,6 +273,9 @@ final class Workspace: ObservableObject {
     }
 
     func start() {
+        #if canImport(Sparkle)
+        Updates.controller.startUpdater()
+        #endif
         process.executableURL = Paths.executable
         process.arguments = ["serve"]
         process.standardInput = input

@@ -17,7 +17,7 @@
     };
     AB0000000000000000000002 = {
       isa = PBXGroup;
-      children = (AB0000000000000000000021, AB0000000000000000000022, AB0000000000000000000023, AB0000000000000000000024, AB0000000000000000000003);
+      children = (AB0000000000000000000021, AB0000000000000000000022, AB0000000000000000000023, AB0000000000000000000024, AB0000000000000000000025, AB0000000000000000000003);
       sourceTree = "<group>";
     };
     AB0000000000000000000003 = {
@@ -29,7 +29,7 @@
     AB0000000000000000000004 = {
       isa = PBXNativeTarget;
       buildConfigurationList = AB0000000000000000000013;
-      buildPhases = (AB0000000000000000000006);
+      buildPhases = (AB0000000000000000000006, AB0000000000000000000007);
       buildRules = ();
       dependencies = ();
       name = YAMMobile;
@@ -42,6 +42,12 @@
       isa = PBXSourcesBuildPhase;
       buildActionMask = 2147483647;
       files = (AB0000000000000000000031, AB0000000000000000000032, AB0000000000000000000033);
+      runOnlyForDeploymentPostprocessing = 0;
+    };
+    AB0000000000000000000007 = {
+      isa = PBXResourcesBuildPhase;
+      buildActionMask = 2147483647;
+      files = (AB0000000000000000000035);
       runOnlyForDeploymentPostprocessing = 0;
     };
     AB0000000000000000000010 = {
@@ -74,6 +80,8 @@
     AB0000000000000000000022 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileSession.swift; sourceTree = "<group>"; };
     AB0000000000000000000023 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../shared/MobileLink.swift; sourceTree = "<group>"; };
     AB0000000000000000000024 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Mobile.xcconfig; sourceTree = "<group>"; };
+    AB0000000000000000000025 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+    AB0000000000000000000035 = {isa = PBXBuildFile; fileRef = AB0000000000000000000025; };
     AB0000000000000000000031 = {isa = PBXBuildFile; fileRef = AB0000000000000000000021; };
     AB0000000000000000000032 = {isa = PBXBuildFile; fileRef = AB0000000000000000000022; };
     AB0000000000000000000033 = {isa = PBXBuildFile; fileRef = AB0000000000000000000023; };

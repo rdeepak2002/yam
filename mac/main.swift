@@ -249,6 +249,9 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         let app = menu("YAM")
         app.addItem(withTitle: "About YAM", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        #if canImport(Sparkle)
+        Updates.addMenuItem(to: app)
+        #endif
         app.addItem(withTitle: "Settings…", action: #selector(settings), keyEquivalent: ",").target = self
         app.addItem(.separator())
         app.addItem(withTitle: "Hide YAM", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")

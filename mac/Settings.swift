@@ -153,6 +153,10 @@ struct SettingsSheet: View {
                 Text("YAM restores the original size and position when you detach a window. Apps may enforce a minimum size.")
                     .foregroundStyle(Ink.muted).font(.callout).fixedSize(horizontal: false, vertical: true)
             }
+            #if canImport(Sparkle)
+            Divider()
+            UpdatePreferences()
+            #endif
         }.padding(5)
     }
 }

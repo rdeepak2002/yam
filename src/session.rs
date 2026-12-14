@@ -25,7 +25,7 @@ pub fn project(pane: &Pane, language: bool) -> Result<()> {
         include_str!("../runtime/project.py")
     };
     let script = format!(
-        "exec python3 -I -u -c {} {}",
+        "exec \"${{YAM_PYTHON:-python3}}\" -I -B -u -c {} {}",
         quote(worker),
         quote(&pane.cwd)
     );
@@ -75,6 +75,12 @@ fn shell(pane: &Pane, script: &str, tty: bool) -> Command {
     if pane.host == "local" {
         let mut command = Command::new("/bin/bash");
         if let Ok(executable) = std::env::current_exe() {
+            if let Some(contents) = executable.parent().and_then(Path::parent) {
+                let python = contents.join("Resources/Runtime/bin/python3");
+                if python.is_file() {
+                    command.env("YAM_PYTHON", python);
+                }
+            }
             command.env("YAM_EXECUTABLE", executable);
         }
         command.args(["-c", &setup]);
@@ -115,7 +121,12 @@ printf %s {} > "$YAM_DIR/bin/recovery.py.tmp"
 mv "$YAM_DIR/bin/recovery.py.tmp" "$YAM_DIR/bin/recovery.py"
 printf %s {} > "$YAM_DIR/nvim.lua.tmp"
 mv "$YAM_DIR/nvim.lua.tmp" "$YAM_DIR/nvim.lua"
-printf %s {} > "$YAM_DIR/bin/yam.tmp"
+printf %s {} > "$YAM_DIR/bin/driver.py.tmp"
+mv "$YAM_DIR/bin/driver.py.tmp" "$YAM_DIR/bin/driver.py"
+cat > "$YAM_DIR/bin/yam.tmp" <<'YAM_LAUNCHER'
+#!/bin/sh
+exec "${{YAM_PYTHON:-python3}}" -EsB "${{0%/*}}/driver.py" "${{0##*/}}" "$@"
+YAM_LAUNCHER
 chmod 700 "$YAM_DIR/bin/yam.tmp"
 mv "$YAM_DIR/bin/yam.tmp" "$YAM_DIR/bin/yam"
 if command -v nvim >/dev/null; then ln -sfn yam "$YAM_DIR/bin/nvim"; fi

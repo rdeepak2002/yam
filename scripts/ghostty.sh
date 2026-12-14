@@ -12,14 +12,7 @@ if ! xcrun metal --version >/dev/null 2>&1; then
     xcodebuild -downloadComponent MetalToolchain
 fi
 
-fetch() {
-    local archive=$1 url=$2 digest=$3
-    if [[ ! -f $archive ]]; then
-        curl --fail --location --retry 3 "$url" -o "$archive.part"
-        mv "$archive.part" "$archive"
-    fi
-    echo "$digest  $archive" | shasum -a 256 --check
-}
+source ../scripts/fetch.sh
 
 if [[ $(uname -sm) != 'Darwin arm64' ]]; then
     echo "The native YAM build currently targets Apple Silicon Macs." >&2
