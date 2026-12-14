@@ -90,6 +90,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
     // the keyboard. Ghostty tracks app focus and surface focus separately.
     func windowDidBecomeKey(_ notification: Notification) {
         (window.firstResponder as? TerminalView)?.setFocused(true)
+        workspace.reconcileTerminalFocus()
     }
     func windowDidResignKey(_ notification: Notification) {
         (window.firstResponder as? TerminalView)?.setFocused(false)
@@ -151,7 +152,10 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationWillTerminate(_ notification: Notification) { workspace.stop() }
     func applicationDidBecomeActive(_ notification: Notification) {
         workspace.cover()
-        if workspace.state != nil { ghostty_app_set_focus(TerminalEngine.shared.app, true) }
+        if workspace.state != nil {
+            ghostty_app_set_focus(TerminalEngine.shared.app, true)
+            workspace.reconcileTerminalFocus()
+        }
     }
     func applicationDidResignActive(_ notification: Notification) {
         cancelPendingFocus()

@@ -100,10 +100,12 @@ jobs:
             .build/ghostty-*/zig-out/share
             .build/ghostty-*/LICENSE
       - name: Build the ad hoc Mac app
+        id: build
         run: bash scripts/build.sh release
       - name: Check terminal focus across panels and Mac windows
         run: python3 tests/terminal_focus.py dist/YAM.app
       - name: Capture an isolated panel and control its WebKit page through MCP
+        if: "!cancelled() && steps.build.outcome == 'success'"
         run: python3 tests/panel_tools.py dist/YAM.app
       - name: Verify installation and bundled sessions
         run: |

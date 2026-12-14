@@ -12,7 +12,7 @@ from window_lifecycle import wait_for
 
 @contextmanager
 def desktop(app, root, **settings):
-    env = dict(os.environ, YAM_HOME=str(root), YAM_CWD=str(root))
+    env = dict(os.environ, YAM_HOME=str(root), YAM_CWD=str(root), YAM_TRACE_FOCUS="1")
     for key in ("YAM_PANE", "YAM_PRINT_WINDOW"):
         env.pop(key, None)
     root.mkdir(mode=0o700)
@@ -23,7 +23,8 @@ def desktop(app, root, **settings):
     # runners with a different patch release. No persistent defaults change.
     version = subprocess.check_output(["sw_vers", "-productVersion"], text=True).strip()
     version = ".".join((version.split(".") + ["0", "0"])[:3])
-    process = subprocess.Popen([app / "Contents/MacOS/YAM", "-acknowledgedMacOSVersion", version], env=env)
+    process = subprocess.Popen([app / "Contents/MacOS/YAM", "-acknowledgedMacOSVersion", version,
+                                "-SUEnableAutomaticChecks", "NO"], env=env)
 
     def yam(*args):
         return subprocess.check_output([app / "Contents/Helpers/yam", *args],
@@ -40,6 +41,7 @@ def desktop(app, root, **settings):
     try:
         wait_for((root / "yam.sock").exists, "workspace startup", timeout=30)
         wait_for(frontmost, f"{root.name} YAM instance to become active", timeout=20)
+        yam.frontmost = frontmost
         yield yam
     finally:
         failed = sys.exc_info()[0] is not None
@@ -76,7 +78,7 @@ def check(app, root):
                                     capture_output=True, text=True, timeout=3)
             rows = result.stdout.splitlines()
             if rows != last:
-                print("Terminal client", rows, flush=True)
+                print("Terminal client", rows, "first window frontmost", yam.frontmost(), flush=True)
                 last = rows
             if result.returncode or len(rows) != 1:
                 return False

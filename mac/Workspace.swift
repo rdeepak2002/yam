@@ -436,9 +436,11 @@ final class Workspace: ObservableObject {
                     connections[connection.id] = connection
                     if connection.phase != "ready" && connection.phase != "controls" {
                         agents.removeValue(forKey: connection.id)
-                    } else if connection.phase == "ready",
-                              state?.panes.first(where: { $0.id == connection.id })?.message == TerminalView.exitMessage {
-                        send(["--from", connection.id, "clear", "--if-message", TerminalView.exitMessage])
+                    } else if connection.phase == "ready" {
+                        if state?.panes.first(where: { $0.id == connection.id })?.message == TerminalView.exitMessage {
+                            send(["--from", connection.id, "clear", "--if-message", TerminalView.exitMessage])
+                        }
+                        if state?.pane.id == connection.id { reconcileTerminalFocus() }
                     }
                 }
                 if let change = event.resize, let state {
@@ -629,6 +631,28 @@ final class Workspace: ObservableObject {
             self?.banner = nil
         }
     }
+
+    // Window activation, SwiftUI mounting and tmux attachment can finish
+    // in any order. Repair an empty responder chain only in the key window.
+    // A search field, sheet or another panel must keep its keyboard focus.
+    func reconcileTerminalFocus() {
+        guard let window, let pane = state?.pane,
+              let terminal = views[pane.id] as? TerminalView else { return }
+        if window.isKeyWindow, window.attachedSheet == nil, terminal.window === window,
+           !terminal.isHiddenOrHasHiddenAncestor, !searching, !settingsOpen, chooser == nil,
+           projectSearch == nil, originalView == nil,
+           window.firstResponder == nil || window.firstResponder === window || window.firstResponder === window.contentView {
+            window.makeFirstResponder(terminal)
+        }
+        let focused = terminal.window === window && window.isKeyWindow && window.firstResponder === terminal
+        terminal.setFocused(focused)
+        if traceFocus {
+            let owner = window.firstResponder.map { String(describing: type(of: $0)) } ?? "none"
+            NSLog("YAM focus active=\(NSApp.isActive) key=\(window.isKeyWindow) mounted=\(terminal.window === window) owner=\(owner) focused=\(focused)")
+        }
+    }
+
+    private let traceFocus = ProcessInfo.processInfo.environment["YAM_TRACE_FOCUS"] == "1"
 
     func focusView(_ id: String) {
         DispatchQueue.main.async { [weak self] in

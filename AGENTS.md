@@ -10,6 +10,8 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ### Current release checks
 
+- [x] [Mac CI on d0e014d](https://github.com/rdeepak2002/yam/actions/runs/49336108868) twice saw an attached 94 × 33 terminal without the initial focus flag. Twelve local runs passed, including eight with that geometry. Check the selected terminal again when the window becomes key, the app activates or tmux attaches. Restore keyboard focus only when the key window has no other responder. The test logs the responder type and foreground state and disables automatic update checks for disposable windows. The panel test runs after a successful build even if the focus test fails.
+
 - [x] Verified the screenshot and browser control tools with a local agent adapter and one on an SSH test host. The [fixture](tests/panel_tools.py) exercises the real YAM app, scoped image replies, another tab in the same space, cross-space denial, navigation, form submission and cleanup. Tested the signed app with access off and with screenshots only. Chrome and attached Mac apps remain view only for these tools. See the [agent control record](docs/architecture/04-agent-control.md#seeing-a-panel-and-operating-a-page).
 
 - [x] In [run 49287973691](https://github.com/rdeepak2002/yam/actions/runs/49287973691), tmux reported loss of focus before the split had mounted. The terminal still measured 94 columns and later narrowed to 45. The test now verifies that each test app became frontmost and requires the terminal to have narrowed before accepting the focus transition. Three local release runs passed with 129 columns changing to 62.
