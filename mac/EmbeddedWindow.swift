@@ -141,10 +141,14 @@ final class EmbeddedWindow: NSView {
     }
 
     func fit() {
+        if !fitOnce() { scheduleFit() }
+    }
+
+    private func fitOnce() -> Bool {
         guard window != nil, !stopped, let placement, let workspace, workspace.originalView !== self,
-              !gesture.dragging || NSEvent.pressedMouseButtons == 0 else { return }
+              !gesture.dragging || NSEvent.pressedMouseButtons == 0 else { return true }
         if workspace.settings.fitApps {
-            placement.fit(to: self, retry: scheduleFit)
+            guard placement.fit(to: self) else { return false }
             if stream != nil, let applied = placement.applied { alignCapture(to: applied) }
         } else {
             placement.restore()
@@ -153,6 +157,7 @@ final class EmbeddedWindow: NSView {
         if (workspace.minimums[pane.id] ?? .zero) != minimum {
             workspace.minimums[pane.id] = minimum == .zero ? nil : minimum
         }
+        return true
     }
 
     override func viewDidMoveToWindow() {
@@ -337,7 +342,13 @@ final class EmbeddedWindow: NSView {
                 workspace?.keepSourceBehind(source)
                 updateDocument()
                 if lastCaption == nil && source.tabID == nil { updateCaption(source.display) }
-                fit()
+                // Keep the connecting state until the first fit settles. If
+                // layout keeps changing, let the normal monitor take over.
+                let deadline = ContinuousClock.now + .milliseconds(550)
+                while !fitOnce(), ContinuousClock.now < deadline {
+                    try await Task.sleep(for: .milliseconds(30))
+                    guard generation == token, window != nil else { return }
+                }
                 // The window server can report the old size for the first few
                 // frames after a fit. Use the bounds the app just accepted.
                 sourceRect = placement?.applied ?? source.frame ?? target.frame

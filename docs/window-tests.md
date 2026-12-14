@@ -59,6 +59,8 @@ Track both axes with a nested split. Drag the vertical handle beside a Chrome wi
 
 ### December 13 results on macOS 26.5.2
 
+- Sampled 12 frames of a release build attaching a borrowed 600 × 432 pt probe. The source reported 525 × 692 pt by the second sample. The first three samples showed connection progress. The nine visible samples showed the same circle position and viewport, including the fade. This checks one display and one source app.
+
 - The probe’s **M** action moved and resized it to 510 × 380 at (144, 577) in Window Server coordinates. Returning to the terminal refitted it to 558 × 598 at (695, 372). Dragging the divider widened it to 655 at x = 598. In separate checks, closing the pane and quitting YAM each returned the original to (144, 577) at 510 × 380. The lifecycle test also compares the initial and released frame reported by an independently launched probe.
 - Before the launch fix, closing 140 ms after requesting the probe left a process behind. The lifecycle test now waits for the exact process, interrupts the launch before the ownership record arrives and checks that the process disappears. It passed three consecutive runs. In the separate sibling check a second 440 × 362 pt window opened at (200, 655) after the first was embedded. Closing the panel removed only the original window. The sibling kept its position and size.
 

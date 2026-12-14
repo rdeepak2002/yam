@@ -325,20 +325,20 @@ final class WindowPlacement {
         request = nil
     }
 
-    func fit(to view: NSView, retry: () -> Void) {
+    // Return false only when a move is still in progress and needs another pass.
+    func fit(to view: NSView) -> Bool {
         guard let window = view.window, let primary = NSScreen.screens.first,
-              view.bounds.width > 100, view.bounds.height > 60 else { return }
+              view.bounds.width > 100, view.bounds.height > 60 else { return true }
         let screen = window.convertToScreen(view.convert(view.bounds, to: nil))
         let target = WindowProjection.screenFrame(screen, primary: primary.frame)
-        guard parking == nil, request != target, let before = Self.frame(of: element) else { return }
+        guard parking == nil, request != target, let before = Self.frame(of: element) else { return true }
         Self.releases.removeValue(forKey: id)?.invalidate()
         // AppKit can cancel a move if AXSize arrives before the animation
         // finishes. Confirm the Window Server position before changing size.
         if let relocation, relocation.target == target {
             if let applied, let actual = windowFrame(id), !actual.near(applied),
                ContinuousClock.now < relocation.deadline {
-                retry()
-                return
+                return false
             }
         } else if chromeWindow == nil, minimum == .zero,
                   before.origin != target.origin, before.size != target.size {
@@ -346,8 +346,7 @@ final class WindowPlacement {
             applied = Self.frame(of: element)
             request = nil
             relocation = (target, .now + .milliseconds(500))
-            retry()
-            return
+            return false
         }
         relocation = nil
         request = target
@@ -359,10 +358,11 @@ final class WindowPlacement {
             let centered = CGPoint(
                 x: max(outer.minX, min(outer.maxX - rect.width, (target.midX - rect.width / 2).rounded())),
                 y: max(outer.minY, min(outer.maxY - rect.height, (target.midY - rect.height / 2).rounded())))
-            guard rect.origin != centered else { return }
+            guard rect.origin != centered else { return true }
             move(to: centered)
             applied = Self.frame(of: element)
         }
+        return true
     }
 
     func restore() {
