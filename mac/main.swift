@@ -17,7 +17,8 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         appearanceObserver = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
             Task { @MainActor in
                 guard let workspace = self?.workspace else { return }
-                ThemeStore.shared.apply(workspace.settings.theme ?? Theme(), to: workspace)
+                workspace.applyPalette()
+                workspace.themeRunner.refresh(workspace)
             }
         }
         signal(SIGPIPE, SIG_IGN)
@@ -78,6 +79,12 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
             point.y = parent.isFlipped ? 15 : parent.bounds.height - 29
             button.setFrameOrigin(point)
         }
+    }
+    func windowDidEndSheet(_ notification: Notification) {
+        if let pane = workspace.state?.pane { workspace.focusView(pane.id) }
+    }
+    func windowDidChangeOcclusionState(_ notification: Notification) {
+        workspace.themeRunner.suspended = !window.occlusionState.contains(.visible)
     }
     func windowDidMove(_ notification: Notification) {
         workspace.scheduleLayoutSave()

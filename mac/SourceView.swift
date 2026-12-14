@@ -146,7 +146,10 @@ final class LineNumbers: NSRulerView {
         // Never paint over a sibling text view or the editor toolbar.
         NSGraphicsContext.saveGraphicsState()
         defer { NSGraphicsContext.restoreGraphicsState() }
-        NSBezierPath(rect: bounds).addClip()
+        let gutter = NSRect(x: bounds.minX, y: bounds.minY, width: min(bounds.width, ruleThickness), height: bounds.height)
+        NSBezierPath(rect: gutter).addClip()
+        NSColor(Ink.chrome).setFill()
+        gutter.fill()
         let attrs: [NSAttributedString.Key: Any] = [
             .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular),
             .foregroundColor: NSColor(Ink.muted)

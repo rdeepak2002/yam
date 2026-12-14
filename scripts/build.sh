@@ -27,7 +27,7 @@ if [[ $name != YAM ]]; then
 fi
 cp "target/$mode/yam" "$app/Helpers/yam"
 cp mac/terminal.conf "$app/Resources/"
-cp runtime/AGENTS.md "$app/Resources/"
+cp runtime/AGENTS.md runtime/theme_host.py themes/skyport.py "$app/Resources/"
 if [[ ! -d "$app/Resources/terminfo" ]]; then
     cp -R "$ghostty"/zig-out/share/{terminfo,ghostty} "$app/Resources/"
     cp "$ghostty/LICENSE" "$app/Resources/Ghostty-LICENSE"

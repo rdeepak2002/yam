@@ -11,13 +11,14 @@ struct WorkspaceView: View {
         let tree = workspace.zoom == nil ? state.tab.root : state.pane
         let gutter: CGFloat = workspace.sidebar == nil ? 14 : 19 + workspace.sidebarWidth
         return CGSize(width: gutter + tree.minimumSpan(vertical: false, sizes: workspace.minimums),
-                      height: 87 + tree.minimumSpan(vertical: true, sizes: workspace.minimums))
+                      height: 87 + CGFloat(workspace.themeRunner.scene?.data.height ?? 0) + tree.minimumSpan(vertical: true, sizes: workspace.minimums))
     }
 
     var body: some View {
         VStack(spacing: 0) {
             if let state = workspace.state {
                 titleBar(state)
+                animation("top")
                 HStack(spacing: 0) {
                     if let name = workspace.sidebar {
                         Group {
@@ -52,6 +53,7 @@ struct WorkspaceView: View {
                     .padding(.trailing, 7)
                 }
                 .padding(.bottom, 7).padding(.leading, 7)
+                animation("bottom")
             } else {
                 ProgressView("Restoring workspace…").controlSize(.small)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -102,6 +104,12 @@ struct WorkspaceView: View {
         .alert("YAM", isPresented: Binding(get: { workspace.error != nil }, set: { _ in workspace.error = nil })) {
             Button("OK") { workspace.error = nil }
         } message: { Text(workspace.error ?? "") }
+    }
+
+    @ViewBuilder private func animation(_ placement: String) -> some View {
+        if let scene = workspace.themeRunner.scene, scene.data.placement == placement, scene.data.height > 0 {
+            SceneView(scene: scene, runner: workspace.themeRunner)
+        }
     }
 
     private func tabHints(_ space: Space) -> some View {

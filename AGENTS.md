@@ -71,8 +71,8 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 - [x] Built-in project explorer and editor with JetBrains-level code navigation and IntelliSense. Check project search, definitions, references, completion, diagnostics, editing and saving.
 - [x] GitHub-style pre-commit review. Verify patch fidelity, changed files, additions/deletions and review progress for working tree, staged and new files before commit.
-- [ ] Python mods for behavior and layout. Customize the whole UI, including rich themes and dynamic scenes like github.com/rdeepak2002/herdr-whisker-quest.
-- [ ] Keep IntelliJ as the default with dark, light and system appearance. Include a distinct VS Code UI theme. Let users author similarly powerful animated custom themes. Evaluate RustPython for the scripting runtime.
+- [x] Python mods for behavior and layout. Customize the whole UI, including rich themes and dynamic scenes like github.com/rdeepak2002/herdr-whisker-quest.
+- [x] Keep IntelliJ as the default with dark, light and system appearance. Include a distinct VS Code UI theme. Let users author similarly powerful animated custom themes. Evaluate RustPython for the scripting runtime.
 - [ ] Persist Settings defaults. Choose WebKit or the user's installed Google Chrome for browser panels, including agent previews. Open and embed a real Chrome tab. Support built-in editor or a custom executable and arguments such as nvim and . on the correct machine.
 - [ ] Functional mobile app with access to the desktop workspace and agent interaction. Test pairing and reconnection.
 - [ ] Provide a packaged drag-to-Applications installer with bundled runtime dependencies. Test clean installation and document permissions.
@@ -84,6 +84,8 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 - [ ] README title must expand YAM to Yet Another (Agent) Multiplexer. Gallery should show the unique features, including an interactive Blender panel and a real attached Chrome tab. A single pane uses the tab row for its title and controls so "Terminal" does not appear twice above its content.
 
 ## Current state
+
+Verified animated Python scenes and theme change detection. Used the native Express train action in Skyport, checked restored style, switched between light and dark and recorded both six-second GIFs in docs/gallery. See docs/themes.md. Theme runs in a separate CPython process. Art and example code are original. Temporary generated Soundstage sibling project supports the remaining demo captures. Remove only this demo after the gallery is done.
 
 Verified the built-in editor with real Rust analysis, cross-file references and definitions, hover, completion, syntax problems on unsaved code and keyboard navigation. Verified cursor, selection and Undo across tabs and selection after app restart. See [09](docs/architecture/09-language-tools.md). The Hermes project and test tmux directory are removed. A missing remote analyzer displayed the expected hint. The old app had both remote and local review tabs with the same name. New builds name the project and host and suppress actual duplicates. Preserve the older running development profile and all user work.
 

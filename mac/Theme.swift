@@ -22,6 +22,7 @@ enum Appearance: String, CaseIterable, Codable {
 struct Theme: Equatable, Codable {
     var style: Style = .intellij
     var appearance: Appearance = .system
+    var script: ThemeScript?
 }
 
 /// Each palette supplies UI roles, six syntax classes and ANSI colors 0–15.
@@ -82,8 +83,9 @@ final class ThemeStore {
 
     func apply(_ theme: Theme, to workspace: Workspace) {
         let night = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        let next = Palette.builtIn(theme.style, dark: night)
-        guard next != palette else { return }
+        let base = Palette.builtIn(theme.style, dark: night)
+        let next = workspace.themeRunner.scene?.data.applying(to: base) ?? base
+        guard next != palette || style != theme.style || dark != night else { return }
         style = theme.style
         dark = night
         palette = next
@@ -109,10 +111,30 @@ struct ThemePreferences: View {
             }.pickerStyle(.segmented)
             HStack(spacing: 12) {
                 ForEach(Style.allCases, id: \.self) { style in
-                    Button { theme.wrappedValue.style = style } label: {
+                    Button {
+                        theme.wrappedValue = Theme(style: style, appearance: theme.wrappedValue.appearance)
+                    } label: {
                         preview(style)
                     }.buttonStyle(.plain).accessibilityLabel(style.rawValue)
                 }
+            }
+            Divider()
+            HStack {
+                Text("Python theme").fontWeight(.medium)
+                Spacer()
+                Button("Off") { theme.wrappedValue.script = nil }
+                    .disabled(theme.wrappedValue.script == nil)
+                Button("Skyport") { theme.wrappedValue.script = .skyport }
+                    .disabled(theme.wrappedValue.script == .skyport)
+                Button("Choose Script…") {
+                    do { if let script = try ThemeScript.choose() { theme.wrappedValue.script = script } }
+                    catch { workspace.error = error.localizedDescription }
+                }
+            }
+            if let issue = workspace.themeRunner.issue, theme.wrappedValue.script != nil {
+                Text(issue).foregroundStyle(Ink.amber).fixedSize(horizontal: false, vertical: true)
+            } else if let script = theme.wrappedValue.script {
+                Label(script.name, systemImage: "sparkles").help(script.path)
             }
             Text("System follows your Mac. Changes apply to YAM, the built-in editor and running terminals. Embedded apps keep their own appearance.")
                 .foregroundStyle(Ink.muted).font(.callout).fixedSize(horizontal: false, vertical: true)

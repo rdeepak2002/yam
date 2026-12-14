@@ -27,7 +27,10 @@ struct Tab: Decodable, Identifiable {
     var display: String {
         if !name.isEmpty { return name }
         if root.children == nil { return root.display }
-        let labels = root.leaves.map { $0.appSource?.application ?? ($0.isTerminal && $0.type == "command" ? "Terminal" : $0.display) }
+        let labels = root.leaves.map { pane in
+            if !pane.label.isEmpty { return pane.label }
+            return pane.appSource?.application ?? (pane.type == "command" ? "Terminal" : pane.display)
+        }
         var seen = Set<String>()
         return labels.filter { seen.insert($0).inserted }.map { label in
             let count = labels.filter { $0 == label }.count
@@ -180,7 +183,10 @@ final class Workspace: ObservableObject {
         window.setFrame(frame, display: true)
     }
 
-    @Published var agents = [String: String]()
+    let themeRunner = ThemeRunner()
+    @Published var agents = [String: String]() {
+        didSet { if oldValue != agents { themeRunner.refresh(self) } }
+    }
     @Published var settingsOpen = false
     enum Section { case general, appearance, machines }
     @Published var settingsSection: Section = .general
@@ -188,7 +194,12 @@ final class Workspace: ObservableObject {
     func applyAppearance() {
         let theme = settings.theme ?? Theme()
         NSApp.appearance = theme.appearance.native
-        ThemeStore.shared.apply(theme, to: self)
+        applyPalette()
+        themeRunner.refresh(self)
+    }
+
+    func applyPalette() {
+        ThemeStore.shared.apply(settings.theme ?? Theme(), to: self)
     }
 
     @Published var settings = Settings.load() {
@@ -367,6 +378,7 @@ final class Workspace: ObservableObject {
             views[pane.id] = TerminalView(pane, workspace: self)
         }
         state = next
+        themeRunner.refresh(self)
         if initialLoad { mergeRepeatedReviews(next) }
         updateBadge()
         if let banner, !next.attention.contains(where: { $0.id == banner.id }) { self.banner = nil }
@@ -514,6 +526,7 @@ final class Workspace: ObservableObject {
 
     func stop() {
         stopping = true
+        themeRunner.stop()
         saveLayoutTask?.cancel()
         saveLayout()
         var selections = settings.selections ?? [:]
