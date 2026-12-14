@@ -79,6 +79,8 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 ## Current state
 
+The Files and Git service passes `tests/project.py` locally and via `--ssh hermes-test`. See [07](docs/architecture/07-projects.md). Wire up native editor, review, navigation and settings next. Test those through the UI before checking off requirements.
+
 The compatibility warning now names the untested macOS version. Verified in the simulated setup UI that accepting it hides the warning and leaves the workspace offline with missing permissions. Replaced docs/startup.png. Safari and Firefox windows disappeared when their respective panes closed.
 
 Browser defaults now include Safari, Firefox and Arc. Safari and Firefox passed interactive navigation and URL restore with both installed browsers in the same workspace. Arc was absent. See [02](docs/architecture/02-embedding.md) and docs/safari-firefox.png. Check extra tabs, Firefox resize handling and Safari SSH reconnect. Next build Files, Changes, editor and review, plus editor settings, themes, delivery and mobile. Keep final site work until application and media are ready.

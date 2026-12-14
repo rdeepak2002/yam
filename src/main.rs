@@ -16,6 +16,17 @@ fn main() -> Result<()> {
     let mut args = env::args().skip(1).collect::<Vec<_>>();
     match args.first().map(String::as_str) {
         Some("serve") => server::serve(root),
+        Some("project") => {
+            let state = server::load(&root)?;
+            let pane = state
+                .pane(args.get(1).context("Specify a project pane")?)
+                .context("Project pane closed")?;
+            anyhow::ensure!(
+                args.get(2) == Some(&pane.cwd) && args.get(3) == Some(&pane.host),
+                "The active project changed. Refresh to continue."
+            );
+            session::project(pane)
+        }
         Some("forward") => {
             let state = server::load(&root)?;
             let pane = state

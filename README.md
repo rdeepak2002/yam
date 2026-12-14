@@ -103,6 +103,7 @@ xcrun swiftc -swift-version 6 mac/ChromeGroup.swift tests/ChromeGroupTests.swift
 python3 tests/mcp.py
 python3 tests/sessions.py
 python3 tests/recovery.py
+python3 tests/project.py
 ```
 
 For remote verification, run `python3 tests/sessions.py --ssh your-ssh-alias` on a trusted disposable account with tmux and Python 3.9+. The test uses a unique session and checks cleanup. It restarts the workspace owner and kills the test tmux server to exercise the resume command.

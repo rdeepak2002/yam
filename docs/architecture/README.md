@@ -8,3 +8,4 @@ These records describe the tradeoffs behind YAM's features. The [acceptance chec
 - [04 · Agent space inspection and application launches](04-agent-control.md)
 - [05 · macOS startup permissions](05-permissions.md)
 - [06 · Shell history and editor recovery](06-terminal-recovery.md)
+- [07 · Files and Git on the active machine](07-projects.md)

@@ -16,6 +16,17 @@ const TOOLS: &str = include_str!("../runtime/workspace_tools.py");
 const NEOVIM: &str = include_str!("../runtime/nvim.lua");
 const INSTRUCTIONS: &str = include_str!("../runtime/AGENTS.md");
 
+/// Reuse the terminal's SSH identity and login environment. Keep requests
+/// on stdin, including drafts and filenames that may contain shell syntax.
+pub fn project(pane: &Pane) -> Result<()> {
+    let script = format!(
+        "exec python3 -I -u -c {} {}",
+        quote(include_str!("../runtime/project.py")),
+        quote(&pane.cwd)
+    );
+    Err(shell(pane, &script, false).exec().into())
+}
+
 pub fn forward(pane: &Pane) -> Result<()> {
     let host = pane.via.as_deref().context("Expected an SSH preview")?;
     let url = url::Url::parse(&pane.value)?;
