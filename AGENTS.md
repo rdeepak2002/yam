@@ -11,10 +11,10 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 ### Current release checks
 
 - [x] Replace the duplicate title-bar space menu and isolated Changes icon with a folder menu beside the pane arrows. Keep the selector's Change action specific to that panel. Validate local and SSH repository discovery, ordinary directories and saved per-machine defaults.
-- [ ] Check the mobile two-panel layout, focus and settings gear in the offline demo and with a test connection. Include both panels in the film.
+- [ ] Verify the mobile introduction and device System appearance after the latest changes. Check the mobile two-panel layout, focus and settings gear in the offline demo and with a test connection. Include both panels in the film.
 - [ ] Re-check both divider axes on nested Chrome splits. Never infer a permanent minimum from a rejected resize or a previously saved window size.
 
-- [x] Share desktop light/dark colors and icons with iOS, including a Match Mac setting and local overrides. Check iPhone, folded, portrait and landscape simulator layouts. Test Tailscale as an opt-in transport with a separate Linux client and verify interface isolation.
+- [x] Share desktop light/dark colors and icons with iOS, including device System mode and local overrides. Check iPhone, folded, portrait and landscape simulator layouts. Test Tailscale as an opt-in transport with a separate Linux client and verify interface isolation.
 - [x] Verify the full iPad demo in both orientations, offline changes and view-only controls, desktop setup and mobile privacy. Follow [App Review notes](docs/mobile-review.md) before distribution. Keep physical device and store sign-off separate.
 - [ ] Verify Browser, Editor and Changes header buttons, hints and keyboard equivalents on the latest Mac build. Test opening new and existing tools from a terminal split.
 - [ ] Verify GitHub theme install, Update and opt-in launch checks, missing and invalid packages, per-theme appearance, translucent wallpaper and agent combat.

@@ -12,6 +12,7 @@ struct Terminals: View {
     @Environment(\.palette) private var palette
     @State private var browsing = false
     @State private var confirm = false
+    @State private var single = false
     @State private var drafts = [String: String]()
     @Environment(\.dynamicTypeSize) private var type
 
@@ -35,26 +36,41 @@ struct Terminals: View {
 
     private var layout: some View {
         GeometryReader { area in
-            let split = area.size.width >= 748 && !type.isAccessibilitySize
-            let tabs = !split && area.size.width >= 520 && area.size.height > 420 && session.panes.count > 1
+            let wide = area.size.width >= 748 && !type.isAccessibilitySize
+            let siblings = session.panes.filter { $0.group == selected?.group }
+            let canCompare = wide && siblings.count > 1
+            let pair = canCompare && !single
+            let sidebar = wide && (!pair || area.size.width >= 1080)
+            let tabs = !sidebar && !pair && !type.isAccessibilitySize && area.size.height > 420 && session.panes.count > 1
+            let visible = panels(in: siblings, paired: pair)
+            let second = visible.first { $0.id != session.selected }?.id
             HStack(spacing: 0) {
-                if split {
-                    library.frame(width: min(312, area.size.width * 0.32))
+                if sidebar {
+                    library.frame(width: min(312, area.size.width * 0.28))
                     Divider()
                 }
                 VStack(spacing: 0) {
                     if let selected {
-                        header(selected, showLibrary: !split, tabs: tabs, showMark: !split && area.size.width >= 420 && !type.isAccessibilitySize)
+                        header(selected, showLibrary: !sidebar, tabs: tabs || pair,
+                               showMark: !sidebar && area.size.width >= 520, canCompare: canCompare)
                         if tabs { shortcuts }
-                        TerminalDetail(session: session, pane: selected, line: draft(selected.id))
-                            .id(selected.id)
-                    } else {
-                        offline
-                    }
+                        HStack(spacing: 0) {
+                            ForEach(visible) { pane in
+                                if pane.id != visible.first?.id { Divider() }
+                                let focused = selected.id == pane.id
+                                VStack(spacing: 0) {
+                                    if pair { panelTitle(pane, focused: focused) }
+                                    TerminalDetail(session: session, pane: pane, line: draft(pane.id), focused: focused)
+                                }
+                                .frame(maxWidth: .infinity)
+                            }
+                        }
+                    } else { offline }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .onChange(of: split) { _, visible in if visible { browsing = false } }
+            .onChange(of: sidebar) { _, visible in if visible { browsing = false } }
+            .onChange(of: second, initial: true) { _, id in session.watch(id) }
         }
         .foregroundStyle(Color(hex: palette.text))
         .background(Color(hex: palette.chrome).ignoresSafeArea())
@@ -64,6 +80,26 @@ struct Terminals: View {
         .confirmationDialog("Remove this pairing?", isPresented: $confirm) {
             Button("Forget Mac", role: .destructive) { session.forget() }
         }
+    }
+
+    private func panels(in siblings: [SharedPane], paired: Bool) -> [SharedPane] {
+        guard let selected else { return [] }
+        guard paired else { return [selected] }
+        let other = siblings.first { $0.id == session.companion && $0.id != selected.id }
+            ?? siblings.first { $0.id != selected.id }
+        return siblings.filter { $0.id == selected.id || $0.id == other?.id }
+    }
+
+    private func panelTitle(_ pane: SharedPane, focused: Bool) -> some View {
+        Button { session.select(pane.id) } label: {
+            HStack {
+                Label(pane.name, systemImage: pane.icon).font(.subheadline.weight(.semibold))
+                Spacer()
+                Text(pane.host).font(.caption).foregroundStyle(Color(hex: palette.muted))
+            }.lineLimit(1).padding(.horizontal, 14).frame(minHeight: 44)
+                .background(Color(hex: focused ? palette.selected : palette.hover))
+                .overlay(alignment: .bottom) { if focused { Color(hex: palette.blue).frame(height: 2) } }
+        }.buttonStyle(.plain).accessibilityAddTraits(focused ? .isSelected : [])
     }
 
     private func draft(_ id: String) -> Binding<String> {
@@ -82,7 +118,7 @@ struct Terminals: View {
         }
     }
 
-    private func header(_ pane: SharedPane, showLibrary: Bool, tabs: Bool, showMark: Bool) -> some View {
+    private func header(_ pane: SharedPane, showLibrary: Bool, tabs: Bool, showMark: Bool, canCompare: Bool) -> some View {
         HStack(spacing: 12) {
             if showLibrary {
                 Button { browsing = true } label: {
@@ -103,6 +139,18 @@ struct Terminals: View {
                     .font(.subheadline).foregroundStyle(Color(hex: palette.muted))
             }.lineLimit(1).layoutPriority(1)
             Spacer(minLength: 0)
+            if canCompare {
+                Button { single.toggle() } label: {
+                    Image(systemName: single ? "rectangle.split.2x1" : "arrow.up.left.and.arrow.down.right")
+                        .frame(width: 44, height: 44)
+                }.accessibilityLabel(single ? "Show two panels" : "Expand selected panel")
+            }
+            if !canCompare || single {
+                HStack(spacing: 5) {
+                    Circle().fill(session.connected && pane.phase == "ready" ? Color(hex: palette.green) : Color(hex: palette.amber)).frame(width: 8, height: 8)
+                    Text(pane.host).font(.caption.weight(.medium)).lineLimit(1).truncationMode(.middle)
+                }.accessibilityLabel("\(pane.host), \(pane.phase)")
+            }
             Menu {
                 if pane.input && !session.demonstrating {
                     Button("Focus on Mac", systemImage: "macwindow") { session.send(.focus, to: pane.id) }
@@ -115,13 +163,8 @@ struct Terminals: View {
                     Button("Forget Mac", systemImage: "link.badge.minus", role: .destructive) { confirm = true }
                 }
             } label: {
-                HStack(spacing: 6) {
-                    Circle().fill(session.connected && pane.phase == "ready" ? Color(hex: palette.green) : Color(hex: palette.amber)).frame(width: 8, height: 8)
-                    Text(pane.host).font(.subheadline.weight(.medium)).lineLimit(1)
-                    Image(systemName: "chevron.down").font(.caption2.bold())
-                }.padding(.horizontal, 12).padding(.vertical, 9)
-                    .background(Color(hex: palette.hover), in: Capsule())
-            }.tint(Color(hex: palette.text)).accessibilityLabel("\(pane.machine), \(pane.phase), options")
+                Image(systemName: "gearshape").font(.title3).frame(width: 44, height: 44)
+            }.tint(Color(hex: palette.text)).accessibilityLabel("Settings and help")
         }.padding(.horizontal, 16).padding(.vertical, 10)
     }
 
@@ -204,6 +247,7 @@ private struct TerminalDetail: View {
     @Environment(\.palette) private var palette
     let pane: SharedPane
     @Binding var line: String
+    let focused: Bool
     @FocusState private var typing: Bool
 
     var body: some View {
@@ -216,14 +260,18 @@ private struct TerminalDetail: View {
             }
             GeometryReader { area in
                 ScrollView {
-                    Text(session.output.isEmpty ? "Waiting for terminal…" : session.output)
+                    let content = session.text(for: pane.id)
+                    Text(content.isEmpty ? "Waiting for terminal…" : content)
                         .font(.system(area.size.width > 650 ? .body : .footnote, design: .monospaced)).lineSpacing(3).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true).padding(16)
                         .frame(maxWidth: .infinity, minHeight: area.size.height, alignment: .topLeading)
                 }.defaultScrollAnchor(.bottomLeading).scrollDismissesKeyboard(.interactively)
             }.background(Color(hex: palette.base))
             Divider()
-            if pane.input {
+            if !focused {
+                Button("Focus panel") { session.select(pane.id) }
+                    .font(.subheadline.weight(.medium)).frame(maxWidth: .infinity, minHeight: 48)
+            } else if pane.input {
                 controls.disabled(!session.connected || session.sending)
             } else {
                 Label(pane.phase == "ready" ? "View only · Enable input on the Mac" : pane.phase.capitalized,

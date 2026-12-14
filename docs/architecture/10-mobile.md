@@ -41,11 +41,13 @@ The Mac shares stable space IDs with each authorized pane. A single project mark
 | --- | --- |
 | Under 520 pt | The selected terminal fills the display. Open Spaces for alerts and other terminals. |
 | 520–747 pt | A horizontal terminal strip appears when height permits and several terminals are shared. |
-| 748 pt or wider | Keep the grouped Spaces list visible alongside the terminal. Large accessibility text retains the single-column view. |
+| 748 pt or wider | Two shared panels in the same space can appear side by side. The grouped Spaces sidebar remains visible for a single panel or at widths of at least 1080 pt. Large accessibility text retains the single-column view. |
+
+The foreground client alternates two read requests on the same authenticated connection when comparing panels. Only the selected panel accepts input. Both IDs are checked against the current authorized list and revoked text is removed. When a panel leaves the layout its output is dropped. Drafts remain separate by panel ID.
 
 An initial connection selects the first pane requesting attention, or the first shared terminal. A new alert cannot move input focus. If the connection drops, remove terminal text and show retry status. Retain only the selection ID until a fresh response confirms access. The sender never silently targets a different pane.
 
-The Mac includes the built-in style, resolved light or dark appearance and pane symbols with refreshes. iOS draws from the same Swift palette as the desktop. The phone can override brightness locally. No scripts or theme paths cross the link. Older replies fall back to IntelliJ Light and terminal icons.
+The Mac includes the built-in style, resolved light or dark appearance and pane symbols with refreshes. iOS draws from the same Swift palette as the desktop. The phone follows its own system appearance unless Light or Dark is explicitly selected. The gear menu holds appearance and help, leaving the host label to indicate connectivity. No scripts or theme paths cross the link. Older replies fall back to IntelliJ Light and terminal icons.
 
 ## Verification
 

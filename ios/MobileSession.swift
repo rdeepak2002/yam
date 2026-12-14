@@ -40,7 +40,22 @@ final class MobileSession {
     private(set) var sending = false
     private(set) var status = "Connecting…"
     private(set) var selected: String?
-    private(set) var output = ""
+    private(set) var companion: String?
+    private var output = [String: String]()
+
+    func text(for id: String) -> String { demo?.output(for: id) ?? output[id] ?? "" }
+
+    // Keep only the two visible buffers. The input destination is always selected.
+    func watch(_ id: String?) {
+        let next = id == selected ? nil : id
+        guard companion != next else { return }
+        companion = next
+        trimBuffers()
+    }
+
+    private func trimBuffers() {
+        output = output.filter { $0.key == selected || $0.key == companion }
+    }
     var warning: String?
     private var demo: DemoWorkspace?
     var demonstrating: Bool { demo != nil }
@@ -52,7 +67,6 @@ final class MobileSession {
         demo = examples
         panes = examples.panes
         selected = DemoWorkspace.review
-        output = examples.output(for: DemoWorkspace.review)
         connected = true
         status = "Offline demo"
     }
@@ -61,7 +75,8 @@ final class MobileSession {
         guard demonstrating else { return }
         demo = nil
         selected = nil
-        output = ""
+        companion = nil
+        output.removeAll()
         panes = []
         connected = false
     }
@@ -90,7 +105,7 @@ final class MobileSession {
     func suspend() {
         guard !demonstrating else { return }
         panes = []
-        output = ""
+        output.removeAll()
         worker?.cancel()
         worker = nil
         link?.close()
@@ -107,15 +122,17 @@ final class MobileSession {
         pairing = nil
         appearance = .initial
         selected = nil
-        output = ""
+        companion = nil
+        output.removeAll()
         panes = []
         warning = nil
     }
 
     func select(_ id: String) {
         guard selected != id, panes.contains(where: { $0.id == id }) else { return }
-        output = demo?.output(for: id) ?? ""
+        if id == companion { companion = selected }
         selected = id
+        trimBuffers()
     }
 
     @discardableResult
@@ -124,7 +141,6 @@ final class MobileSession {
         if demonstrating {
             demo?.apply(action, to: id, text: text)
             panes = demo?.panes ?? []
-            output = demo?.output(for: id) ?? ""
             return true
         }
         pending = MobileRequest(action: action, pane: id, text: text)
@@ -154,7 +170,7 @@ final class MobileSession {
                     guard !Task.isCancelled else { return }
                     connected = false
                     link = nil
-                    output = ""
+                    output.removeAll()
                     panes = []
                     if sending { warning = "Delivery is uncertain. Check the terminal before sending again." }
                     sending = false
@@ -168,8 +184,13 @@ final class MobileSession {
     }
 
     private func listen(_ current: MobileLink) async throws {
+        var last: String?
         while !Task.isCancelled {
-            let request = pending ?? MobileRequest(action: .refresh, pane: selected)
+            let focus = selected
+            let second = companion
+            let refresh = (last == focus ? second : nil) ?? focus
+            let request = pending ?? MobileRequest(action: .refresh, pane: refresh)
+            last = request.pane
             pending = nil
             let timeout = current.deadline()
             defer { timeout.cancel() }
@@ -183,16 +204,20 @@ final class MobileSession {
             if panes != answer.panes { panes = answer.panes }
             if let selected, !panes.contains(where: { $0.id == selected }) {
                 self.selected = nil
-                output = ""
+                output.removeAll()
             }
             if selected == nil {
                 selected = (panes.first { $0.alert != nil } ?? panes.first)?.id
             }
-            if let selected, answer.pane == selected, let body = answer.output, output != body { output = body }
+            if let companion, companion == selected || !panes.contains(where: { $0.id == companion }) {
+                watch(nil)
+            }
+            if let id = answer.pane, id == selected || id == companion, let body = answer.output,
+               output[id] != body { output[id] = body }
             if let error = answer.error { warning = error }
             if request.action != .refresh { sending = false }
-            for _ in 0..<(selected == nil ? 16 : 8) {
-                if pending != nil || request.pane != selected { break }
+            for _ in 0..<(selected == nil ? 16 : companion == nil ? 8 : 4) {
+                if pending != nil || focus != selected || second != companion { break }
                 try await Task.sleep(for: .milliseconds(100))
             }
         }

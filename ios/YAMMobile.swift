@@ -2,7 +2,7 @@ import SwiftUI
 import VisionKit
 
 enum MobileMode: String, CaseIterable {
-    case mac = "Match Mac"
+    case system = "System"
     case light = "Light"
     case dark = "Dark"
 }
@@ -12,7 +12,7 @@ extension EnvironmentValues {
 }
 
 struct ModePicker: View {
-    @AppStorage("appearance") private var mode: MobileMode = .mac
+    @AppStorage("appearance") private var mode: MobileMode = .system
 
     var body: some View {
         Picker("Appearance", selection: $mode) {
@@ -23,43 +23,51 @@ struct ModePicker: View {
 
 @main
 struct YAMMobile: App {
+    var body: some Scene { WindowGroup { MobileRoot() } }
+}
+
+private struct MobileRoot: View {
+    @AppStorage("completedIntroduction") private var introduced = false
+    @Environment(\.colorScheme) private var system
     @State private var session = MobileSession()
     @Environment(\.scenePhase) private var phase
 
-    @AppStorage("appearance") private var mode: MobileMode = .mac
+    @AppStorage("appearance") private var mode: MobileMode = .system
 
-    var body: some Scene {
-        WindowGroup {
-            let dark = mode == .mac ? session.appearance.dark : mode == .dark
-            let palette = Palette.builtIn(session.appearance.style, dark: dark)
-            Group {
-                if session.paired { Terminals(session: session) }
-                else { NavigationStack { PairDevice(session: session) } }
-            }
-            .alert("YAM Mobile", isPresented: Binding(get: { session.warning != nil },
-                                                      set: { if !$0 { session.warning = nil } })) {
-                Button("OK") { session.warning = nil }
-            } message: { Text(session.warning ?? "") }
-            .onChange(of: phase, initial: true) { _, value in
-                if value == .active { session.reconnect() }
-                else { session.suspend() }
-            }
-            .environment(\.palette, palette)
-            .tint(Color(hex: palette.accent))
-            .preferredColorScheme(dark ? .dark : .light)
-            .privacySensitive()
-            .overlay { if phase != .active { Color(hex: palette.chrome).ignoresSafeArea() } }
+    var body: some View {
+        let dark = mode == .system ? system == .dark : mode == .dark
+        let palette = Palette.builtIn(session.appearance.style, dark: dark)
+        Group {
+            if session.paired { Terminals(session: session) }
+            else if !introduced {
+                Introduction(start: { introduced = true }, demo: { session.tryDemo() })
+            } else { NavigationStack { PairDevice(session: session, replay: { introduced = false }) } }
         }
+        .alert("YAM Mobile", isPresented: Binding(get: { session.warning != nil },
+                                                  set: { if !$0 { session.warning = nil } })) {
+            Button("OK") { session.warning = nil }
+        } message: { Text(session.warning ?? "") }
+        .onChange(of: phase, initial: true) { _, value in
+            if value == .active { session.reconnect() }
+            else { session.suspend() }
+        }
+        .environment(\.palette, palette)
+        .tint(Color(hex: palette.accent))
+        .preferredColorScheme(mode == .system ? nil : dark ? .dark : .light)
+        .privacySensitive()
+        .overlay { if phase != .active { Color(hex: palette.chrome).ignoresSafeArea() } }
     }
 }
 
 enum Guide {
+    static let home = URL(string: "https://rdeepak2002.github.io/yam/")!
     static let setup = URL(string: "https://rdeepak2002.github.io/yam/mobile.html#mobile-setup")!
     static let privacy = URL(string: "https://rdeepak2002.github.io/yam/mobile.html#mobile-privacy")!
 }
 
 private struct PairDevice: View {
     let session: MobileSession
+    let replay: () -> Void
     @State private var code = ""
     @State private var scanning = false
 
@@ -68,13 +76,8 @@ private struct PairDevice: View {
             ScrollView {
                 VStack(spacing: 20) {
                     Image(systemName: "macbook.and.iphone").font(.system(size: 54)).foregroundStyle(.tint)
-                    Text("Bring your terminals along.").font(.title.bold()).multilineTextAlignment(.center)
-                    Text("YAM Mobile connects to YAM on your Mac. Try a sample workspace here, even without a Mac.")
-                        .foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    Button { session.tryDemo() } label: {
-                        Label("Try Offline Demo", systemImage: "play.circle").frame(maxWidth: .infinity)
-                    }.buttonStyle(.borderedProminent)
-                    Link("Set up YAM on your Mac ↗", destination: Guide.setup)
+                    Text("Connect to your Mac").font(.title.bold()).multilineTextAlignment(.center)
+                    Link("Get YAM for Mac ↗", destination: Guide.home)
                     Divider()
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Pair with your Mac").font(.headline)
@@ -83,6 +86,10 @@ private struct PairDevice: View {
                         Text("3. Click Start Sharing, then Show Pairing Code. Scan it here or paste the code below.")
                     }.font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
                     pairingControls
+                    Divider()
+                    Button("Try Offline Demo") { session.tryDemo() }.buttonStyle(.bordered)
+                    Button("Replay introduction", action: replay)
+                    Link("Setup guide ↗", destination: Guide.setup)
                     Link("Mobile privacy", destination: Guide.privacy).font(.footnote)
                 }
                 .padding(24).frame(maxWidth: 508).controlSize(.large)

@@ -6,7 +6,7 @@ YAM Mobile is a native iOS and iPadOS terminal companion. The user owns the Mac 
 
 1. Choose **Try Offline Demo**. The offline label stays visible. The same native Spaces, terminal, input and appearance controls are used as in a paired session.
 2. Choose Mix review. Press Down, then Return. The example displays the limiter change. Send `test` or `diff`. Other text shows help. Nothing executes on the device.
-3. Select Preview server and confirm that it has no input controls. Rotate an iPad. Switch the host menu between Light and Dark. Exit Demo to return to pairing.
+3. Select Preview server and confirm that it has no input controls. Rotate an iPad. Check the two Soundstage panels side by side. Type a draft in one, focus the other and confirm each retains its own text. Expand and restore the pair. Switch the gear menu between System, Light and Dark. Exit Demo to return to pairing.
 
 ## Test the live connection
 
