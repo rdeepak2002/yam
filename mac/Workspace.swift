@@ -382,6 +382,10 @@ final class Workspace: ObservableObject {
     private func update(_ next: WorkspaceSnapshot) {
         let initialLoad = state == nil
         let changed = state?.pane.id != next.pane.id
+        if changed, let id = state?.pane.id, let editor = editors[id] {
+            editor.wantsTree = false
+            editor.treeKeys.removeAll()
+        }
         if let zoom, zoom != next.pane.id || next.tab.root.children == nil { self.zoom = nil }
         let ids = Set(next.panes.map(\.id))
         let spaces = Set(next.spaces.map(\.id))
@@ -440,6 +444,7 @@ final class Workspace: ObservableObject {
         if let target = showTreeForFile, next.pane.type == "editor",
            (next.pane.machine, next.pane.directory, next.pane.source) == target {
             setTree(true, for: next.pane)
+            editors[next.pane.id]?.wantsTree = false
             showTreeForFile = nil
         }
         let prior = state?.attention ?? []

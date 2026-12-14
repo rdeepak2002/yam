@@ -53,6 +53,9 @@ struct Settings: Codable {
     var browserURL: String?
     var machines: [MachineProfile]?
     var editor: EditorPreference?
+    var vim: Bool?
+    var vimMappings: String?
+    var vimEnabled: Bool { vim == true && editor?.custom != true }
     var selections: [String: NSRange]?
     var reviews: [String: [String: String]]?
     var fileTrees: [String: Bool]?
@@ -132,6 +135,10 @@ struct WorkspaceDefaults: View {
                 }.textFieldStyle(.roundedBorder)
                 Text("Run on the project machine. For example, enter nvim and . to open the directory. Selecting a file replaces the dot or appends its path.")
                     .foregroundStyle(Ink.muted).font(.callout).fixedSize(horizontal: false, vertical: true)
+            } else {
+                Toggle("Use Vim key bindings", isOn: Binding(get: { workspace.settings.vim == true },
+                                                          set: { workspace.settings.vim = $0 }))
+                if workspace.settings.vimEnabled { VimPreferences(workspace: workspace) }
             }
         }
     }
@@ -253,6 +260,13 @@ struct SettingsSheet: View {
                 ("Save file", "⌘S"), ("Find in file", "⌘F"), ("Indent", "Tab"), ("Unindent", "⇧Tab"),
                 ("Undo", "⌘Z"), ("Redo", "⇧⌘Z")
             ])
+            if workspace.settings.vimEnabled {
+                shortcutSection("Vim", [
+                    ("Focus tree or editor", "⌃N"), ("Move five rows", "5j or 5k"),
+                    ("Go to row 12", "12G"), ("Open file or toggle folder", "o or ↩"),
+                    ("Expand or collapse", "l or h"), ("Insert, visual, normal", "i, v, Esc")
+                ])
+            }
             shortcutSection("Code intelligence", [
                 ("Go to declaration", "⌘B"), ("Find usages", "⌥F7"),
                 ("Code completion", "⌃Space"), ("Quick documentation", "⌃J")

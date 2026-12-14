@@ -50,6 +50,7 @@ enum SourceSyntax {
 @MainActor
 final class CodeTextView: NSTextView {
     weak var model: EditorModel?
+    let vim = Vim()
     private let history = UndoManager()
     override var undoManager: UndoManager? { history }
     override func keyDown(with event: NSEvent) {
@@ -62,6 +63,35 @@ final class CodeTextView: NSTextView {
                 case 36: model.pickResult(model.tools.index); return
                 default: break
                 }
+            }
+        }
+        if let model, let settings = model.workspace?.settings, settings.vimEnabled, !hasMarkedText(),
+           event.modifierFlags.intersection([.command, .option]).isEmpty,
+           var key = event.characters, !key.isEmpty {
+            if event.modifierFlags.contains(.control) {
+                switch event.charactersIgnoringModifiers {
+                case "r": key = "<C-r>"
+                default: super.keyDown(with: event); return
+                }
+            }
+            if event.keyCode == 53 { key = "<Esc>" }
+            if vim.mode != .insert {
+                switch event.keyCode {
+                case 123: key = "h"
+                case 124: key = "l"
+                case 125: key = "j"
+                case 126: key = "k"
+                default: break
+                }
+            }
+            let action = vim.handle(key, in: self, mappings: settings.vimMappings ?? "")
+            if model.mode != vim.mode { model.mode = vim.mode }
+            switch action {
+            case .handled: return
+            case .save: model.save(); return
+            case .files: model.workspace?.toggleFiles(for: model.pane); return
+            case .find: model.find(); return
+            case .native: break
             }
         }
         super.keyDown(with: event)

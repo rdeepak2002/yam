@@ -48,3 +48,20 @@ flowchart LR
 Compile `mac/Patch.swift` with `tests/PatchTests.swift` to exercise asymmetric hunks, Unicode, CRLF and binary changes. The QA app on Hermes passed switching views, increasing context, selecting a new file by filter and preserving a staged Viewed check while suppressing new checks with whitespace hidden.
 
 Run `python3 tests/project.py` after `cargo build --locked`. Add `--ssh your-alias` for the remote test. The fixture makes a private temporary repository and checks both sides of a partially staged file, renames, a symbolic link to a directory, binary and new files, literal path characters, search, CRLF text, executable bits and a stale save. Both local and Hermes runs passed on December 13.
+
+## Vim keys
+
+Turn on **Use Vim key bindings** under General when using the built-in editor. AppKit still owns text input, selection and undo. The mode indicator appears next to the cursor position. Normal and Visual mode support motions such as `h j k l`, `w b e`, `0 ^ $`, `gg` and `G`. Try `v` to select, `y` to copy, `p` to paste, `dd` to delete a line, `u` to undo and ⌃R to redo. Use `i`, `a` or `o` to start typing and Escape to finish.
+
+⌃N moves focus between the document and its tree. In the tree the selected row has an absolute number. Other rows show their distance from the selection. Move with `5j`, `2k`, `12G`, `gg` or `G`. Use `h` for collapse or parent, `l` for expand or child and Return or `o` to open. A short input queue waits for the expanded folders to load, including over SSH. Escape cancels pending input.
+
+**Custom Vim mappings** accepts a single Normal mode key mapped to a supported motion, edit, save, find or tree action. Insert mode accepts one or two characters mapped to Escape. Import reads supported mappings once, skips other lines and never executes Vimscript. Examples follow.
+
+```vim
+nnoremap H ^
+nnoremap L $
+nnoremap <Space> :NERDTreeToggle<CR>
+inoremap jk <Esc>
+```
+
+For plugins or full Vim configuration choose the terminal editor. Run `xcrun swiftc -swift-version 6 mac/Vim.swift tests/VimTests.swift -o .build/vim-test && .build/vim-test` to exercise native editing and mapping behavior.

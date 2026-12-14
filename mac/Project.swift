@@ -158,16 +158,27 @@ extension Workspace {
     }
 
     func setTree(_ visible: Bool, for pane: Node) {
+        editors[pane.id]?.wantsTree = visible
+        editors[pane.id]?.treeKeys.removeAll()
         var trees = settings.fileTrees ?? [:]
         trees[pane.id] = visible
         settings.fileTrees = trees
     }
 
+    func toggleTreeFocus(_ pane: Node) {
+        guard let model = editors[pane.id] else { return }
+        if let tree = model.tree, tree.window?.firstResponder === tree {
+            if model.editor?.window == nil { setTree(false, for: pane) }
+            model.wantsTree = false
+        } else { setTree(true, for: pane) }
+        focusView(pane.id)
+    }
+
     func toggleFiles(for target: Node? = nil) {
         guard let pane = target ?? state?.pane else { return }
         if pane.type == "editor" {
-            focus(pane.id)
             setTree(!treeVisible(pane), for: pane)
+            focus(pane.id)
             return
         }
         if let editor = state?.space.tabs.flatMap({ $0.root.leaves }).first(where: {

@@ -29,6 +29,10 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
     @Published var saving = false
     @Published var symbols: [SourceSymbol] = []
     @Published var position = "1:1"
+    @Published var mode: Vim.Mode = .normal
+    weak var tree: TreeKeyView?
+    var wantsTree = false
+    var treeKeys = [NSEvent]()
     var isSelected: Bool { workspace?.state?.pane.id == pane.id }
     var draftURL: URL { Paths.root.appendingPathComponent("draft-\(pane.id).json") }
 
@@ -39,6 +43,14 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
     }
     func takeJump() -> SourceLocation? { workspace?.jumps.removeValue(forKey: pane.id) }
     func focusEditor() {
+        if isSelected, wantsTree || pane.source.isEmpty {
+            guard let tree, let window = tree.window, window.makeFirstResponder(tree) else { return }
+            wantsTree = false
+            let keys = treeKeys
+            treeKeys.removeAll()
+            for key in keys where window.firstResponder === tree { tree.keyDown(with: key) }
+            return
+        }
         guard isSelected, let editor, let window = editor.window else { return }
         if let point = takeJump() { editor.jump(line: point.line, column: point.column) }
         else { window.makeFirstResponder(editor) }
@@ -82,7 +94,7 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
         while !Task.isCancelled {
             do {
                 try await Task.sleep(for: .seconds(pane.machine == "local" ? 1 : 2))
-                guard ready, !saving, editor?.window?.occlusionState.contains(.visible) == true else { continue }
+                guard ready, !saving, editor?.window != nil, !NSApp.isHidden else { continue }
                 let prior = revision
                 let result = try await project.request("read", ["path": pane.source, "revision": prior ?? ""])
                 try Task.checkCancellation()
@@ -230,6 +242,10 @@ struct EditorView: View {
                 }
             }
         }.background(Ink.base).font(.system(size: 12)).foregroundStyle(Ink.text)
+            .onChange(of: workspace.settings.vimEnabled) {
+                model.editor?.vim.reset()
+                model.mode = .normal
+            }
     }
 
     private var document: some View {
@@ -314,6 +330,13 @@ struct EditorToolbar: View {
                 Menu("Symbols") { symbols }.menuStyle(.borderlessButton).fixedSize()
             }
             Spacer(minLength: 0)
+            if model.workspace?.settings.vimEnabled == true {
+                Text(width < 290 ? String(model.mode.rawValue.prefix(1)) : model.mode.rawValue)
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .padding(.horizontal, 5).padding(.vertical, 2).foregroundStyle(Ink.accent)
+                    .background(Ink.selected, in: RoundedRectangle(cornerRadius: 4))
+                    .help("Vim · i to insert, Esc for Normal, ⌃N for files")
+            }
             if !model.problems.isEmpty {
                 Button { model.run(.diagnostics) } label: {
                     Label(String(model.problems.count), systemImage: "exclamationmark.circle.fill")

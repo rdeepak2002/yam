@@ -200,6 +200,19 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return false
         }
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        if let model = workspace.editors[state.pane.id], model.wantsTree,
+           mods.isSubset(of: [.shift]), !(window.firstResponder is TreeKeyView) {
+            if event.keyCode == 53 {
+                model.treeKeys.removeAll()
+                model.wantsTree = false
+                model.focusEditor()
+            } else if model.treeKeys.count < 20 { model.treeKeys.append(event) }
+            return true
+        }
+        if key == "n", mods == .control, workspace.settings.vimEnabled, state.pane.type == "editor" {
+            workspace.toggleTreeFocus(state.pane)
+            return true
+        }
         if state.pane.type == "selector", mods.isEmpty, !(window.firstResponder is NSTextView),
            workspace.handlePanelKey(key, code: event.keyCode, in: state.pane) { return true }
         if let editor = window.firstResponder as? CodeTextView, let model = editor.model {
