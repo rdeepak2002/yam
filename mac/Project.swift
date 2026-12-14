@@ -255,6 +255,7 @@ extension Workspace {
             reviewRefresh += 1
             return
         }
+        if selector != nil, pane.id != state?.pane.id { focus(pane.id) }
         let key = ProjectKey(pane)
         guard openingReview != key else { return }
         openingReview = key
@@ -262,7 +263,8 @@ extension Workspace {
             defer { if openingReview == key { openingReview = nil } }
             do {
                 let reply = try await ProjectService(key).request("root")
-                guard openingReview == key, state?.pane.id == key.pane, let directory = reply.repo else { return }
+                guard openingReview == key, state?.tab.root.leaves.contains(where: { $0.id == key.pane }) == true,
+                      let directory = reply.repo else { return }
                 send(["--from", key.pane, selector == nil ? "tab" : "choose", "review", "--cwd", directory])
             } catch {
                 if openingReview == key && state?.pane.id == key.pane { self.error = error.localizedDescription }

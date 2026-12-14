@@ -255,7 +255,13 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
             else { createPanel(operation, from: state.pane.id) }
             return true
         }
-        if mods == [.command, .shift], key == "e" || key == "g" {
+        if mods == [.command, .shift], ["b", "e", "g"].contains(key) {
+            if event.isARepeat { return true }
+            if state.pane.isTerminal || state.pane.type == "selector" {
+                workspace.selectPanel(key == "b" ? .browser : key == "e" ? .editor : .review, in: state.pane)
+                return true
+            }
+            if key == "b" { workspace.send(["--from", state.pane.id, "tab", "browser"]); return true }
             if key == "e" { workspace.toggleFiles() } else { workspace.openReview() }
             return true
         }

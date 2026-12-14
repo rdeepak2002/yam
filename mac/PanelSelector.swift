@@ -118,13 +118,16 @@ struct PanelSelector: View {
     }
 }
 
-struct SwitchToBrowser: View {
+struct TerminalTools: View {
     @ObservedObject var workspace: Workspace
     let node: Node
 
     var body: some View {
-        ToolButton("globe", "Switch to Browser · Keep terminal in the next tab", size: 22) {
-            workspace.selectPanel(.browser, in: node)
+        ForEach([PanelOption.browser, .editor, .review], id: \.self) { option in
+            let hint = option == .browser ? "B" : option == .editor ? "E" : "G"
+            ToolButton(option.icon, "Switch to \(option.title)  ⇧⌘\(hint) · Keep terminal open", size: 22) {
+                workspace.selectPanel(option, in: node)
+            }
         }
     }
 }

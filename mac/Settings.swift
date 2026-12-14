@@ -259,7 +259,8 @@ struct SettingsSheet: View {
                 ("Close panel", "⌘W")
             ])
             shortcutSection("Project", [
-                ("Show file tree", "⇧⌘E"), ("Changes", "⇧⌘G"), ("Find in files", "⇧⌘F"),
+                ("Browser", "⇧⌘B"), ("Editor or file tree", "⇧⌘E"), ("Changes", "⇧⌘G"),
+                ("Find in files", "⇧⌘F"),
                 ("Go to file", "⇧⌘O")
             ])
             shortcutSection("Editor", [

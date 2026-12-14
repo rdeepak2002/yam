@@ -43,7 +43,7 @@ struct SplitControls: View {
     @ObservedObject var workspace: Workspace
     var body: some View {
         HStack(spacing: 4) {
-            if node.isTerminal { SwitchToBrowser(workspace: workspace, node: node) }
+            if node.isTerminal { TerminalTools(workspace: workspace, node: node) }
             if workspace.settings.embedded(node) && workspace.settings.allowed(node) { InputMenu(id: node.id, workspace: workspace) }
             ToolButton("rectangle.split.2x1", "Split Right  ⌘D", size: 22) {
                 workspace.create("split", from: node.id)
@@ -85,7 +85,7 @@ struct Pane: View {
     }
 
     private func header(width: CGFloat) -> some View {
-        let compact = width < 345
+        let compact = width < (node.isTerminal ? 405 : 345)
         return HStack(spacing: 7) {
                 if let model = workspace.editor(for: node), !node.source.isEmpty {
                     EditorToolbar(model: model, node: node, width: width - (compact ? 118 : 168), split: true)
@@ -99,7 +99,7 @@ struct Pane: View {
                 Spacer(minLength: 0)
                 MachineLabel(node: node)
                 if compact {
-                    if node.isTerminal { SwitchToBrowser(workspace: workspace, node: node) }
+                    if node.isTerminal { HStack(spacing: 2) { TerminalTools(workspace: workspace, node: node) } }
                     if workspace.settings.embedded(node) && workspace.settings.allowed(node) { InputMenu(id: node.id, workspace: workspace) }
                     Menu {
                         Button("Split Right") { workspace.create("split", from: node.id) }

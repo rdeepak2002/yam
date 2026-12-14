@@ -11,7 +11,9 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 ### Current release checks
 
 - [x] Share desktop light/dark colors and icons with iOS, including a Match Mac setting and local overrides. Check iPhone, folded, portrait and landscape simulator layouts. Test Tailscale as an opt-in transport with a separate Linux client and verify interface isolation.
-- [ ] Review iPad at full width, add interactive offline demo, desktop setup link, privacy details and App Review notes. Retest pairing and reconnect.
+- [x] Verify the full iPad demo in both orientations, offline changes and view-only controls, desktop setup and mobile privacy. Follow [App Review notes](docs/mobile-review.md) before distribution. Keep physical device and store sign-off separate.
+- [ ] Verify Browser, Editor and Changes header buttons, hints and keyboard equivalents on the latest Mac build. Test opening new and existing tools from a terminal split.
+- [ ] Verify GitHub theme install, Update and opt-in launch checks, missing and invalid packages, per-theme appearance, translucent wallpaper and agent combat.
 - [ ] Replace first cut with a continuous light workspace walkthrough, original percussion score, measured text pacing, dedicated Make it yours chapter and a Star White Duo render without a center stripe. Verify inline playback, captions and downloads. Keep the Mac and mobile publication checks separate.
 
 ### Live applications and browser

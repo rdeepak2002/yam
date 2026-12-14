@@ -247,7 +247,7 @@ pub enum Action {
     Space(Preset),
     Tab(Preset),
     Split(Preset),
-    /// Fill a selector, or switch a terminal to a browser and keep it in an adjacent tab.
+    /// Fill a selector or switch panels while preserving the terminal in an adjacent tab.
     Choose(Preset),
     Focus {
         id: String,
@@ -946,7 +946,11 @@ impl Workspace {
                 self.focus(&key)?;
                 let mut pane = Pane::from_preset(preset, Some(self.selected()))?;
                 let choosing = matches!(request.command, Action::Choose(_));
-                let keep = self.selected().kind.is_terminal() && pane.kind == Kind::Browser;
+                let keep = self.selected().kind.is_terminal()
+                    && matches!(
+                        pane.kind,
+                        Kind::Browser | Kind::Editor | Kind::Tool | Kind::Review
+                    );
                 if choosing {
                     ensure!(
                         self.selected().kind == Kind::Selector
@@ -955,7 +959,7 @@ impl Workspace {
                                 && self.selected().value.is_empty()
                                 && pane.kind == Kind::Editor
                                 && !pane.value.is_empty()),
-                        "Choose a new panel or switch a terminal to a browser"
+                        "Choose a new panel or switch a terminal to Browser, Editor or Changes"
                     );
                     ensure!(pane.kind != Kind::Selector, "Select a panel type");
                 }
@@ -982,7 +986,7 @@ impl Workspace {
                     if pane.kind == Kind::Review && !pane.value.is_empty() {
                         self.pane_mut(&target)?.value = pane.value;
                     }
-                    if choosing {
+                    if choosing && !keep {
                         self.close(&key)?;
                     }
                     return self.focus(&target);
@@ -1186,6 +1190,24 @@ mod tests {
         );
         run(&mut state, &["resolve", &id, "--reopen"])?;
         assert_eq!(state.inspect(&agent)?["review_comments"][0]["id"], id);
+        Ok(())
+    }
+
+    #[test]
+    fn switching_and_reusing_project_views_never_closes_the_terminal() -> Result<()> {
+        for kind in ["review", "editor"] {
+            let mut state = Workspace::new("/work");
+            run(&mut state, &["split", "shell", "--ssh", "builder"])?;
+            let shell = state.selected().clone();
+            run(&mut state, &["choose", kind])?;
+            let view = state.selected().clone();
+            assert_eq!(view.host, "builder");
+            assert_eq!(state.spaces[0].tabs[1].active, shell.id);
+            run(&mut state, &["--from", &shell.id, "choose", kind])?;
+            assert_eq!(state.selected(), &view);
+            assert_eq!(state.pane(&shell.id), Some(&shell));
+            assert_eq!(state.spaces[0].tabs.len(), 2);
+        }
         Ok(())
     }
 

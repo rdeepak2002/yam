@@ -53,31 +53,44 @@ struct YAMMobile: App {
     }
 }
 
+enum Guide {
+    static let setup = URL(string: "https://rdeepak2002.github.io/yam/mobile.html#mobile-setup")!
+    static let privacy = URL(string: "https://rdeepak2002.github.io/yam/mobile.html#mobile-privacy")!
+}
+
 private struct PairDevice: View {
     let session: MobileSession
     @State private var code = ""
     @State private var scanning = false
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                Image(systemName: "macbook.and.iphone").font(.system(size: 64)).foregroundStyle(.tint)
-                Text("Pair with your Mac").font(.title.bold())
-                Text("Connect both devices to the same Wi-Fi or Tailscale network. On your Mac, open YAM → Settings → Mobile, choose that network and your terminals, then start sharing.")
-                    .foregroundStyle(.secondary).multilineTextAlignment(.center)
-                if DataScannerViewController.isSupported && DataScannerViewController.isAvailable {
-                    Button { scanning = true } label: {
-                        Label("Scan Pairing Code", systemImage: "qrcode.viewfinder").frame(maxWidth: .infinity)
+        GeometryReader { area in
+            ScrollView {
+                VStack(spacing: 20) {
+                    Image(systemName: "macbook.and.iphone").font(.system(size: 54)).foregroundStyle(.tint)
+                    Text("Bring your terminals along.").font(.title.bold()).multilineTextAlignment(.center)
+                    Text("YAM Mobile connects to YAM on your Mac. Try a sample workspace here, even without a Mac.")
+                        .foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    Button { session.tryDemo() } label: {
+                        Label("Try Offline Demo", systemImage: "play.circle").frame(maxWidth: .infinity)
                     }.buttonStyle(.borderedProminent)
+                    Link("Set up YAM on your Mac ↗", destination: Guide.setup)
                     Divider()
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Pair with your Mac").font(.headline)
+                        Text("1. Connect both devices to the same Wi-Fi or Tailscale network.")
+                        Text("2. On your Mac, open YAM → Settings → Mobile. Choose that network and select terminals.")
+                        Text("3. Click Start Sharing, then Show Pairing Code. Scan it here or paste the code below.")
+                    }.font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
+                    pairingControls
+                    Link("Mobile privacy", destination: Guide.privacy).font(.footnote)
                 }
-                SecureField("Paste pairing code", text: $code).textFieldStyle(.roundedBorder)
-                    .textContentType(.oneTimeCode).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .onSubmit { connect(code) }
-                Button("Connect") { connect(code) }.disabled(code.isEmpty).buttonStyle(.bordered)
-                Text("Pair only with a Mac you trust. Stop sharing on the Mac to revoke access.")
-                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            }.padding(28).padding(.top, 45).controlSize(.large)
+                .padding(24).frame(maxWidth: 508).controlSize(.large)
+                .background(.background, in: RoundedRectangle(cornerRadius: 24))
+                .padding(area.size.width > 550 ? 24 : 0)
+                .frame(maxWidth: .infinity, minHeight: area.size.height)
+            }
+            .background(Color(uiColor: .systemGroupedBackground))
         }.navigationTitle("YAM Mobile").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 Menu { ModePicker() } label: { Label("Appearance", systemImage: "circle.lefthalf.filled") }
@@ -86,12 +99,27 @@ private struct PairDevice: View {
                 NavigationStack {
                     Scanner { result in
                         scanning = false
-                        if let result { connect(result) }
+                        if let text = result { connect(text) }
                         else { session.warning = "Camera unavailable. Paste the pairing code instead." }
                     }.navigationTitle("Scan YAM Code").navigationBarTitleDisplayMode(.inline)
                         .toolbar { Button("Cancel") { scanning = false } }
                 }
             }
+    }
+
+    @ViewBuilder private var pairingControls: some View {
+        if DataScannerViewController.isSupported && DataScannerViewController.isAvailable {
+            Button { scanning = true } label: {
+                Label("Scan Pairing Code", systemImage: "qrcode.viewfinder").frame(maxWidth: .infinity)
+            }.buttonStyle(.borderedProminent)
+            Divider()
+        }
+        SecureField("Paste pairing code", text: $code).textFieldStyle(.roundedBorder)
+            .textContentType(.oneTimeCode).textInputAutocapitalization(.never).autocorrectionDisabled()
+            .onSubmit { connect(code) }
+        Button("Connect") { connect(code) }.disabled(code.isEmpty).buttonStyle(.bordered)
+        Text("Pair only with a Mac you trust. Stop sharing on the Mac to revoke access.")
+            .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
     }
 
     private func connect(_ value: String) {

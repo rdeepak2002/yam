@@ -42,7 +42,29 @@ final class MobileSession {
     private(set) var selected: String?
     private(set) var output = ""
     var warning: String?
-    var paired: Bool { pairing != nil }
+    private var demo: DemoWorkspace?
+    var demonstrating: Bool { demo != nil }
+    var paired: Bool { pairing != nil || demonstrating }
+
+    func tryDemo() {
+        guard pairing == nil else { return }
+        let examples = DemoWorkspace()
+        demo = examples
+        panes = examples.panes
+        selected = DemoWorkspace.review
+        output = examples.output(for: DemoWorkspace.review)
+        connected = true
+        status = "Offline demo"
+    }
+
+    func exitDemo() {
+        guard demonstrating else { return }
+        demo = nil
+        selected = nil
+        output = ""
+        panes = []
+        connected = false
+    }
 
     #if DEBUG && targetEnvironment(simulator)
     // A simulator has no camera. Tests can supply a loopback-only QR payload
@@ -56,6 +78,7 @@ final class MobileSession {
     #endif
 
     func pair(_ code: String) {
+        guard !demonstrating else { return }
         guard let value = Pairing(code: code) else {
             warning = "Scan a YAM code from Settings → Mobile or paste the full code."
             return
@@ -65,6 +88,9 @@ final class MobileSession {
     }
 
     func suspend() {
+        guard !demonstrating else { return }
+        panes = []
+        output = ""
         worker?.cancel()
         worker = nil
         link?.close()
@@ -88,13 +114,19 @@ final class MobileSession {
 
     func select(_ id: String) {
         guard selected != id, panes.contains(where: { $0.id == id }) else { return }
-        output = ""
+        output = demo?.output(for: id) ?? ""
         selected = id
     }
 
     @discardableResult
     func send(_ action: MobileRequest.Action, to id: String, text: String? = nil) -> Bool {
         guard connected, !sending, selected == id, panes.contains(where: { $0.id == id && $0.input }) else { return false }
+        if demonstrating {
+            demo?.apply(action, to: id, text: text)
+            panes = demo?.panes ?? []
+            output = demo?.output(for: id) ?? ""
+            return true
+        }
         pending = MobileRequest(action: action, pane: id, text: text)
         sending = true
         return true

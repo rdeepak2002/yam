@@ -19,6 +19,21 @@ struct Terminals: View {
     private var alerts: Int { session.panes.filter { $0.alert != nil }.count }
 
     var body: some View {
+        VStack(spacing: 0) {
+            if session.demonstrating { demoBar }
+            layout
+        }
+    }
+
+    private var demoBar: some View {
+        HStack {
+            Label("Offline demo", systemImage: "play.circle").font(.subheadline.weight(.medium))
+            Spacer()
+            Button("Exit Demo") { session.exitDemo() }.fontWeight(.medium)
+        }.padding(.horizontal, 16).frame(minHeight: 44).background(Color(hex: palette.selected))
+    }
+
+    private var layout: some View {
         GeometryReader { area in
             let split = area.size.width >= 748 && !type.isAccessibilitySize
             let tabs = !split && area.size.width >= 520 && area.size.height > 420 && session.panes.count > 1
@@ -61,6 +76,7 @@ struct Terminals: View {
         } description: {
             Text("Check Settings → Mobile on your Mac. If sharing was restarted, pair again with the new code.")
         } actions: {
+            Link("Setup Guide", destination: Guide.setup)
             Button("Retry Now") { session.reconnect() }.buttonStyle(.borderedProminent)
             Button("Forget Mac", role: .destructive) { confirm = true }
         }
@@ -88,12 +104,16 @@ struct Terminals: View {
             }.lineLimit(1).layoutPriority(1)
             Spacer(minLength: 0)
             Menu {
-                if pane.input {
+                if pane.input && !session.demonstrating {
                     Button("Focus on Mac", systemImage: "macwindow") { session.send(.focus, to: pane.id) }
                         .disabled(!session.connected || session.sending)
                 }
                 ModePicker()
-                Button("Forget Mac", systemImage: "link.badge.minus", role: .destructive) { confirm = true }
+                Link("Setup Guide", destination: Guide.setup)
+                Link("Mobile Privacy", destination: Guide.privacy)
+                if !session.demonstrating {
+                    Button("Forget Mac", systemImage: "link.badge.minus", role: .destructive) { confirm = true }
+                }
             } label: {
                 HStack(spacing: 6) {
                     Circle().fill(session.connected && pane.phase == "ready" ? Color(hex: palette.green) : Color(hex: palette.amber)).frame(width: 8, height: 8)
@@ -197,7 +217,7 @@ private struct TerminalDetail: View {
             GeometryReader { area in
                 ScrollView {
                     Text(session.output.isEmpty ? "Waiting for terminal…" : session.output)
-                        .font(.system(.footnote, design: .monospaced)).lineSpacing(3).textSelection(.enabled)
+                        .font(.system(area.size.width > 650 ? .body : .footnote, design: .monospaced)).lineSpacing(3).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true).padding(16)
                         .frame(maxWidth: .infinity, minHeight: area.size.height, alignment: .topLeading)
                 }.defaultScrollAnchor(.bottomLeading).scrollDismissesKeyboard(.interactively)
@@ -227,7 +247,7 @@ private struct TerminalDetail: View {
                 }
             }.buttonStyle(.bordered).font(.subheadline.weight(.medium))
             HStack {
-                TextField("Send to \(pane.name)", text: $line).focused($typing).submitLabel(.send)
+                TextField(session.demonstrating ? "Try test, diff or help" : "Send to \(pane.name)", text: $line).focused($typing).submitLabel(.send)
                     .textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit(submit)
                 Button(action: submit) { Image(systemName: "arrow.up.circle.fill").font(.title) }
                     .disabled(line.isEmpty).accessibilityLabel("Send and press Return")
