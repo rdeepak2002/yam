@@ -66,7 +66,9 @@ struct Node: Decodable, Identifiable {
         switch type {
         case "shell": return "Terminal"
         case "editor": return ((source.isEmpty ? directory : source) as NSString).lastPathComponent
-        case "review": return "Changes"
+        case "review":
+            let project = (directory as NSString).lastPathComponent
+            return "Changes · \(project) · \(machine == "local" ? "Local" : machine)"
         case "window": return appSource?.display ?? "Application"
         default: return type.capitalized
         }
@@ -180,6 +182,7 @@ final class Workspace: ObservableObject {
 
     @Published var agents = [String: String]()
     @Published var settingsOpen = false
+    @Published var machineSettings = false
     @Published var settings = Settings.load() {
         didSet {
             do { try settings.save() } catch { self.error = error.localizedDescription }

@@ -190,14 +190,15 @@ extension Workspace {
         send(["--from", key.pane, "tab", "editor", "--value", path])
     }
 
-    func openReview(_ key: ProjectKey, _ item: FileItem? = nil) {
+    func openReview(_ key: ProjectKey, _ item: FileItem? = nil, repo: String?) {
+        let directory = repo ?? key.directory
         if let pane = state?.space.tabs.flatMap({ $0.root.leaves }).first(where: {
-            $0.type == "review" && $0.machine == key.host && $0.directory == key.directory
+            $0.type == "review" && $0.machine == key.host && ($0.directory == directory || $0.directory == key.directory)
         }) {
             if let item { reviewSelections[pane.id] = item.id }
             focus(pane.id)
         } else {
-            send(["--from", key.pane, "tab", "review", "--value", item?.id ?? ""])
+            send(["--from", key.pane, "tab", "review", "--cwd", directory, "--value", item?.id ?? ""])
         }
         if sidebar == "Changes" { sidebar = nil }
     }

@@ -33,15 +33,18 @@ struct WindowSource: Codable, Identifiable, Sendable {
         return try? JSONDecoder().decode(Self.self, from: data)
     }
 
-    static func windows() async throws -> [WindowSource] {
+    static func windows(visibleOnly: Bool = false) async throws -> [WindowSource] {
         let shareable = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
         return shareable.windows.compactMap { item in
             guard let owner = item.owningApplication,
-                  owner.processID != getpid(), item.windowLayer == 0, item.frame.width >= 100,
+                  owner.processID != getpid(), !owner.bundleIdentifier.hasPrefix("dev.yam.workspace"),
+                  item.windowLayer == 0, item.frame.width >= 100,
                   item.frame.height >= 60, !owner.applicationName.isEmpty,
                   !owner.applicationName.hasPrefix("AutoFill ("),
                   !owner.bundleIdentifier.localizedCaseInsensitiveContains("autofill"),
-                  !(item.title ?? "").hasPrefix("AutoFill (") else { return nil }
+                  !(item.title ?? "").hasPrefix("AutoFill ("),
+                  item.isOnScreen || (!visibleOnly && owner.bundleIdentifier != "com.google.drivefs"),
+                  item.isOnScreen || !(item.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
             return WindowSource(window: item.windowID, pid: owner.processID,
                                 application: owner.applicationName, title: item.title ?? "",
                                 bundle: owner.bundleIdentifier, tabID: nil, browserWindow: nil,
@@ -67,10 +70,15 @@ struct WindowChooser: View {
     @ObservedObject var workspace: Workspace
     @State private var items = [WindowSource]()
     @State private var query = ""
-    @State private var tabs = false
+    @State private var tabs: Bool
     @State private var error = ""
     @State private var loading = true
     let operation: String
+    init(workspace: Workspace, operation: String) {
+        self.workspace = workspace
+        self.operation = operation
+        _tabs = State(initialValue: operation.hasPrefix("chrome:"))
+    }
     var body: some View {
         VStack(spacing: 14) {
             HStack {
@@ -82,6 +90,10 @@ struct WindowChooser: View {
                 }.labelsHidden().pickerStyle(.segmented).frame(width: 210)
             }
             TextField("Filter by application or title", text: $query).textFieldStyle(.roundedBorder)
+            if !tabs {
+                Text("Choose a visible app window. For a web page such as Google Drive, choose Chrome Tabs.")
+                    .font(.callout).foregroundStyle(Ink.muted).fixedSize(horizontal: false, vertical: true)
+            }
             Group {
                 if loading { ProgressView() }
                 else if !error.isEmpty {
@@ -94,7 +106,10 @@ struct WindowChooser: View {
                         LazyVStack(spacing: 2) {
                             ForEach(items.filter { query.isEmpty || "\($0.application) \($0.title)".localizedCaseInsensitiveContains(query) }) { item in
                                 ActionRow(icon: tabs ? "globe" : "macwindow", name: item.display, hint: item.application, source: item) {
-                                    workspace.create(operation, ["window", "--value", item.encoded])
+                                    if let id = operation.split(separator: ":").dropFirst().first {
+                                        workspace.chooser = nil
+                                        workspace.send(["--from", String(id), "reattach", item.encoded])
+                                    } else { workspace.create(operation, ["window", "--value", item.encoded]) }
                                 }
                             }
                         }
@@ -114,7 +129,7 @@ struct WindowChooser: View {
         error = ""; loading = true
         do {
             let mounted = Set(workspace.state?.panes.compactMap { workspace.source(for: $0)?.window } ?? [])
-            let windows = try await WindowSource.windows().filter { !mounted.contains($0.window) }
+            let windows = try await WindowSource.windows(visibleOnly: !tabs).filter { !mounted.contains($0.window) }
             guard !Task.isCancelled else { return }
             if tabs {
                 items = try Chrome.tabs(in: windows)

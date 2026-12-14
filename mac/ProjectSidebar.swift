@@ -13,6 +13,7 @@ struct ProjectSidebar: View {
     @State private var loading = Set<String>()
     @State private var error: String?
     @State private var partial = false
+    @State private var repo: String?
     private var key: ProjectKey { ProjectKey(pane) }
     private var storageKey: String { key.host + ":" + key.directory }
     private var searching: Bool { !changes && !query.isEmpty }
@@ -31,7 +32,8 @@ struct ProjectSidebar: View {
                 Text(changes ? "Changes" : "Files").fontWeight(.semibold)
                 Spacer()
                 if changes {
-                    ToolButton("doc.text.magnifyingglass", "Review Changes") { workspace.openReview(key) }
+                    ToolButton("doc.text.magnifyingglass", "Review Changes") { workspace.openReview(key, repo: repo) }
+                        .disabled(repo == nil)
                 } else {
                     ToolButton("folder.badge.plus", "Open Folder…") { workspace.openFolder(key) }
                     if workspace.settings.editor?.custom == true {
@@ -39,7 +41,6 @@ struct ProjectSidebar: View {
                     }
                 }
                 ToolButton("arrow.clockwise", "Refresh") { refreshing += 1 }
-                ToolButton("minus", "Hide Tool Window") { workspace.sidebar = nil }
             }.frame(height: 32).padding(.leading, 8)
             HStack {
                 Label(key.name, systemImage: key.host == "local" ? "folder" : "network")
@@ -74,7 +75,7 @@ struct ProjectSidebar: View {
                                             .foregroundStyle(Ink.muted).padding(.horizontal, 7).padding(.top, 8)
                                         ForEach(items) { item in
                                             ActionRow(icon: item.symbol, name: item.path, hint: item.code ?? "", color: item.tint) {
-                                                workspace.openReview(key, item)
+                                                workspace.openReview(key, item, repo: repo)
                                             }.help(item.path)
                                         }
                                     }
@@ -184,6 +185,7 @@ struct ProjectSidebar: View {
     private func load() async {
         error = nil
         entries.removeAll()
+        repo = nil
         expanded.removeAll()
         do {
             if searching { try await Task.sleep(for: .milliseconds(240)) }
@@ -191,6 +193,7 @@ struct ProjectSidebar: View {
             let result = try await project.request(op, ["query": query])
             try Task.checkCancellation()
             entries[""] = result.items ?? []
+            repo = result.repo
             partial = result.partial ?? false
             if !changes && !searching {
                 expanded = workspace.settings.expandedFolders?[storageKey] ?? []

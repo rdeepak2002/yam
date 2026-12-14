@@ -1,5 +1,7 @@
 # 02 · Live application windows and Chrome tabs
 
+The title bar’s **+** menu adds a pane beside the active one. Restrict the window picker to visible, non-helper windows. Keep Chrome tab discovery separate, including background tabs. Google Drive for desktop exposed two offscreen windows on the test machine. A persisted background source now explains the problem and offers a Chrome tab or Finder window. Replacing a source changes only that leaf ID, releasing the previous lease and retaining the split and any manual title. During automatic recovery show the error and wait time. Offer manual choices after the bounded retries.
+
 **Decision** — Use an interactive capture of the selected native window. Keep its owning process and state alive. Treat a selected Chrome tab as a specific object identified by its tab ID. Keep built-in browsing as a separate pane type.
 
 ```mermaid

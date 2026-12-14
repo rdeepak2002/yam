@@ -42,6 +42,7 @@ final class EmbeddedWindow: NSView {
     private let display = AVSampleBufferDisplayLayer()
     private let message = NSTextField(wrappingLabelWithString: "")
     private let retry = NSButton(title: "Reconnect", target: nil, action: nil)
+    private let choose = NSButton(title: "Choose Window or Tab…", target: nil, action: nil)
     private var stream: SCStream?
     private var sink: FrameSink?
     private var operation: Task<Void, Never>?
@@ -83,17 +84,21 @@ final class EmbeddedWindow: NSView {
         message.alignment = .center
         message.maximumNumberOfLines = 5
         message.translatesAutoresizingMaskIntoConstraints = false
-        retry.translatesAutoresizingMaskIntoConstraints = false
+        choose.target = self
+        choose.action = #selector(chooseSource)
         retry.target = self
         retry.action = #selector(connect)
         addSubview(message)
-        addSubview(retry)
+        let buttons = NSStackView(views: [retry, choose])
+        buttons.orientation = .vertical
+        buttons.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(buttons)
         NSLayoutConstraint.activate([
             message.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, multiplier: 0.86),
             message.centerXAnchor.constraint(equalTo: centerXAnchor),
             message.centerYAnchor.constraint(equalTo: centerYAnchor, constant: -16),
-            retry.centerXAnchor.constraint(equalTo: centerXAnchor),
-            retry.topAnchor.constraint(equalTo: message.bottomAnchor, constant: 12)
+            buttons.centerXAnchor.constraint(equalTo: centerXAnchor),
+            buttons.topAnchor.constraint(equalTo: message.bottomAnchor, constant: 12)
         ])
         show("Connecting to \(pane.display)…", canRetry: false)
     }
@@ -193,8 +198,17 @@ final class EmbeddedWindow: NSView {
     private func show(_ text: String, canRetry: Bool) {
         message.stringValue = text
         message.isHidden = text.isEmpty
-        retry.isHidden = !canRetry
+        choose.isHidden = !canRetry || pane.type != "window"
+        retry.isHidden = !canRetry || isDriveHelper
         display.isHidden = !text.isEmpty
+    }
+
+    private var isDriveHelper: Bool {
+        source?.bundle == "com.google.drivefs" && placement == nil
+    }
+
+    @objc private func chooseSource() {
+        workspace?.chooser = (isDriveHelper || source?.tabID != nil ? "attach-chrome:" : "attach-window:") + pane.id
     }
 
     @objc private func connect() {
@@ -205,6 +219,12 @@ final class EmbeddedWindow: NSView {
         operation = Task { [weak self] in
             guard let self else { return }
             do {
+                if isDriveHelper, let source {
+                    guard let live = WindowPlacement(source) else {
+                        throw AttachError(reason: "This Google Drive background window has no visible content. To work in Drive, choose an open Chrome tab or a Finder window.")
+                    }
+                    placement = live
+                }
                 let engine = workspace?.settings.browserEngine(pane.id) ?? .webKit
                 if try needsSource() || (needsNavigation && engine != .chrome) {
                     let old = source
@@ -255,6 +275,9 @@ final class EmbeddedWindow: NSView {
                     if current.tabID != source.tabID { persist(current) }
                 }
                 if placement == nil { placement = WindowPlacement(source) }
+                if placement == nil && !target.isOnScreen && source.tabID == nil {
+                    throw AttachError(reason: "\(source.application) has no visible window to display. Open the window first or choose another source.")
+                }
                 workspace?.updateOrder()
                 updateDocument()
                 if lastCaption == nil && source.tabID == nil { updateCaption(source.display) }
@@ -351,8 +374,8 @@ final class EmbeddedWindow: NSView {
         recoveries = recoveries.filter { Date().timeIntervalSince($0) < 60 }
         guard recoveries.count < 3 else { show(error, canRetry: true); return }
         recoveries.append(Date())
-        show("Restoring \(source?.application ?? pane.display)…", canRetry: true)
         let seconds = recoveries.count
+        show("\(error)\nRetrying \(source?.application ?? pane.display) in \(seconds)s…", canRetry: false)
         operation = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
             self?.connect()

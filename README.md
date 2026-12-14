@@ -24,11 +24,11 @@ The Linux server sent a WebSocket message that reloaded this page on the Mac.
 
 ## Use an existing app
 
-Attach a window from the left rail. For an existing Chrome tab, select **Chrome Tabs** and choose the page. YAM selects the original tab in its own window. The unsaved note below survived switching to a different Chrome tab, attaching this one again and clicking the page.
+Use **+ → Attach Window or Chrome Tab** in the title bar. For an existing Chrome tab, select **Chrome Tabs** and choose the page. YAM selects the original tab in its own window. The unsaved note below survived switching to a different Chrome tab, attaching this one again and clicking the page.
 
 ![An existing Google Chrome tab with an unsaved note alongside a Ghostty terminal](docs/chrome-tab.png)
 
-For new panes and agent previews, choose **Settings → Browser**. The default is WebKit. Google Chrome uses the installed app in a dedicated window. Changing the default leaves existing panes alone. You can switch tabs inside an attached Chrome window. The pane remembers selected pages, their order and the active tab. YAM closes the specific tabs it created on pane close or quit. Manually opened Chrome tabs stay open.
+For new panes and agent previews, choose **Settings → Browser**. The default is WebKit. Set an optional **Start page** for panes opened without a URL. Agent previews and restored pages keep their own addresses. Google Chrome uses the installed app in a dedicated window. Changing the default leaves existing panes alone. You can switch tabs inside an attached Chrome window. The pane remembers selected pages, their order and the active tab. YAM closes the specific tabs it created on pane close or quit. Manually opened Chrome tabs stay open.
 
 ![WebSocket live reload in the installed Google Chrome browser with a Linux terminal](docs/chrome-ssh.png)
 
@@ -69,7 +69,7 @@ The Mac QA build reconnected to Codex and Claude after a real reboot of the SSH 
 
 The sidebar lists tabs under Spaces. Click the disclosure arrow to collapse the list, or the space name to switch. Each pane header identifies its machine. Agents appears when YAM detects a recognized agent process. A plain terminal does not count as an agent. SSH panes show their host, connection state and a retry action during outages.
 
-Use the window button on the left rail to select an existing window or Chrome tab. Screen Recording allows the live view. Accessibility allows resizing and interaction. Chrome tab selection also requires Automation permission for Google Chrome. The gear button opens Settings. Focused app panes receive shortcuts by default. The gear in an app pane overrides that choice. Click a different pane to return to YAM shortcuts.
+Open a visible app window before attaching it. For a page such as Google Drive use **Chrome Tabs**. If a window goes away, **Choose Window or Tab** can replace the source in the same split. Screen Recording allows the live view. Accessibility allows resizing and interaction. Chrome tab selection also requires Automation permission for Google Chrome. The gear button opens Settings. Focused app panes receive shortcuts by default. The gear in an app pane overrides that choice. Click a different pane to return to YAM shortcuts.
 
 The app window feature is experimental. YAM owns the split size when auto-fit is enabled. Use the divider grip to resize or double-click it to reset. Some applications require native focus and may change the macOS menu bar. Use Show Original Window for a separate dialog. YAM releases borrowed windows and requests a normal close for windows it created. Apps may ask you to save. See [window behavior and limitations](docs/architecture/02-embedding.md) and the [scenario checklist](docs/window-tests.md).
 
@@ -96,6 +96,8 @@ An agent can inspect the panes and tabs in its own space from the Mac or over SS
 The workspace defaults to `~/.yam`. Set `YAM_HOME` to a dedicated folder to isolate runs. Add `AGENTS.md` there to customize the [agent instructions](runtime/AGENTS.md) and `terminal.conf` to customize Ghostty. See [session and browser details](docs/architecture/03-sessions.md) for recovery behavior and current limits.
 
 ## Working with a project
+
+Use **Machines** beside Settings to connect to a host or return to an open session. In **Settings → Machines**, set a label, OpenSSH alias or user@host, starting directory and session type, then test and save the connection. Existing SSH configuration controls ports and authentication. The sidebar button toggles Spaces. Click the folder in the title bar for Files or the branch icon for Changes.
 
 **Files** (⌘⇧E) shows the folder tree on the selected machine. Expand a directory or use **Open Folder**. Use ⌘⇧O for a filename, ⌘⇧F to find text across a project, and ⌘F to search the open file. Press ⌘S to save. YAM keeps draft edits in its private data folder during restarts and checks whether a file has changed before writing.
 
@@ -138,10 +140,10 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 ### Project root
 
 - [ ] [`.gitignore`](.gitignore) · AI-generated <!-- 984779415fcfcc31b04475794cf6778852408c47 -->
-- [ ] [`AGENTS.md`](AGENTS.md) · AI-generated <!-- 3acb3505f276f7600a5d72714b6f2659776d0a76 -->
+- [ ] [`AGENTS.md`](AGENTS.md) · AI-generated <!-- 6d90c5fca7f14033ea08e819b62839eae0e70a16 -->
 - [ ] [`Cargo.lock`](Cargo.lock) · Generated by Cargo <!-- 2a05f03178ee26837812b43f00891b2df3436cdf -->
 - [ ] [`Cargo.toml`](Cargo.toml) · AI-generated <!-- e04c6ccd9fd0ff7286cf505374fc948d3ffeccfe -->
-- [ ] [`README.md`](README.md) · AI-generated <!-- 92fbd27dc6c9a648a30fa0cb55c63c0c014b1ad17ba9f253bee60683b18fd07f -->
+- [ ] [`README.md`](README.md) · AI-generated <!-- 4d6cc1b9560300a96317357c60a9b3c85bf65af5655ae0a27675800344c72c78 -->
 - [ ] [`rust-toolchain.toml`](rust-toolchain.toml) · AI-generated <!-- 998d4f1b5feb92dfac9781b766a2108ef8e83f89 -->
 
 ### docs/
@@ -160,8 +162,8 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 ### docs/architecture/
 
 - [ ] [`docs/architecture/01-workspace.md`](docs/architecture/01-workspace.md) · AI-generated <!-- 11b7141c0ebd6767b487a143fa5b36743bf6ca80 -->
-- [ ] [`docs/architecture/02-embedding.md`](docs/architecture/02-embedding.md) · AI-generated <!-- 631c5829cbd4817b1ea86cd2d0f78d913251d6c5 -->
-- [ ] [`docs/architecture/03-sessions.md`](docs/architecture/03-sessions.md) · AI-generated <!-- 345be23d8c57078a28d396645c8ea747fb860f48 -->
+- [ ] [`docs/architecture/02-embedding.md`](docs/architecture/02-embedding.md) · AI-generated <!-- 1232f8244fe71f39a921bf46b5897cd4bbe4e498 -->
+- [ ] [`docs/architecture/03-sessions.md`](docs/architecture/03-sessions.md) · AI-generated <!-- 5a884a205df6b84db66aeab3af4473494fda3a68 -->
 - [ ] [`docs/architecture/04-agent-control.md`](docs/architecture/04-agent-control.md) · AI-generated <!-- 744d14b6aa9959bb9b8cba43a8df9a13e4956be1 -->
 - [ ] [`docs/architecture/05-permissions.md`](docs/architecture/05-permissions.md) · AI-generated <!-- cade11316035ad87408a3682518c9cfdc7cc6f9d -->
 - [ ] [`docs/architecture/06-terminal-recovery.md`](docs/architecture/06-terminal-recovery.md) · AI-generated <!-- c17922f848dbe9c6a81cf5d88e064109565d84b4 -->
@@ -181,25 +183,26 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`mac/Design.swift`](mac/Design.swift) · AI-generated <!-- 31fb9d7aa31f8005d7af0fe359f1830492fc8ba5 -->
 - [ ] [`mac/Divider.swift`](mac/Divider.swift) · AI-generated <!-- 5e73bae5f079aa8289213d210aca3c94b4840eca -->
 - [ ] [`mac/Editor.swift`](mac/Editor.swift) · AI-generated <!-- a0c8f0fde699b80c9bfc73107b95cd04c698e0f9 -->
-- [ ] [`mac/EmbeddedWindow.swift`](mac/EmbeddedWindow.swift) · AI-generated <!-- ec8e5c6d6b0f16fb288caf4f52b67979e8885cd8 -->
+- [ ] [`mac/EmbeddedWindow.swift`](mac/EmbeddedWindow.swift) · AI-generated <!-- cf428cb7c05726f4182fdbd22a3466d601bd8f97 -->
 - [ ] [`mac/Info.plist`](mac/Info.plist) · AI-generated <!-- 49a7343b533d0c151d6f10fc50efe99eac0794ed -->
+- [ ] [`mac/Machines.swift`](mac/Machines.swift) · AI-generated <!-- 39de32af5ba24a440a50784e64acff68b297ae7a -->
 - [ ] [`mac/Panes.swift`](mac/Panes.swift) · AI-generated <!-- a04d9aa20ac153acc3cdba4010e5ee83ae7d724d -->
 - [ ] [`mac/Patch.swift`](mac/Patch.swift) · AI-generated <!-- 54c7956eb34ad15e7239ddb0008ceece10beda69 -->
 - [ ] [`mac/Permissions.swift`](mac/Permissions.swift) · AI-generated <!-- d036b008f8e5324dd37dbe1fb6477aeaed624dc8 -->
-- [ ] [`mac/Presets.swift`](mac/Presets.swift) · AI-generated <!-- a3d8808e258b9709cafdaeeff1ee6be2513a26a1 -->
+- [ ] [`mac/Presets.swift`](mac/Presets.swift) · AI-generated <!-- 670ac4a135ad75aa71aece447ac81a2d7495c046 -->
 - [ ] [`mac/PreviewRoute.swift`](mac/PreviewRoute.swift) · AI-generated <!-- d44285f2ad6c354858be8ec2e023196e6bd328ab -->
-- [ ] [`mac/Project.swift`](mac/Project.swift) · AI-generated <!-- 6ae48c83712e62444f55472dba79149581fa78c0 -->
+- [ ] [`mac/Project.swift`](mac/Project.swift) · AI-generated <!-- c1a231baa2ea6f5bc4802a872c024876a9444267 -->
 - [ ] [`mac/ProjectSearch.swift`](mac/ProjectSearch.swift) · AI-generated <!-- 673211e66d343586b1c17947ace97bdd0c3be788 -->
-- [ ] [`mac/ProjectSidebar.swift`](mac/ProjectSidebar.swift) · AI-generated <!-- 8c990c3773821200f3765d3b001a92c19cfb9e5c -->
+- [ ] [`mac/ProjectSidebar.swift`](mac/ProjectSidebar.swift) · AI-generated <!-- 9fbd33425f1d7a112868a6f27f9821a111c6de59 -->
 - [ ] [`mac/Review.swift`](mac/Review.swift) · AI-generated <!-- 0768fb64b43ac5ca160b06928f8f752dc4c311b4 -->
-- [ ] [`mac/Settings.swift`](mac/Settings.swift) · AI-generated <!-- f79f8e2bbd229e94ccfde71e1c2e0052d130e087 -->
+- [ ] [`mac/Settings.swift`](mac/Settings.swift) · AI-generated <!-- 85f0c45e59667a58b4e9a2dbf807a4a57e79d1d2 -->
 - [ ] [`mac/SourceLease.swift`](mac/SourceLease.swift) · AI-generated <!-- 8d9d794e26da369257810dd8aabc536dccccc9a7 -->
 - [ ] [`mac/SourceView.swift`](mac/SourceView.swift) · AI-generated <!-- 469f621e796fb6d245bdb4cef960310746c05c3d -->
 - [ ] [`mac/Terminal.swift`](mac/Terminal.swift) · AI-generated <!-- 7094edd8581c74af69ecbf19039cd4d0b925059d -->
 - [ ] [`mac/WindowPlacement.swift`](mac/WindowPlacement.swift) · AI-generated <!-- 8ac65e04b77ce0a825059268baea0fe06883ff68 -->
-- [ ] [`mac/WindowSources.swift`](mac/WindowSources.swift) · AI-generated <!-- 4e25bb3796c13aef0931264c5e723d8694b71997 -->
-- [ ] [`mac/Workspace.swift`](mac/Workspace.swift) · AI-generated <!-- 4babacb487d3f8f032602619d66119c18bd1bba6 -->
-- [ ] [`mac/WorkspaceView.swift`](mac/WorkspaceView.swift) · AI-generated <!-- a1f7ac1a2f31d2b13cbeffbc04ccdf20f2d8f718 -->
+- [ ] [`mac/WindowSources.swift`](mac/WindowSources.swift) · AI-generated <!-- a0bdc0ec7ac2f40e600f7560f9ebf24dcc7bc25f -->
+- [ ] [`mac/Workspace.swift`](mac/Workspace.swift) · AI-generated <!-- 6ccf0fb35a3f6a2316b0a0e2948857fabad433d1 -->
+- [ ] [`mac/WorkspaceView.swift`](mac/WorkspaceView.swift) · AI-generated <!-- 2645ee10b780da2f0a09049c043d55c1711dc7ef -->
 - [ ] [`mac/main.swift`](mac/main.swift) · AI-generated <!-- d9c492869ea4104f16d456e35c038da5ace928df -->
 - [ ] [`mac/terminal.conf`](mac/terminal.conf) · AI-generated <!-- 515e662c079f614b2d2fa8f13050120597ee771c -->
 
@@ -221,9 +224,9 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 ### src/
 
 - [ ] [`src/main.rs`](src/main.rs) · AI-generated <!-- 1ed34b6e405f66d54e064176aa9f4f7d43fb7ed2 -->
-- [ ] [`src/server.rs`](src/server.rs) · AI-generated <!-- c69c45dea02fdd2ca85fd18ec09da45c19e6c9dc -->
+- [ ] [`src/server.rs`](src/server.rs) · AI-generated <!-- 75425e9bd2c35828ad20d3e25948e79a4fe4f502 -->
 - [ ] [`src/session.rs`](src/session.rs) · AI-generated <!-- 69b1ae05e712f9fe519b3fac2306c9f91782e4d7 -->
-- [ ] [`src/workspace.rs`](src/workspace.rs) · AI-generated <!-- 9203ad15bde96d8cf6b71600f968ec30aebb21e8 -->
+- [ ] [`src/workspace.rs`](src/workspace.rs) · AI-generated <!-- 3dca2aa6f7800d28e32eb22d30dea50d3518aadd -->
 
 ### tests/
 

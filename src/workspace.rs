@@ -62,6 +62,38 @@ pub struct Request {
     pub command: Action,
 }
 
+impl Request {
+    pub fn set_browser_default(&mut self, settings: &Path) {
+        let (Action::Split(preset) | Action::Tab(preset) | Action::Space(preset)) =
+            &mut self.command
+        else {
+            return;
+        };
+        if preset.kind != Some(Kind::Browser) || preset.value.is_some() {
+            return;
+        }
+        #[derive(Deserialize)]
+        struct Defaults {
+            #[serde(rename = "browserURL")]
+            address: String,
+        }
+        let Some(address) = std::fs::read(settings)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Defaults>(&bytes).ok())
+            .and_then(|d| url::Url::parse(&d.address).ok())
+        else {
+            return;
+        };
+        if matches!(address.scheme(), "http" | "https")
+            && address.has_host()
+            && address.username().is_empty()
+            && address.password().is_none()
+        {
+            preset.value = Some(address.into());
+        }
+    }
+}
+
 #[derive(Debug, Subcommand)]
 pub enum Action {
     List,
@@ -113,6 +145,10 @@ pub enum Action {
         url: String,
     },
     Navigate {
+        value: String,
+    },
+    #[command(hide = true)]
+    Reattach {
         value: String,
     },
     Capture {
@@ -766,6 +802,25 @@ impl Workspace {
             Action::Notify { message } => self.pane_mut(&key)?.alert.clone_from(message),
             Action::Clear => self.pane_mut(&key)?.alert.clear(),
             Action::Navigate { value } => self.pane_mut(&key)?.value.clone_from(value),
+            Action::Reattach { value } => {
+                let pane = self.pane_mut(&key)?;
+                ensure!(
+                    pane.kind == Kind::Window && !value.is_empty(),
+                    "Select an application pane"
+                );
+                let replacement = Pane::from_preset(
+                    &Preset {
+                        kind: Some(Kind::Window),
+                        value: Some(value.clone()),
+                        name: Some(pane.name.clone()),
+                        ..Preset::default()
+                    },
+                    Some(pane),
+                )?;
+                let target = replacement.id.clone();
+                *pane = replacement;
+                self.focus(&target)?;
+            }
             Action::Capture { .. } | Action::Send { .. } => bail!("Expected a workspace command"),
         }
         Ok(())
@@ -782,6 +837,24 @@ mod tests {
         )?)?;
         next.validate()?;
         *state = next;
+        Ok(())
+    }
+
+    #[test]
+    fn reattach_replaces_only_the_window_in_its_split() -> Result<()> {
+        let mut state = Workspace::new("/work");
+        let shell = state.selected().id.clone();
+        assert!(run(&mut state, &["reattach", "other"]).is_err());
+        run(
+            &mut state,
+            &["split", "window", "--value", "gone", "--name", "Source"],
+        )?;
+        let old = state.selected().id.clone();
+        run(&mut state, &["reattach", "new"])?;
+        assert!(state.pane(&old).is_none());
+        assert_eq!(state.pane_ids(), [shell, state.selected().id.clone()]);
+        assert_eq!(state.selected().value, "new");
+        assert_eq!(state.selected().name, "Source");
         Ok(())
     }
 

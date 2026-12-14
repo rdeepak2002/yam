@@ -9,7 +9,7 @@ struct WorkspaceView: View {
     private var minimumSize: CGSize {
         guard let state = workspace.state else { return .zero }
         let tree = workspace.zoom == nil ? state.tab.root : state.pane
-        let gutter: CGFloat = workspace.sidebar == nil ? 51 : 56 + workspace.sidebarWidth
+        let gutter: CGFloat = workspace.sidebar == nil ? 14 : 19 + workspace.sidebarWidth
         return CGSize(width: gutter + tree.minimumSpan(vertical: false, sizes: workspace.minimums),
                       height: 87 + tree.minimumSpan(vertical: true, sizes: workspace.minimums))
     }
@@ -19,7 +19,6 @@ struct WorkspaceView: View {
             if let state = workspace.state {
                 titleBar(state)
                 HStack(spacing: 0) {
-                    activityBar
                     if let name = workspace.sidebar {
                         Group {
                             if name == "Files" || name == "Changes" {
@@ -52,7 +51,7 @@ struct WorkspaceView: View {
                     }
                     .padding(.trailing, 7)
                 }
-                .padding(.bottom, 7)
+                .padding(.bottom, 7).padding(.leading, 7)
             } else {
                 ProgressView("Restoring workspace…").controlSize(.small)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -130,6 +129,9 @@ struct WorkspaceView: View {
 
     private func titleBar(_ state: WorkspaceSnapshot) -> some View {
         HStack(spacing: 7) {
+            ToolButton("sidebar.left", "Toggle Spaces  ⌘B", size: 30, selected: workspace.sidebar == "Spaces") {
+                workspace.toggle("Spaces")
+            }
             ProjectMark(space: state.space, index: state.spaces.firstIndex { $0.id == state.active } ?? 0)
             Menu {
                 ForEach(state.spaces) { space in
@@ -139,14 +141,22 @@ struct WorkspaceView: View {
                 Button("New Space…") { workspace.chooser = "space" }
                 Button("Rename Space…") { workspace.rename(state.space.id, state.space.name) }
             } label: {
-                Text(state.space.name).fontWeight(.medium).lineLimit(1)
+                Text(state.space.name).fontWeight(.medium).lineLimit(1).truncationMode(.tail).frame(maxWidth: 210, alignment: .leading)
             }.menuStyle(.borderlessButton).fixedSize()
             Rectangle().fill(Ink.border).frame(width: 1, height: 18).padding(.horizontal, 6)
-            Image(systemName: "folder").foregroundStyle(Ink.muted)
-            Text((state.pane.directory as NSString).abbreviatingWithTildeInPath)
-                .lineLimit(1).truncationMode(.head).foregroundStyle(Ink.muted)
+            Button { workspace.toggle("Files") } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "folder")
+                    Text((state.pane.directory as NSString).abbreviatingWithTildeInPath)
+                        .lineLimit(1).truncationMode(.head)
+                }.foregroundStyle(workspace.sidebar == "Files" ? Ink.accent : Ink.muted)
+                    .contentShape(Rectangle())
+            }.buttonStyle(.plain).help("Files  ⌘⇧E\n" + state.pane.directory)
+            ToolButton("arrow.triangle.branch", "Changes  ⌘⇧G", size: 30, selected: workspace.sidebar == "Changes") {
+                workspace.toggle("Changes")
+            }
             Spacer(minLength: 0)
-            ToolButton("plus", "New Pane with Preset  ⌥⌘D", size: 30) { workspace.chooser = "split" }
+            paneMenu(state)
             ToolButton("magnifyingglass", "Search Spaces and Panes  ⌘P", size: 30) { workspace.searching = true }
             ToolButton("bell", "Notifications", size: 30, selected: workspace.sidebar == "Notifications") {
                 workspace.toggle("Notifications")
@@ -154,30 +164,36 @@ struct WorkspaceView: View {
                 if workspace.settings.notifications != false && !state.attention.isEmpty { Circle().fill(Ink.amber).frame(width: 7, height: 7).padding(3) }
             }
             ToolButton("keyboard", "Keyboard Shortcuts", size: 30) { showHelp = true }
+            ToolButton("desktopcomputer", "Machines", size: 30, selected: workspace.sidebar == "Machines") {
+                workspace.toggle("Machines")
+            }
             ToolButton("gearshape", "Settings  ⌘,", size: 30) { workspace.settingsOpen = true }
         }
         .padding(.leading, 83).padding(.trailing, 11).frame(height: 44)
         .background(DragRegion())
     }
 
-    private var activityBar: some View {
-        VStack(spacing: 6) {
-            ToolButton("square.grid.2x2", "Spaces", size: 33, selected: workspace.sidebar == "Spaces") {
-                workspace.toggle("Spaces")
+    private func paneMenu(_ state: WorkspaceSnapshot) -> some View {
+        Menu {
+            Text("Beside \(state.pane.display) in \(state.space.name)")
+            Button { workspace.create("split", ["browser"]) } label: {
+                Label("Open Browser", systemImage: "globe")
             }
-            ToolButton("desktopcomputer", "Machines", size: 33, selected: workspace.sidebar == "Machines") {
-                workspace.toggle("Machines")
+            Button { workspace.chooser = "attach-split" } label: {
+                Label("Attach Window or Chrome Tab…", systemImage: "macwindow.badge.plus")
             }
-            ToolButton("folder", "Files  ⌘⇧E", size: 33, selected: workspace.sidebar == "Files") {
-                workspace.toggle("Files")
-            }
-            ToolButton("arrow.triangle.branch", "Changes  ⌘⇧G", size: 33, selected: workspace.sidebar == "Changes") {
-                workspace.toggle("Changes")
-            }
-            ToolButton("globe", "Open Browser", size: 33) { workspace.create("split", ["browser"]) }
-            ToolButton("macwindow.badge.plus", "Attach Window or Chrome Tab", size: 33) { workspace.chooser = "attach-split" }
-            Spacer()
-        }.frame(width: 44).padding(.vertical, 3)
+            Divider()
+            Button("Split Right    ⌘D") { workspace.create("split") }
+            Button("Split Down    ⇧⌘D") { workspace.create("down") }
+            Button("Split with Preset…    ⌥⌘D") { workspace.chooser = "split" }
+            Divider()
+            Button("New Tab    ⌘T") { workspace.create("tab") }
+            Button("New Tab with Preset…    ⌥⌘T") { workspace.chooser = "tab" }
+        } label: {
+            Image(systemName: "plus").font(.system(size: 15)).frame(width: 30, height: 30)
+        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel("Add to Workspace")
+            .help("Add to \(state.space.name) · New Pane  ⌘D · Choose Preset  ⌥⌘D")
     }
 
     private func sidebar(_ name: String, _ state: WorkspaceSnapshot) -> some View {
@@ -190,7 +206,7 @@ struct WorkspaceView: View {
                         workspace.chooser = name == "Spaces" ? "space" : "remote"
                     }
                 }
-                ToolButton("minus", "Hide \(name)") { workspace.sidebar = nil }
+
             }.frame(height: 35).padding(.leading, 8).padding(.trailing, 3)
             ScrollView {
                 VStack(alignment: .leading, spacing: 3) {
@@ -199,6 +215,7 @@ struct WorkspaceView: View {
                             SpaceRow(space: space, index: index, workspace: workspace)
                         }
                     } else if name == "Machines" {
+                        MachineList(workspace: workspace)
                         ForEach(Array(Set(state.panes.map(\.machine))).sorted(), id: \.self) { host in
                             Text(host == "local" ? "Local" : host).fontWeight(.medium).padding(8)
                             ForEach(state.panes.filter { $0.machine == host }) { pane in
@@ -293,7 +310,7 @@ struct WorkspaceView: View {
                 ToolButton("chevron.left", "Previous Pane  ⌘[") { workspace.nextPane(-1) }
                 ToolButton("chevron.right", "Next Pane  ⌘]") { workspace.nextPane(1) }
             }
-            ToolButton("ellipsis", "New Tab with Preset  ⌥⌘T") { workspace.chooser = "tab" }.padding(.trailing, 5)
+            Spacer().frame(width: 5)
         }.frame(height: 36).overlay(alignment: .bottom) { Ink.border.frame(height: 0.5) }
     }
 

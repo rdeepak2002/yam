@@ -18,6 +18,8 @@ struct Settings: Codable {
     var layout: WorkspaceLayout?
     var leases: [String: SourceLease]?
     var browser: BrowserEngine?
+    var browserURL: String?
+    var machines: [MachineProfile]?
     var editor: EditorPreference?
     var reviews: [String: [String: String]]?
     var expandedFolders: [String: Set<String>]?
@@ -49,12 +51,48 @@ struct Settings: Codable {
 
 struct SettingsSheet: View {
     @ObservedObject var workspace: Workspace
+    @State private var home = ""
+    private var homeURL: String? {
+        let value = home.trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.isEmpty { return "" }
+        guard !value.contains(where: \.isWhitespace) else { return nil }
+        return ChromeGroup.safeAddress(value.contains("://") ? value : "https://" + value)
+    }
     private var editor: Binding<EditorPreference> {
         Binding(get: { workspace.settings.editor ?? EditorPreference() }, set: { workspace.settings.editor = $0 })
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text("Settings").font(.title3.weight(.semibold))
+            HStack {
+                Text("Settings").font(.title3.weight(.semibold))
+                Spacer()
+                Picker("Section", selection: $workspace.machineSettings) {
+                    Text("General").tag(false)
+                    Text("Machines").tag(true)
+                }.pickerStyle(.segmented).labelsHidden().fixedSize()
+            }
+            ScrollView {
+                if workspace.machineSettings {
+                    MachinePreferences(workspace: workspace)
+                } else {
+                    general
+                }
+            }.frame(height: 418)
+            HStack {
+                Spacer()
+                Button("Done") {
+                    workspace.settings.browserURL = homeURL == "" ? nil : homeURL
+                    workspace.settingsOpen = false
+                }.keyboardShortcut(.defaultAction)
+                    .disabled(!editor.wrappedValue.valid || homeURL == nil)
+            }
+        }.frame(width: 475).padding(22).background(Ink.chrome).foregroundStyle(Ink.text)
+            .onAppear { home = workspace.settings.browserURL ?? "" }
+            .onDisappear { workspace.machineSettings = false }
+    }
+
+    private var general: some View {
+        VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 9) {
                 Label("Defaults", systemImage: "slider.horizontal.3").fontWeight(.medium)
                 Picker("Browser", selection: Binding(
@@ -66,7 +104,15 @@ struct SettingsSheet: View {
                             .tag(engine).disabled(!engine.installed)
                     }
                 }
-                Text("Applies to new browser panes and agent previews. Installed browsers use your profile. Chrome restores individual tabs. Other browsers attach a window.")
+                HStack {
+                    Text("Start page")
+                    TextField("Default browser URL (optional)", text: $home)
+                        .textFieldStyle(.roundedBorder)
+                }
+                if homeURL == nil {
+                    Text("Enter an HTTP or HTTPS address without credentials.").foregroundStyle(Ink.amber)
+                }
+                Text("Used for new panes without a URL. Agent previews and restored pages keep their own addresses.")
                     .foregroundStyle(Ink.muted).font(.callout).fixedSize(horizontal: false, vertical: true)
                 Picker("Editor", selection: editor.custom) {
                     Text("Built-in editor").tag(false)
@@ -102,12 +148,7 @@ struct SettingsSheet: View {
                 Text("YAM restores the original size and position when you detach a window. Apps may enforce a minimum size.")
                     .foregroundStyle(Ink.muted).font(.callout).fixedSize(horizontal: false, vertical: true)
             }
-            HStack {
-                Spacer()
-                Button("Done") { workspace.settingsOpen = false }.keyboardShortcut(.defaultAction)
-                    .disabled(!editor.wrappedValue.valid)
-            }
-        }.frame(width: 430).padding(22).background(Ink.chrome).foregroundStyle(Ink.text)
+        }.padding(5)
     }
 }
 

@@ -62,7 +62,8 @@ fn apply(root: &Path, state: &mut Workspace, line: &str) -> Result<bool> {
         publish(&json!({"connection":{"id":id,"phase":phase,"delay":delay.parse::<u32>()?}}))?;
         return Ok(false);
     }
-    let request = Request::try_parse_from(std::iter::once("yam".to_string()).chain(args))?;
+    let mut request = Request::try_parse_from(std::iter::once("yam".to_string()).chain(args))?;
+    request.set_browser_default(&root.join("settings.json"));
     let mut next = state.clone();
     next.apply(&request)?;
     if next == *state {
@@ -211,6 +212,32 @@ pub fn client(root: &Path, args: &[String]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_new_unaddressed_browser_panes_inherit_a_homepage() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let path = root.path().join("settings.json");
+        fs::write(
+            &path,
+            r#"{"browserURL":"https://example.org/welcome?q=test#start"}"#,
+        )?;
+        let mut state = Workspace::new("~");
+        apply(root.path(), &mut state, r#"["tab","browser"]"#)?;
+        assert_eq!(
+            state.selected().value,
+            "https://example.org/welcome?q=test#start"
+        );
+        apply(
+            root.path(),
+            &mut state,
+            r#"["split","browser","--value","https://example.com/"]"#,
+        )?;
+        assert_eq!(state.selected().value, "https://example.com/");
+        fs::write(&path, r#"{"browserURL":"file:///private/example"}"#)?;
+        apply(root.path(), &mut state, r#"["space","browser"]"#)?;
+        assert_eq!(state.selected().value, "");
+        Ok(())
+    }
 
     #[test]
     fn invalid_edits_and_invalid_snapshots_do_not_destroy_work() -> Result<()> {

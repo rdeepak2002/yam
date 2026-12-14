@@ -1,5 +1,7 @@
 # 03 · Session identity and agent-driven previews
 
+Machine settings save the display name, SSH destination, initial directory and preset. The Test Connection action uses the same batch SSH authentication and checks the login shell for tmux and Python. Profiles supply defaults when opening a new tab, split or space. A running pane owns its connection independently of later changes to the profile. Ports, identity files, jump hosts and trust settings stay in OpenSSH.
+
 ## Decision
 
 One Ghostty terminal attaches to one private tmux server named for the pane UUID. The same client runs locally or over OpenSSH using the selected alias and the user's SSH configuration. The GUI-bound Rust service stores the pane tree. A small Python 3 standard-library adapter boots on either host so connecting to Linux does not require a Rust compiler or a preinstalled YAM agent.

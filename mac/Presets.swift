@@ -45,6 +45,18 @@ struct PresetSheet: View {
                         Text("Address")
                         TextField("https://", text: $value)
                     } else {
+                        if let machines = workspace.settings.machines, !machines.isEmpty {
+                            Menu("Use Saved Connection") {
+                                ForEach(machines) { machine in
+                                    Button(machine.label) {
+                                        host = machine.host
+                                        cwd = machine.directory
+                                        kind = machine.kind
+                                        local = false
+                                    }
+                                }
+                            }
+                        }
                         Text("SSH host or alias")
                         TextField(operation == "remote" ? "user@host" : (local ? "Local" : workspace.state?.pane.machine ?? "Local"), text: $host)
                         if workspace.state?.pane.machine != "local" && operation != "remote" {
