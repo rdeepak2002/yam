@@ -6,6 +6,8 @@ The built-in editor uses an AppKit text view with temporary syntax colors and a 
 
 Identify a project by its pane, host and working directory. The shell observer follows directory changes. Agents can also send `yam cwd "$PWD"` or call the cwd tool. A file opened from that location stays pinned to it even if the terminal moves on.
 
+The watcher checks the active document every second locally and every two seconds over SSH. The expanded tree checks every one or three seconds, respectively. We replaced a file atomically in both environments and added a sibling file. The clean buffer and tree updated automatically. With a local draft the same test preserved the draft and displayed a conflict. Undoing the final edit picked up the external revision. At 335 pt the tree temporarily occupies the editor and returns to code on selection. Spaces remains visible throughout.
+
 ```mermaid
 flowchart LR
     Agent -->|cwd| Workspace

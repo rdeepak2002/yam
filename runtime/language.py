@@ -39,6 +39,7 @@ class Server:
         self.documents = {}
         self.diagnostics = {}
         self.busy = set()
+        self.started = time.monotonic()
         self.reader = selectors.DefaultSelector()
         search = os.pathsep.join(p for p in os.get_exec_path() if os.path.isabs(p))
         executable = shutil.which(command[0], path=search)
@@ -215,7 +216,14 @@ class Server:
             raise ValueError("Unknown language action.")
         if op == "references":
             params["context"] = dict(includeDeclaration=True)
-        result = self.ask("textDocument/" + op, params)
+        method = "textDocument/" + op
+        result = self.ask(method, params)
+        # A newly started server can report an idle gap between discovering
+        # the project and indexing its roots. Only retry an empty cold lookup.
+        if not result and time.monotonic() - self.started < 6:
+            self.pump(0.25, lambda: False)
+            self.pump(3, lambda: not self.busy)
+            result = self.ask(method, params)
         if op == "hover":
             contents = (result or {}).get("contents", [])
             values = contents if isinstance(contents, list) else [contents]
