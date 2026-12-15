@@ -153,7 +153,7 @@
       <section id="compare" class="block" aria-labelledby="compare-heading">
         <div class="eyebrow">03 &nbsp; / &nbsp; Why YAM</div>
         <h2 id="compare-heading">YAM vs. Herdr Desktop</h2>
-        <p class="lede">YAM is the better fit when you use Mac apps and remote agents together. Put Blender, a local terminal and an agent running over SSH in the same tab.</p>
+        <p class="lede">YAM is the better fit when you use Mac apps and remote agents together. Keep Blender beside an agent running on a server. Ask it to open a preview on your Mac and test it while you watch.</p>
         <div class="comparison">
           <table aria-labelledby="compare-heading">
             <thead>
@@ -171,9 +171,19 @@
                 <td><span><a href="https://github.com/herdrdev/herdr-app#work-on-another-machine">One host per space.</a> Agents from different machines share a sidebar.</span></td>
               </tr>
               <tr>
+                <th scope="row">Let a remote agent test your app</th>
+                <td><span><strong>Built in.</strong> With your permission, an agent running over SSH can open a preview in YAM’s browser on your Mac, click a button and check the result.</span></td>
+                <td><span>Desktop commands use a <a href="https://github.com/herdrdev/herdr-app/blob/3b155aa71d8945d8fc3c5fbeb2be9ac711ce7885/docs/security.md#L26-L28">local connection</a>. An agent on a server needs extra setup to reach it.</span></td>
+              </tr>
+              <tr>
                 <th scope="row">Review changes</th>
                 <td><span>Edit files, switch between unified and split diffs, and leave line comments for an agent.</span></td>
                 <td><span><a href="https://herdr.dev/layouts/herdrdev/threads/">Threads</a> includes file previews and expandable diffs.</span></td>
+              </tr>
+              <tr>
+                <th scope="row">Add an animated theme</th>
+                <td><span><strong>Signed theme packages.</strong> Whisker Quest reacts to your agents without giving the theme access to your files, network or shell.</span></td>
+                <td><span>Layouts can use <a href="https://github.com/herdrdev/herdr-app/blob/3b155aa71d8945d8fc3c5fbeb2be9ac711ce7885/docs/security.md#mods-have-your-access">JavaScript mods</a> that can read files, run commands and access the network.</span></td>
               </tr>
               <tr>
                 <th scope="row">Continue on mobile</th>
@@ -188,11 +198,11 @@
       <section id="start" class="block">
         <div class="eyebrow">04 &nbsp; / &nbsp; Public preview</div>
         <h2>YAM for Mac.</h2>
-        <p class="lede">Version 0.1.1 for Apple silicon · macOS 15 or later</p>
+        <p class="lede">Version 0.1.2 for Apple silicon · macOS 15 or later</p>
         <p>Apple hasn’t notarized this preview, so macOS may block it from opening. Automatic updates are off. To install, open the disk image and drag YAM to Applications.</p>
         <div class="download-links">
-          <a class="installer" href="https://github.com/rdeepak2002/yam-site/releases/download/v0.1.1/YAM-0.1.1-arm64.dmg">Download for Mac · 34 MB ↓</a>
-          <a href="https://github.com/rdeepak2002/yam-site/releases/download/v0.1.1/YAM-0.1.1-arm64.dmg.sha256">SHA-256 checksum</a>
+          <a class="installer" href="https://github.com/rdeepak2002/yam-site/releases/download/v0.1.2/YAM-0.1.2-arm64.dmg">Download for Mac · 34 MB ↓</a>
+          <a href="https://github.com/rdeepak2002/yam-site/releases/download/v0.1.2/YAM-0.1.2-arm64.dmg.sha256">SHA-256 checksum</a>
         </div>
       </section>
     </main>

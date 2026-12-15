@@ -154,6 +154,10 @@ final class AgentPanelTools: ObservableObject {
     }
 
     private func capture(_ view: NSView, node: Node) async -> Data? {
+        if let app = view as? EmbeddedWindow {
+            guard let frame = await app.screenshotFrame() else { return nil }
+            return await MobilePreview.encode(frame)
+        }
         if node.type == "editor" || node.type == "review" {
             let pixels = view.convertToBacking(view.bounds).size
             guard view.window != nil, !view.bounds.isEmpty, pixels.width * pixels.height <= 24_000_000,

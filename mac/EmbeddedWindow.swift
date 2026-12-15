@@ -15,6 +15,20 @@ final class EmbeddedWindow: NSView {
               let buffer = display.sampleBufferRenderer.displayedPixelBuffer() else { return nil }
         return CIImage(cvPixelBuffer: buffer)
     }
+
+    // Inspect can resolve the window before ScreenCaptureKit has delivered
+    // its first frame. Wait only on this attachment, never on a replacement.
+    func screenshotFrame() async -> CIImage? {
+        let token = generation
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !stopped, window != nil, token == generation, !Task.isCancelled {
+            if let frame = mobileFrame() { return frame }
+            guard retry.isHidden, ContinuousClock.now < deadline else { break }
+            do { try await Task.sleep(for: .milliseconds(40)) } catch { break }
+        }
+        return nil
+    }
+
     private let message = NSTextField(wrappingLabelWithString: "")
     private let retry = NSButton(title: "Reconnect", target: nil, action: nil)
     private let choose = NSButton(title: "Choose Window or Tab…", target: nil, action: nil)

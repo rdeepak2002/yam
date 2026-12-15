@@ -459,9 +459,6 @@ struct Terminals: View {
                 Spacer()
                 if browsing { Button("Done") { browsing = false }.fontWeight(.medium) }
             }
-            Label(session.status, systemImage: session.connected ? "checkmark.circle.fill" : "arrow.triangle.2.circlepath")
-                .font(.subheadline).foregroundStyle(Color(hex: palette.muted))
-                .symbolRenderingMode(.multicolor)
             HStack {
                 HStack {
                     Image(systemName: "magnifyingglass")

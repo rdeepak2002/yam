@@ -24,7 +24,7 @@ def wait_for(check, description, timeout=6):
     raise AssertionError(f"Timed out waiting for {description}")
 
 
-def exercise(app, root, bundle, measure=False, verify_frames=False):
+def exercise(app, root, bundle, measure=False, verify_frames=False, targeting=False):
     binary = bundle / "Contents/MacOS/InputProbe"
     identifier = "dev.yam.test." + uuid.uuid4().hex
     binary.parent.mkdir(parents=True)
@@ -36,14 +36,17 @@ def exercise(app, root, bundle, measure=False, verify_frames=False):
     subprocess.run(["codesign", "--force", "--sign", "-", bundle], check=True)
 
     settings = root / "settings.json"
-    settings.write_text(json.dumps(dict(onboardingComplete=True, disabledPermissions=["chrome"],
-                                        defaultPanel="selector", appShortcuts=True, fitApps=True, overrides={})))
+    config = dict(onboardingComplete=True, disabledPermissions=["chrome"],
+                  defaultPanel="selector", appShortcuts=True, fitApps=True, overrides={})
+    if targeting:
+        config["agentPanelAccess"] = "view"
+    settings.write_text(json.dumps(config))
     env = dict(os.environ, YAM_HOME=str(root), YAM_CWD=str(root), YAM_PRINT_WINDOW="1")
     env.pop("YAM_PANE", None)
 
     def yam(*args):
         return subprocess.check_output([app / "Contents/Helpers/yam", *args],
-                                       text=True, env=env, timeout=5).strip()
+                                       text=True, env=env, timeout=10 if "capture" in args else 5).strip()
 
     def probes():
         processes = subprocess.check_output(["ps", "-axo", "pid=,comm="], text=True)
@@ -105,6 +108,51 @@ def exercise(app, root, bundle, measure=False, verify_frames=False):
                 return frame()
 
         return wait_for(settled, "stable native window geometry")
+
+    def check_targeting():
+        terminal = yam("choose", "shell")
+        title = "YAM input test"
+
+        def attach(*args):
+            return yam("--from", terminal, "app", identifier, *args)
+
+        def source(panel):
+            return next((p.get("window") for tab in json.loads(yam("inspect"))["tabs"]
+                         for p in tab["panes"] if p["id"] == panel), None)
+
+        with independent_window() as (borrowed, frame):
+            first_id = int(frame()[0])
+            first = attach("--pid", str(borrowed.pid), "--window-title", title)
+            original = wait_for(lambda: source(first), "attach an existing process")
+            assert (original["pid"], original["window_id"], original["title"]) == (borrowed.pid, first_id, title)
+            assert attach() == first and probes() == [borrowed.pid]
+            second = attach("--new")
+            fresh = wait_for(lambda: source(second), "launch a second process", 12)
+            assert fresh["title"] == title and fresh["pid"] != borrowed.pid
+            assert fresh["window_id"] != first_id and first != second
+            for pane, window in ((first, original), (second, fresh)):
+                assert attach("--window-id", str(window["window_id"])) == pane
+                assert attach("--pid", str(window["pid"]), "--window-title", title) == pane
+                assert source(pane) == window
+                image = Path(yam("capture", pane))
+                try:
+                    assert image.read_bytes().startswith(bytes.fromhex("ffd8ff"))
+                finally:
+                    image.unlink()
+            assert set(probes()) == {borrowed.pid, fresh["pid"]}
+            receipt = lease(second)
+            assert receipt["launchedApp"] and receipt["window"] == fresh["window_id"]
+            yam("close", second)
+            # An auxiliary sharing window can keep an app alive after closing
+            # its document. Observe the document, rather than requiring quit.
+            closed = root / f"closed-{fresh['window_id']}"
+            wait_for(lambda: closed.exists() or fresh["pid"] not in probes(), "new document close")
+            assert lease(second) is None and source(second) is None
+            assert source(first) == original and borrowed.poll() is None
+            yam("close", first)
+            assert borrowed.poll() is None and not (root / f"closed-{first_id}").exists()
+            yam("close", terminal)
+            print("two same-title processes targeted, inspected, captured and released independently")
 
     def check_fixed_window():
         with independent_window("--fixed") as (borrowed, frame):
@@ -203,6 +251,9 @@ def exercise(app, root, bundle, measure=False, verify_frames=False):
     subprocess.run([REGISTER, "-f", bundle], check=True)
     try:
         start()
+        if targeting:
+            check_targeting()
+            return
         if measure or verify_frames:
             from window_performance import profile
             with independent_window("--meter") as (probe, frame):
@@ -252,4 +303,5 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="yam-launch-", dir="/tmp") as temp, \
             tempfile.TemporaryDirectory(prefix="probe-", dir=".build") as build:
         exercise(Path(sys.argv[1]).resolve(), Path(temp).resolve(), Path(build).resolve() / "InputProbe.app",
-                 measure="--measure" in sys.argv[2:], verify_frames="--verify-frames" in sys.argv[2:])
+                 measure="--measure" in sys.argv[2:], verify_frames="--verify-frames" in sys.argv[2:],
+                 targeting="--targeting" in sys.argv[2:])

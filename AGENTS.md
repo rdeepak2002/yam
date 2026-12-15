@@ -8,6 +8,11 @@ The user has renamed the repository to `yam`. Keep the AI-generated disclosure f
 
 ### Current requests and verification
 
+- [ ] Build 18 removes the connected row. Recheck reconnect, refresh mobile screenshots and both film inserts. Remove the duplicated handoff title, show the beam change on Duo and fix gameplay cadence.
+- [ ] Record a real Chrome image drag into Claude, ask Claude to close the browser panel and open Blender, and add a line comment in the Git review. Update both films, captions, accessible transcript and seek checks.
+- [x] Published SSH preview and animated theme rows in 4a963b5. Claude checked the local socket distinction and mod permissions against the project documentation.
+- [x] Verified YAM 0.1.2 behind the Desktop shortcut and published the separate ad hoc preview. Mounted and checked the image and compared the downloaded DMG and checksum to the originals. Public site 621787e verified. Full check.sh passed including 26 Rust tests.
+
 - [x] Herdr Desktop only on the site. Lead with the case for YAM when mixing local Mac app windows and remote agents. Prior cmux notes below are historical.
 - [x] Replaced the mobile gallery with paired folded and unfolded Duo views of the real client in a simulator, including Claude and the corrected Blender scene. Mobile build 17 adapts terminal backgrounds and bottom scrolling. MobileLink tests passed locally.
 - [x] Published the Herdr-only comparison and both galleries in yam-site 3a966bb. Checked the mobile layout and the live Chrome tab. Public assets matched both local styles, posters, captions, movies and screenshots byte for byte. The editor shows its file tree. The startup cube is gone from the ship.
@@ -32,7 +37,7 @@ The user has renamed the repository to `yam`. Keep the AI-generated disclosure f
 - [x] Tested byte ranges with GET on local and public light and dark films. Removed both links under the player and added J/L seeking.
 
 - [ ] Keep YAM in front after choosing it in Mission Control. Check unrelated apps keep focus after switching away.
-- [ ] Target native app panes by PID, exact title and window ID. Support an explicit fresh launch, avoid automatic reopen of running apps, inspect the source, and capture the window. Test ambiguity and two instances.
+- [x] Two independent processes with identical titles passed --targeting against both dist and the installed 0.1.2 app. Verified PID, window ID, exact title, reuse, fresh launch, first-frame capture, and independent close. The extra Window observed on the test app was a 66 × 20 accessory. Keep the conservative close policy.
 - [x] Removed repeated cast names and wrapped the current message. Verified the camp and battle display in an isolated release window with a 300 pt log.
 - [x] Used feature-specific headings in the films and removed the awake reminder from the demo. Setup help retains connection requirements.
 - [ ] Check the compact reconnect screen, Spaces → Tabs → Panels menus, and the Duo build installed on device.

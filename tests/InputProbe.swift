@@ -146,6 +146,13 @@ let windows = (0..<(twins ? 2 : 1)).map { index in
         }
     }
     win.makeFirstResponder(view)
+    if let root = Bundle.main.object(forInfoDictionaryKey: "ProbeRoot") as? String {
+        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification,
+                                               object: win, queue: .main) { note in
+            guard let window = note.object as? NSWindow else { return }
+            FileManager.default.createFile(atPath: root + "/closed-\(window.windowNumber)", contents: nil)
+        }
+    }
     win.makeKeyAndOrderFront(nil)
     reportFrame(win)
     print("WINDOW", win.windowNumber, getpid())
