@@ -15,7 +15,7 @@ try {
 // Keep one player and a single audio stream. A second theme change while
 // metadata loads should continue from the original position.
 function changeFilm(theme) {
-  const url = theme === "dark" ? "gallery/yam-dark.mp4?v=orbit2" : "gallery/yam.mp4?v=orbit2";
+  const url = theme === "dark" ? "gallery/yam-dark.mp4?v=orbit3" : "gallery/yam.mp4?v=orbit3";
   if (player.getAttribute("src") === url) return;
   const state = pending ?? {
     time: player.ended ? 0 : player.currentTime,
@@ -24,7 +24,7 @@ function changeFilm(theme) {
     captions: player.textTracks[0]?.mode
   };
   pending = state;
-  player.poster = theme === "dark" ? "gallery/film-still-dark.png?v=orbit2" : "gallery/film-still.png?v=orbit2";
+  player.poster = theme === "dark" ? "gallery/film-still-dark.png?v=orbit3" : "gallery/film-still.png?v=orbit3";
   player.onloadedmetadata = () => {
     player.onloadedmetadata = null;
     pending = null;
@@ -46,9 +46,9 @@ function display() {
   document.querySelector('meta[name="theme-color"]').content = theme === "dark" ? "#111033" : "#ffede0";
   modes.forEach(button => button.setAttribute("aria-pressed", button.dataset.mode === mode));
   for (const img of document.querySelectorAll("[data-shot]")) {
-    img.src = "gallery/" + img.dataset.shot + "-" + theme + ".png?v=duo5";
+    img.src = "gallery/" + img.dataset.shot + "-" + theme + ".png?v=flight6";
   }
-  if (zoom.open) zoom.querySelector("img").src = previewImage();
+  if (zoom.open) zoom.querySelector("img").src = enlarged.src;
   changeFilm(theme);
 }
 for (const button of modes) {
@@ -59,14 +59,11 @@ for (const button of modes) {
   };
 }
 
-function previewImage() {
-  return enlarged.src;
-}
 for (const button of document.querySelectorAll(".expand")) {
   button.onclick = () => {
-    enlarged = button.querySelector("img") ?? button;
+    enlarged = button.querySelector("img");
     const img = zoom.querySelector("img");
-    img.src = previewImage();
+    img.src = enlarged.src;
     img.alt = enlarged.alt ?? button.getAttribute("aria-label");
     zoom.showModal();
   };

@@ -24,8 +24,8 @@
     />
     <meta property="og:image" content="https://rdeepak2002.github.io/yam-site/gallery/film-still.png" />
     <link rel="icon" href="yam.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="site.css?v=herdr4" />
-    <script src="site.js?v=duo5" defer></script>
+    <link rel="stylesheet" href="site.css?v=flight6" />
+    <script src="site.js?v=orbit3" defer></script>
   </head>
   <body>
     <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -63,7 +63,7 @@
           <div class="actions">
             <a class="primary" href="#showcase" id="watch-demo">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 4 20 12 6 20Z" /></svg>
-              Watch demo <span>1:50</span>
+              Watch demo <span>1:57</span>
             </a>
             <a class="build-note" href="#start">Download for Mac <svg><use href="#arrow" /></svg></a>
           </div>
@@ -81,9 +81,9 @@
               preload="metadata"
               width="1920"
               height="1080"
-              poster="gallery/film-still.png?v=orbit2"
+              poster="gallery/film-still.png?v=orbit3"
             >
-              <track kind="captions" srclang="en" label="English" src="gallery/yam.vtt?v=orbit2" />
+              <track kind="captions" srclang="en" label="English" src="gallery/yam.vtt?v=orbit3" />
             </video>
             <button id="watch" aria-label="Play the YAM film, 110 seconds" aria-controls="film" hidden>
               <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -97,9 +97,9 @@
           <p>“Open Orbit beside me, and check the flight controls.” Codex opens a live preview of the game next to its terminal.</p>
           <p>In a second workspace, the user copies a NASA space shuttle photo in Chrome, closes the Chrome panel and pastes the image into Claude Code. “Open Blender in this space, then create a rocket ship.”</p>
           <p>“Start with the hull.” The shape appears in Blender. “Give it swept wings and two fins.” The silhouette changes. “Add red racing stripes and blue engine lights.”</p>
-          <p>Back in Orbit, the user asks Codex to “Use the Kestrel model as the player ship.” The preview updates. The user opens the code in YAM’s editor, reviews the Git diff and switches from Light to Dark to Whisker Quest, where a cat battles as the agent works.</p>
-          <p>“Review the flight controls for me.” When the check is underway, the workspace returns to Light. On mobile, the user checks the model and asks, “Make the beams hot pink.” The same session on the Mac shows the change. Closing the terminal gives the running game the whole tab.</p>
-          <p>We recorded YAM on macOS and in the iPhone and iPad simulators. The demo uses a starter project and prepared Blender stages. We condensed the waits and added synthesized narration.</p>
+          <p>Back in Orbit, the user asks Codex to “Use the Kestrel model as the player ship.” The preview updates. The user opens flight.js beside the file tree, reviews the Git diff and switches from Light to Dark to Whisker Quest, where a cat battles as the agent works.</p>
+          <p>Back in Light, the workspace moves from a Mac to a folded iPhone Duo. The phone unfolds to show Codex and the game side by side. “Make the beams hot pink.” On the Mac, the user expands the live preview.</p>
+          <p>We edited recordings of YAM on macOS and in the iOS simulator. We used a starter project, prepared Blender models and a separate real-time game capture for the theme changes. We shortened agent waits and animated the pointer and device frames.</p>
         </details>
       </figure>
       <section class="block" id="features">
@@ -108,14 +108,14 @@
         <div class="features">
           <article>
             <button class="expand" aria-label="Enlarge blender screenshot" aria-haspopup="dialog">
-              <img src="gallery/blender-light.png" data-shot="blender" loading="lazy" alt="Blender and a terminal side by side in YAM" />
+              <img src="gallery/blender-light.png" data-shot="blender" loading="lazy" alt="Claude Code and a finished spacecraft in a live Blender window" />
             </button>
             <h3>Bring your apps together.</h3>
             <p>Drag a Mac window onto a space. Keep Blender beside a terminal, resize either panel, or detach the window when you’re done.</p>
           </article>
           <article>
-            <button class="expand" aria-label="Enlarge field screenshot" aria-haspopup="dialog">
-              <img src="gallery/field-light.png" data-shot="field" loading="lazy" alt="A local trail guide in YAM’s browser beside the project terminal" />
+            <button class="expand" aria-label="Enlarge Codex and the live browser preview" aria-haspopup="dialog">
+              <img src="gallery/field-light.png" data-shot="field" loading="lazy" alt="Codex checking flight controls beside the live Orbit browser preview" />
             </button>
             <h3>Let an agent check its work.</h3>
             <p>An agent can inspect panels in its space and operate the built-in browser. Ask it to open a preview, fill in a form and check the result.</p>
@@ -153,7 +153,7 @@
       <section id="compare" class="block" aria-labelledby="compare-heading">
         <div class="eyebrow">03 &nbsp; / &nbsp; Why YAM</div>
         <h2 id="compare-heading">YAM vs. Herdr Desktop</h2>
-        <p class="lede">Choose YAM to run an agent over SSH beside a live Mac app. Rotate a model in Blender, ask Claude to change it and see the result without leaving the tab.</p>
+        <p class="lede">YAM is the better fit when you use Mac apps and remote agents together. Put Blender, a local terminal and an agent running over SSH in the same tab.</p>
         <div class="comparison">
           <table aria-labelledby="compare-heading">
             <thead>
@@ -173,12 +173,12 @@
               <tr>
                 <th scope="row">Review changes</th>
                 <td><span>Edit files, switch between unified and split diffs, and leave line comments for an agent.</span></td>
-                <td><span>The <a href="https://herdr.dev/layouts/herdrdev/threads/">Threads layout</a> includes file previews and expandable diffs.</span></td>
+                <td><span><a href="https://herdr.dev/layouts/herdrdev/threads/">Threads</a> includes file previews and expandable diffs.</span></td>
               </tr>
               <tr>
                 <th scope="row">Continue on mobile</th>
                 <td><span><a href="mobile.html#mobile-setup">Pair with your Mac</a> to use terminals and see live app previews on iPhone or iPad. Mobile is in testing.</span></td>
-                <td><span>The <a href="https://herdr.dev/mobile/">iOS and Android apps</a> connect directly to each machine over SSH.</span></td>
+                <td><span><a href="https://herdr.dev/mobile/">Herdr Mobile</a> connects directly to each machine over SSH on iOS and Android.</span></td>
               </tr>
             </tbody>
           </table>
