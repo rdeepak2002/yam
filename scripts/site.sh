@@ -8,7 +8,7 @@ mkdir "$target/gallery" "$target/fonts"
 cp docs/{index.html,mobile.html,site.css,site.js,yam.svg,yam-dark.svg} "$target"
 cp docs/fonts/{barlowcondensed,yellowtail}{.ttf,-LICENSE.txt} "$target/fonts/"
 cp docs/gallery/{field,blender,editor,review,machines,quest,duo}-{light,dark}.png "$target/gallery/"
-cp docs/gallery/{film-still.png,film-still-dark.png,miami.webp,yam.mp4,yam-dark.mp4,yam.vtt} "$target/gallery/"
+cp docs/gallery/{Kestrel.png,film-still.png,film-still-dark.png,miami.webp,yam.mp4,yam-dark.mp4,yam.vtt} "$target/gallery/"
 if grep -Ei '(github.com|githubusercontent.com)/rdeepak2002/yam([^[:alnum:]_-]|$)|git clone|\.zip' "$target"/*.{html,css,js}; then exit 1; fi
 touch "$target/.nojekyll"
 echo "$target"

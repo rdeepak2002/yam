@@ -3,68 +3,65 @@ WEBVTT
 00:00:00.000 --> 00:00:01.900
 [Midnight Rider plays] YAM · Yet Another (Agent) Multiplexer
 
-00:00:01.900 --> 00:00:10.200
-“Open Orbit beside me. Check the flight controls.”
+00:00:01.900 --> 00:00:08.900
+“Open my space game and check the flight controls.”
 
-00:00:10.200 --> 00:00:14.500
+00:00:08.900 --> 00:00:13.000
 Manage multiple workspaces
 
-00:00:14.500 --> 00:00:18.500
+00:00:13.000 --> 00:00:16.600
 Embed Chrome beside Claude Code
 
-00:00:18.500 --> 00:00:22.100
+00:00:16.600 --> 00:00:20.200
 Drag images from Chrome into Claude Code
 
-00:00:22.100 --> 00:00:29.500
-“Close Chrome, open Blender and make a rocket like this.”
+00:00:20.200 --> 00:00:29.533
+“Close Chrome and recreate this ship in Blender.”
 
-00:00:29.500 --> 00:00:33.900
-“Start with the hull.”
+00:00:29.533 --> 00:00:35.933
+Blender opens with the unpainted Kestrel model.
 
-00:00:33.900 --> 00:00:38.300
-“Give it swept wings and two fins.”
-
-00:00:38.300 --> 00:00:43.500
+00:00:35.933 --> 00:00:43.133
 “Add red racing stripes and blue engine lights.”
 
-00:00:43.500 --> 00:00:47.700
+00:00:43.133 --> 00:00:47.733
 Switch between active projects
 
-00:00:47.700 --> 00:00:55.100
+00:00:47.733 --> 00:00:55.133
 “Use the Kestrel model as the player ship.”
 
-00:00:55.100 --> 00:01:00.500
-See changes in the live preview
+00:00:55.133 --> 00:01:00.533
+Preview changes in the built-in browser
 
-00:01:00.500 --> 00:01:04.000
+00:01:00.533 --> 00:01:04.033
 Browse files in the built-in editor
 
-00:01:04.000 --> 00:01:05.033
+00:01:04.033 --> 00:01:05.067
 Comment on a Git diff
 
-00:01:05.033 --> 00:01:09.300
+00:01:05.067 --> 00:01:09.333
 Add a line comment for your agent.
 
-00:01:09.300 --> 00:01:13.000
-Multiple themes available   /   Light
+00:01:09.333 --> 00:01:13.033
+Multiple themes available. Light.
 
-00:01:13.000 --> 00:01:16.700
+00:01:13.033 --> 00:01:16.733
 Dark
 
-00:01:16.700 --> 00:01:25.600
+00:01:16.733 --> 00:01:25.633
 Whisker Quest
 
-00:01:25.600 --> 00:01:29.900
+00:01:25.633 --> 00:01:29.933
 YAM moves from the Mac to a folded iPhone Duo.
 
-00:01:29.900 --> 00:01:45.300
+00:01:29.933 --> 00:01:45.333
 Unfold the phone to see both panels. “Make the beams hot pink.”
 
-00:01:45.300 --> 00:01:49.600
+00:01:45.333 --> 00:01:49.633
 See the new beam color on the phone and the Mac.
 
-00:01:49.600 --> 00:01:54.867
+00:01:49.633 --> 00:01:54.900
 Expand the live preview
 
-00:01:54.867 --> 00:01:57.467
+00:01:54.900 --> 00:01:57.500
 rdeepak2002.github.io/yam-site/
