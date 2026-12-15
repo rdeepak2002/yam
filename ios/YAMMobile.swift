@@ -74,93 +74,110 @@ struct PairDevice: View {
     @State private var scanning = false
     @Environment(\.dynamicTypeSize) private var type
 
+    @State private var manual = false
+    @State private var vpn = false
+    private var canScan: Bool {
+        DataScannerViewController.isSupported && DataScannerViewController.isAvailable
+    }
+
     var body: some View {
         GeometryReader { area in
             let wide = area.size.width >= 700 && !type.isAccessibilitySize
             ScrollView {
                 Group {
                     if wide {
-                        HStack(spacing: 32) {
+                        HStack(spacing: 44) {
                             setup
-                            Divider()
                             controls
                         }
                     } else {
-                        VStack(spacing: 20) {
+                        VStack(spacing: 28) {
                             setup
                             controls
                         }
                     }
                 }
-                .padding(24).frame(maxWidth: wide ? 950 : 508).controlSize(.large)
-                .background(.background, in: RoundedRectangle(cornerRadius: 24))
-                .padding(area.size.width > 550 ? 24 : 0)
+                .padding(wide ? 36 : 24)
+                .frame(maxWidth: wide ? 900 : 480)
                 .frame(maxWidth: .infinity, minHeight: area.size.height)
+            }.scrollDismissesKeyboard(.interactively)
+        }
+        .navigationTitle("YAM").navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                if let replay {
+                    Button("Back", action: replay)
+                } else { Button("Cancel") { dismiss() } }
             }
-            .background(Color(uiColor: .systemGroupedBackground))
-        }.navigationTitle("YAM Mobile").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if replay == nil { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
-                ToolbarItem(placement: .primaryAction) {
-                    Menu { ModePicker() } label: { Label("Appearance", systemImage: "circle.lefthalf.filled") }
-                }
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    if replay != nil { Button("Try Offline Demo") { session.tryDemo() } }
+                    Link("Get YAM for Mac", destination: Guide.home)
+                    Link("Setup Guide", destination: Guide.setup)
+                    Link("Mobile Privacy", destination: Guide.privacy)
+                    ModePicker()
+                } label: { Label("Settings and help", systemImage: "ellipsis.circle") }
             }
-            .sheet(isPresented: $scanning) {
-                NavigationStack {
-                    Scanner { result in
-                        scanning = false
-                        if let text = result { connect(text) }
-                        else { session.warning = "Camera unavailable. Paste the pairing code instead." }
-                    }.navigationTitle("Scan YAM Code").navigationBarTitleDisplayMode(.inline)
-                        .toolbar { Button("Cancel") { scanning = false } }
-                }
+        }
+        .sheet(isPresented: $scanning) {
+            NavigationStack {
+                Scanner { result in
+                    scanning = false
+                    if let text = result { connect(text) }
+                    else {
+                        manual = true
+                        session.warning = "Camera unavailable. Paste the pairing code instead."
+                    }
+                }.navigationTitle("Scan YAM Code").navigationBarTitleDisplayMode(.inline)
+                    .toolbar { Button("Cancel") { scanning = false } }
             }
+        }
     }
 
     private var setup: some View {
-        VStack(spacing: 18) {
-            Image(systemName: "macbook.and.iphone").font(.system(size: 48)).foregroundStyle(.tint)
-            Text("Connect to your Mac").font(.title.bold()).multilineTextAlignment(.center)
-            Link("Get YAM for Mac ↗", destination: Guide.home)
-            Divider()
+        VStack(alignment: .leading, spacing: 18) {
+            Text("Pair your Mac").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+            #if !YAM_APP_STORE
+            Picker("Connection", selection: $vpn) {
+                Text("Same Wi-Fi").tag(false)
+                Text("Tailscale").tag(true)
+            }.pickerStyle(.segmented)
+            #endif
             VStack(alignment: .leading, spacing: 12) {
-                Label("On the same Wi-Fi", systemImage: "wifi").bold()
-                Text("Choose Local network on your Mac. No VPN is needed.")
-                Label("Away from home", systemImage: "network").bold()
-                Text("Install Tailscale on both this device and the Mac. Allow the VPN, sign in to the same tailnet and turn Tailscale on before scanning a Tailscale code.")
-                Link("Get Tailscale for iOS ↗", destination: Guide.tailscale).buttonStyle(.bordered)
-                Divider()
-                Text("In YAM on your Mac, open Settings → Mobile. Choose the network and access, then Start Sharing → Show Pairing Code. Keep the Mac awake with YAM open.")
-            }.font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
-        }.frame(maxWidth: .infinity)
+                #if !YAM_APP_STORE
+                if vpn {
+                    Text("Install Tailscale on both devices, sign in to the same tailnet and turn on the VPN.")
+                    Link("Get Tailscale", destination: Guide.tailscale).buttonStyle(.bordered)
+                } else {
+                    Text("Connect both devices to the same Wi-Fi.")
+                }
+                #else
+                Text("Connect this device and your own Mac to the same Wi-Fi.")
+                #endif
+                Text("On your Mac, open **YAM → Settings → Mobile**.")
+                Text(vpn ? "Choose **Tailscale**, then **Start Sharing** and **Show Pairing Code**."
+                         : "Choose **Local network**, then **Start Sharing** and **Show Pairing Code**.")
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
     }
 
     private var controls: some View {
-        VStack(spacing: 16) {
-            pairingControls
-            Divider()
-            if let replay {
-                Button("Try Offline Demo") { session.tryDemo() }.buttonStyle(.bordered)
-                Button("Replay introduction", action: replay)
+        VStack(spacing: 12) {
+            if canScan && !manual {
+                Button { scanning = true } label: {
+                    Text("Scan Pairing Code").frame(maxWidth: .infinity)
+                }.buttonStyle(.borderedProminent).controlSize(.large)
+                Button("Enter code instead") { manual = true }.frame(minHeight: 44)
+            } else {
+                SecureField("Paste pairing code", text: $code).textFieldStyle(.roundedBorder)
+                    .textContentType(.oneTimeCode).textInputAutocapitalization(.never)
+                    .autocorrectionDisabled().onSubmit { connect(code) }
+                Button { connect(code) } label: { Text("Connect").frame(maxWidth: .infinity) }
+                    .disabled(code.isEmpty).buttonStyle(.borderedProminent).controlSize(.large)
+                if canScan { Button("Scan instead") { code = ""; manual = false }.frame(minHeight: 44) }
             }
-            Link("Setup guide ↗", destination: Guide.setup)
-            Link("Mobile privacy", destination: Guide.privacy).font(.footnote)
-        }.frame(maxWidth: .infinity)
-    }
-
-    @ViewBuilder private var pairingControls: some View {
-        if DataScannerViewController.isSupported && DataScannerViewController.isAvailable {
-            Button { scanning = true } label: {
-                Label("Scan Pairing Code", systemImage: "qrcode.viewfinder").frame(maxWidth: .infinity)
-            }.buttonStyle(.borderedProminent)
-            Divider()
-        }
-        SecureField("Paste pairing code", text: $code).textFieldStyle(.roundedBorder)
-            .textContentType(.oneTimeCode).textInputAutocapitalization(.never).autocorrectionDisabled()
-            .onSubmit { connect(code) }
-        Button("Connect") { connect(code) }.disabled(code.isEmpty).buttonStyle(.bordered)
-        Text("Pair only with a Mac you trust. Stop sharing on the Mac to revoke access.")
-            .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text("Keep your Mac awake with YAM open.").font(.footnote).foregroundStyle(.secondary)
+        }.multilineTextAlignment(.center).frame(maxWidth: .infinity).fixedSize(horizontal: false, vertical: true)
     }
 
     private func connect(_ value: String) {

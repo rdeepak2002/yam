@@ -29,6 +29,10 @@ struct Terminals: View {
     @State private var confirm = false
     @State private var adding: SharedPane?
     @State private var closing: SharedPane?
+    @State private var hiddenAlerts = [String: String]()
+    @State private var alertDetail: SharedPane?
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @ScaledMetric(relativeTo: .subheadline) private var tabHeight: CGFloat = 48
     @State private var replacingCode = false
     @AppStorage("completedIntroduction") private var introduced = false
     @AppStorage("appearance") private var mode: MobileMode = .system
@@ -95,6 +99,9 @@ struct Terminals: View {
                                 let focused = selected.id == pane.id
                                 VStack(spacing: 0) {
                                     if pair { panelTitle(pane, focused: focused) }
+                                    if let message = pane.alert, hiddenAlerts[pane.id] != message {
+                                        banner(pane, message: message)
+                                    }
                                     TerminalDetail(session: session, pane: pane)
                                 }
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -118,6 +125,26 @@ struct Terminals: View {
         .onChange(of: session.connected) { _, connected in
             if !connected { browsing = false }
         }
+        .onChange(of: session.panes) { _, panes in
+            guard !hiddenAlerts.isEmpty else { return }
+            hiddenAlerts = hiddenAlerts.filter { id, message in
+                panes.contains { $0.id == id && $0.alert == message }
+            }
+        }
+        .sheet(item: $alertDetail) { pane in
+            NavigationStack {
+                ScrollView {
+                    Text(pane.alert ?? "").textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding()
+                }
+                .navigationTitle(pane.panelName).navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { alertDetail = nil }
+                    }
+                }
+            }.presentationDetents([.medium, .large]).presentationContentInteraction(.scrolls)
+        }
         .sheet(item: $adding) { pane in
             NewPanel(session: session, pane: pane)
         }
@@ -140,21 +167,65 @@ struct Terminals: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Unpairing clears the saved code and drafts on this device. Reset also restores System appearance and the introduction. Terminals keep running on your Mac.")
+            Text("Both options forget this Mac and clear local drafts. Reset also restores System appearance and the welcome screen. Your Mac sessions keep running.")
+        }
+    }
+
+    private func banner(_ pane: SharedPane, message: String) -> some View {
+        HStack(spacing: 0) {
+            Button { openAlert(pane) } label: {
+                HStack {
+                    Image(systemName: "bell.fill").foregroundStyle(Color(hex: palette.amber))
+                    Text(message).font(.subheadline.weight(.medium)).lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }.padding(.leading, 14).padding(.vertical, 6).frame(minHeight: 44)
+            }.accessibilityHint("Read the full alert")
+            Button { hideAlert(pane) } label: {
+                Image(systemName: "xmark").font(.subheadline).frame(width: 44, height: 44)
+            }.accessibilityLabel("Dismiss banner")
+        }
+        .buttonStyle(.plain)
+        .background(Color(hex: palette.amber).opacity(0.16))
+        .task(id: message) {
+            do { try await Task.sleep(for: .seconds(7)) } catch { return }
+            if !voiceOver { hideAlert(pane) }
+        }
+    }
+
+    private func hideAlert(_ pane: SharedPane) {
+        withAnimation(.easeOut(duration: 0.2)) { hiddenAlerts[pane.id] = pane.alert }
+    }
+
+    private func openAlert(_ pane: SharedPane) {
+        alertDetail = pane
+        hideAlert(pane)
+    }
+
+    @ViewBuilder private func bell(_ pane: SharedPane) -> some View {
+        if let message = pane.alert, hiddenAlerts[pane.id] == message {
+            Button { openAlert(pane) } label: {
+                Image(systemName: "bell.fill").foregroundStyle(Color(hex: palette.amber))
+                    .frame(width: 44, height: 44)
+            }.accessibilityLabel("Read alert, \(message)").accessibilityIdentifier("panel.alert")
         }
     }
 
     private func panelTitle(_ pane: SharedPane, focused: Bool) -> some View {
-        Button { session.select(pane.id) } label: {
-            HStack {
-                Label { Text(pane.panelName) } icon: { pane.icon(palette, color: palette.text) }
-                    .font(.subheadline.weight(.semibold))
-                Spacer()
-                Text(pane.host).font(.caption).foregroundStyle(Color(hex: palette.muted))
-            }.lineLimit(1).padding(.horizontal, 14).frame(minHeight: 44)
-                .background(Color(hex: focused ? palette.selected : palette.hover))
-                .overlay(alignment: .bottom) { if focused { Color(hex: palette.blue).frame(height: 2) } }
-        }.buttonStyle(.plain).accessibilityAddTraits(focused ? .isSelected : [])
+        HStack(spacing: 0) {
+            Button { session.select(pane.id) } label: {
+                HStack(spacing: 6) {
+                    if pane.alert == nil { pane.icon(palette, color: palette.text) }
+                    Text(pane.panelName).font(.subheadline.weight(.semibold))
+                    Spacer(minLength: 0)
+                    Text(pane.host).font(.caption).foregroundStyle(Color(hex: palette.muted))
+                        .truncationMode(.middle)
+                }.lineLimit(1).padding(.horizontal, 12).frame(minHeight: 44).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityAddTraits(focused ? .isSelected : [])
+            bell(pane)
+        }
+        .background(Color(hex: focused ? palette.selected : palette.hover))
+        .overlay(alignment: .bottom) { if focused { Color(hex: palette.blue).frame(height: 2) } }
     }
 
     private func draft(_ id: String) -> Binding<String> {
@@ -171,11 +242,13 @@ struct Terminals: View {
                 VStack(spacing: 10) {
                     Text("Make sure YAM is open on your Mac, the Mac is awake, and sharing is on in Settings → Mobile.")
                     Text(session.destination).font(.subheadline.monospacedDigit()).fontWeight(.semibold)
+                    #if !YAM_APP_STORE
                     if session.usesVPN {
                         Text("Install Tailscale on this device and your Mac. Allow the VPN, turn it on and check that both devices are connected to the same tailnet.")
                         Link("Get Tailscale on this device ↗", destination: Guide.tailscale)
                             .buttonStyle(.bordered)
                     }
+                    #endif
                     if let seconds = session.retryIn {
                         Text("Attempt \(session.attempt) · Retrying in \(seconds)s").monospacedDigit()
                     } else {
@@ -185,17 +258,13 @@ struct Terminals: View {
                         }.padding(.vertical, 8)
                     }
                     if !session.connectionHint.isEmpty { Text(session.connectionHint) }
-                    if session.attempt > 1 && session.usesVPN {
-                        Text("No VPN? Choose Local network on the Mac and scan a new code on the same Wi-Fi.")
-                    }
+
                 }.frame(maxWidth: 400)
             }
         } actions: {
             if !session.connected {
+                Button("Retry Now") { session.reconnect() }.buttonStyle(.borderedProminent)
                 Button("Use New Pairing Code") { replacingCode = true }
-                    .buttonStyle(.borderedProminent).foregroundStyle(.background)
-                Button("Retry Now") { session.reconnect() }
-                    .buttonStyle(.bordered)
             }
             Link("Setup Guide", destination: Guide.setup)
             Button("Unpair Mac…", role: .destructive) { confirm = true }
@@ -203,7 +272,7 @@ struct Terminals: View {
     }
 
     private func header(_ pane: SharedPane, count: Int, canPin: Bool, tabs: Bool, showMark: Bool, canCompare: Bool) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: canPin ? 8 : 4) {
             if canPin {
                 Button { sidebarHidden.toggle() } label: {
                     Image(systemName: "sidebar.left").font(.title3).frame(width: 44, height: 44)
@@ -215,7 +284,7 @@ struct Terminals: View {
                         .overlay(alignment: .topTrailing) {
                             if alerts > 0 {
                                 Text("\(alerts)").font(.caption2.bold()).foregroundStyle(.white)
-                                    .frame(width: 18, height: 18).background(Color(hex: palette.amber), in: Circle()).offset(x: 4, y: -4)
+                                    .padding(.horizontal, 4).frame(minWidth: 18, minHeight: 18).fixedSize().background(Color(hex: palette.amber), in: Capsule()).offset(x: 4, y: -4)
                             }
                         }
                 }.accessibilityLabel("Shared panels, \(alerts) alerts")
@@ -223,10 +292,20 @@ struct Terminals: View {
             if showMark { ProjectMark(id: pane.group, name: pane.space, size: 30) }
             VStack(alignment: .leading, spacing: 3) {
                 Text(tabs ? pane.space : pane.panelName).font(.headline)
-                Text(tabs ? "\(count) shared panels" : [pane.space, pane.agentSubtitle].compactMap { $0 }.joined(separator: " · "))
-                    .font(.subheadline).foregroundStyle(Color(hex: palette.muted))
-            }.lineLimit(1).truncationMode(.middle).layoutPriority(1)
-            Spacer(minLength: 0)
+                HStack(spacing: 5) {
+                    if !canCompare || single {
+                        Circle().fill(Color(hex: session.connected && pane.phase == "ready" ? palette.green : palette.amber))
+                            .frame(width: 8, height: 8).accessibilityHidden(true)
+                        Text(pane.host).font(.caption.weight(.medium)).layoutPriority(1)
+                            .accessibilityLabel("\(pane.host), \(pane.phase)")
+                    }
+                    if canPin || (canCompare && !single) {
+                        Text(tabs ? "\(count) shared panels" : pane.space)
+                            .font(.caption).foregroundStyle(Color(hex: palette.muted))
+                    }
+                }
+            }.lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
+            if !canCompare || single { bell(pane) }
             if canCompare {
                 Button { single.toggle() } label: {
                     Image(systemName: single ? "rectangle.split.2x1" : "arrow.up.left.and.arrow.down.right")
@@ -237,12 +316,6 @@ struct Terminals: View {
                 Button { adding = pane } label: {
                     Image(systemName: "plus").font(.title3).frame(width: 44, height: 44)
                 }.accessibilityLabel("New panel").disabled(!session.connected || session.sending)
-            }
-            if (!canCompare || single) && (canPin || pane.panelKinds == nil) {
-                HStack(spacing: 5) {
-                    Circle().fill(session.connected && pane.phase == "ready" ? Color(hex: palette.green) : Color(hex: palette.amber)).frame(width: 8, height: 8)
-                    Text(pane.host).font(.caption.weight(.medium)).lineLimit(1).truncationMode(.middle)
-                }.accessibilityLabel("\(pane.host), \(pane.phase)")
             }
             Menu {
                 if pane.closeAllowed == true {
@@ -273,7 +346,7 @@ struct Terminals: View {
             } label: {
                 Image(systemName: "gearshape").font(.title3).frame(width: 44, height: 44)
             }.tint(Color(hex: palette.text)).accessibilityLabel("Settings and help")
-        }.padding(.horizontal, 16).padding(.vertical, 10)
+        }.padding(.horizontal, canPin ? 16 : 8).padding(.vertical, 8)
     }
 
     private func shortcuts(_ panes: [SharedPane]) -> some View {
@@ -292,7 +365,7 @@ struct Terminals: View {
                         }.id(item.id)
                     }
                 }.padding(.horizontal, 12)
-            }.frame(height: 46).scrollIndicators(.hidden).padding(.bottom, 8)
+            }.frame(height: max(46, tabHeight)).scrollIndicators(.hidden).padding(.bottom, 8)
                 .onChange(of: session.selected, initial: true) { _, id in
                     if let id { proxy.scrollTo(id, anchor: .center) }
                 }
@@ -413,7 +486,7 @@ struct Terminals: View {
                 HStack {
                     Text(pane.agent ?? pane.panelName).fontWeight(.semibold).lineLimit(1)
                     Spacer(minLength: 4)
-                    Text(pane.stateLabel).font(.caption.weight(.medium))
+                    Text(pane.stateLabel).font(.caption.weight(.medium)).lineLimit(2).multilineTextAlignment(.trailing)
                         .foregroundStyle(Color(hex: activityColor(pane.stateLabel)))
                 }
                 Text(pane.agent == pane.panelName ? pane.space : [pane.space, pane.panelName].joined(separator: " · "))
@@ -454,43 +527,6 @@ struct Terminals: View {
     }
 }
 
-private struct PanelAlert: View {
-    let message: String
-    let title: String
-    @Environment(\.palette) private var palette
-    @State private var expanded = false
-
-    var body: some View {
-        Button { expanded = true } label: {
-            HStack {
-                Image(systemName: "bell.fill").foregroundStyle(Color(hex: palette.amber))
-                Text(message).font(.subheadline.weight(.medium)).lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right").font(.caption)
-            }
-            .padding(.horizontal, 14).padding(.vertical, 6).frame(minHeight: 44)
-            .background(Color(hex: palette.amber).opacity(0.16))
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint("Read the full alert")
-        .sheet(isPresented: $expanded) {
-            NavigationStack {
-                ScrollView {
-                    Text(message).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding()
-                }
-                .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { expanded = false }
-                    }
-                }
-            }.presentationDetents([.medium, .large]).presentationContentInteraction(.scrolls)
-        }
-    }
-}
-
 private struct TerminalDetail: View {
     let session: MobileSession
     @Environment(\.palette) private var palette
@@ -499,9 +535,6 @@ private struct TerminalDetail: View {
     var body: some View {
         VStack(spacing: 0) {
             Divider()
-            if let alert = pane.alert {
-                PanelAlert(message: alert, title: pane.panelName)
-            }
             panelBody.background(Color(hex: palette.base))
         }
     }

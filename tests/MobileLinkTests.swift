@@ -40,6 +40,11 @@ struct LinkTests {
         }
         silent.start(queue: .main)
         try await wait { (silent.port?.rawValue ?? 0) > 0 }
+        for (ip, allowed) in [("192.168.1.8", true), ("10.0.0.4", true), ("172.31.0.1", true),
+                              ("172.32.1.2", false), ("100.80.0.2", false), ("127.0.0.1", false),
+                              ("203.0.113.2", false)] {
+            precondition(Pairing(address: ip, port: 443, secret: testVPN.secret).isPrivateLAN == allowed)
+        }
         let stalled = MobileLink(Pairing(address: "127.0.0.1", port: silent.port!.rawValue, secret: testVPN.secret).connect())
         do {
             try await stalled.start(timeout: .milliseconds(400))
@@ -96,6 +101,10 @@ struct LinkTests {
         precondition(SharingNetwork.kind(interface: "en0", ip: "8.8.8.8") == nil)
         let lan = SharingNetwork(address: "192.168.1.2", kind: .lan)
         let vpn = SharingNetwork(address: "100.64.0.5", kind: .tailnet)
+        precondition(SharingNetwork.choices(from: [.simulator], environment: [:]).isEmpty)
+        precondition(SharingNetwork.choices(from: [lan, .simulator, vpn], environment: [:]) == [lan, vpn])
+        precondition(SharingNetwork.choices(from: [.simulator],
+            environment: ["YAM_SHOW_IOS_SIMULATOR": "1"]) == [.simulator])
         precondition(vpn.refreshed(in: [lan, .simulator, vpn]) == vpn)
         precondition(vpn.refreshed(in: [lan, .simulator]) == .simulator)
         let anotherVPN = SharingNetwork(address: "100.64.0.7", kind: .tailnet)
@@ -353,7 +362,21 @@ struct LinkTests {
         try await wait { server.paired == 0 }
         precondition(inputs == 3)
         server.stop()
-        print("Retry, replace pairing, background recovery and unpair passed.")
+        // A saved pairing must restore the identical TLS identity and port.
+        // Never bind another network when the saved one is unavailable.
+        server.start(address: "127.0.0.1", resume: testVPN) { _ in fatalError() }
+        precondition(!server.running && server.error != nil)
+        server.start(address: next.address, resume: next) { _ in MobileReply(panes: [shell]) }
+        try await wait { server.invitation != nil || !server.running }
+        precondition(server.invitation?.code == next.code, server.error ?? "Unexpected pairing change")
+        let prior = MobileLink(next.connect())
+        try await prior.start()
+        try await prior.sendRequest(MobileRequest(action: .refresh))
+        let afterRestart = try await prior.receive(MobileReply.self)
+        precondition(afterRestart.panes == [shell])
+        prior.close()
+        server.stop()
+        print("Retry, same-address restart, replace pairing, background recovery and unpair passed.")
         print("Mobile TLS pairing, wrong-key rejection, framing, reconnect and revocation passed.")
     }
 }

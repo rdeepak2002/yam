@@ -31,6 +31,14 @@ struct TerminalImagesTests {
         let file = try TerminalImages.sources(board)
         let (disk, data) = try TerminalImages.prepare(file[0], limit: png.count)
         precondition(disk.sha256 == metadata.sha256 && data == png)
+        let note = url.deletingPathExtension().appendingPathExtension("swift")
+        let contents = Data("print(42)\n".utf8)
+        try contents.write(to: note)
+        defer { try? FileManager.default.removeItem(at: note) }
+        board.clearContents()
+        board.writeObjects([note as NSURL])
+        let (header, text) = try TerminalImages.prepare(TerminalImages.sources(board)[0], limit: 128)
+        precondition(header.ext == "swift" && text == contents)
         do {
             _ = try TerminalImages.prepare(file[0], limit: png.count - 1)
             fatalError("oversized file accepted")

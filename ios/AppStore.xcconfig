@@ -1,0 +1,2 @@
+// Supply as the command-line override for App Store archives only.
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) YAM_APP_STORE

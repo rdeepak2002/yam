@@ -36,7 +36,7 @@ The Linux server sent a WebSocket message that reloaded this page on the Mac.
 
 ## Use an existing app
 
-Drag a running window by its title bar and release over **Drop window here to attach** at the top of YAM. You can also drag a running app’s icon from Finder onto the empty part of YAM’s title bar. This picks its frontmost visible window. A new panel fills the empty selector or opens beside the current panel.
+Drag a running window by its title bar and release over the highlighted target space in the sidebar. You can also drag a running app’s icon from Finder onto the empty part of YAM’s title bar. This picks its frontmost visible window. A new panel fills the empty selector or opens beside the current panel.
 
 Click **Detach Window** in the app panel’s header to return the window to the desktop and keep it open. This button only appears for external windows. Built-in terminals, editors and browser panels keep their usual controls.
 
@@ -217,7 +217,7 @@ Choose **Try Offline Demo** in the introduction or on the pairing screen for an 
 
 These device renders use Simulator captures with sample data. Switch spaces from the sidebar, search shared panels or filter for alerts. On wide screens, two panels share the view with Spaces and Agents. Wide previews stack automatically. Tap a panel header to direct input, or use **Settings → Panel layout** to choose rows or columns. Compare the [phone](docs/gallery/phone-light.png), [wide layout](docs/gallery/mobile-light.png) and [iPad](docs/gallery/tablet-light.png).
 
-Open [the iOS project](ios/YAMMobile.xcodeproj) in Xcode and choose an iPhone or simulator. Device builds need your own signing team. Use the iOS 27.1 SDK or later for the unfolded Duo display. On the Mac, choose a network in **Settings → Mobile**. Simulator can use **This Mac**.
+Open [the iOS project](ios/YAMMobile.xcodeproj) in Xcode and choose an iPhone or simulator. Device builds need your own signing team. Use the iOS 27.1 SDK or later for the unfolded Duo display. On the Mac, choose a network in **Settings → Mobile**. Developers can launch the Mac app with `YAM_SHOW_IOS_SIMULATOR=1` to expose loopback pairing for the iOS Simulator.
 
 On the same Wi-Fi, choose **Local network**. For remote access, install Tailscale on [the Mac](https://tailscale.com/download/mac) and [your phone](https://apps.apple.com/app/id1470499037), allow the VPN and connect both to the same tailnet. Choose the Mac’s Tailscale address before scanning. Keep YAM open on the awake Mac.
 
@@ -225,15 +225,15 @@ Use **+** for a new tab or split and the panel menu to close a panel when sharin
 
 **Before you start sharing** · Sharing starts only when you click **Start Sharing**. By default it includes all spaces and future panels, with input enabled. Anyone with the code can view private content and run commands in shared terminals, including SSH sessions. Turn off input for read-only access or turn off **Share all spaces** to select specific panels. Then start sharing and scan the pairing code or paste it in YAM Mobile.
 
-**Large workspaces** · Search the sidebar without moving input to another panel. Clear the filter to return to the selected row. Tap a two-line alert to read the message. YAM shortens long titles and alerts on mobile when a preview would make the reply too large. If the phone warns that only part of the workspace fits, turn off **Share all spaces** on the Mac and choose the panels you need.
+**Large workspaces** · Search the sidebar without moving input to another panel. Clear the filter to return to the selected row. Tap an alert to read it. The banner hides after seven seconds, or tap × to dismiss it. Tap the bell to reopen a pending alert. VoiceOver keeps banners visible until dismissed. YAM shortens long titles and alerts on mobile when a preview would make the reply too large. If the phone warns that only part of the workspace fits, turn off **Share all spaces** on the Mac and choose the panels you need.
 
 **Away from home** · Connect both devices to your tailnet, refresh the network list on the Mac and choose **Tailscale / VPN**. Check the IP against Tailscale before starting. Keep your Mac awake with YAM open. Your tailnet must permit the phone to reach the Mac on the chosen TCP port. Switching networks on the Mac requires a new code.
 
 **Appearance** · The phone and iPad use the Mac’s built-in IntelliJ or VS Code palette. Use the gear menu to choose System, Light or Dark. System follows the phone or iPad. Custom scripts stay on the Mac.
 
-Browse panels in the tab strip or search Spaces by name, agent or machine. Tap a terminal to send input. The terminal mirrors the Mac’s colors, cursor and grid. Use pinch or double-tap to zoom. Turn off **Mirror Mac Terminal** for selectable text. Swipe along the keys for indent, dedent, arrows and modifiers. Tap Ctrl, Alt or Shift and then a key or the A–Z menu. **Send text** leaves Return up to you. Browser and attached app panels have zoomable, view-only previews. Editors and diffs share text excerpts. Open a panel on the Mac if its preview is unavailable.
+Browse panels in the tab strip or search Spaces by name, agent or machine. Tap a terminal to send input. Terminals default to selectable, scrollable color text. Turn on **Mirror Mac Terminal** for a pixel view of the Mac’s grid and cursor. Pinch or double-tap to zoom. Swipe along the keys for indent, dedent, arrows and modifiers. Tap Ctrl, Alt or Shift and then a key or the A–Z menu. **Send text** leaves Return up to you. Browser and attached app panels have zoomable, view-only previews. Editors and diffs share text excerpts. Open a panel on the Mac if its preview is unavailable.
 
-**Retry Now** reconnects to an active sharing session. After restarting YAM on your Mac, start sharing again and choose **Use New Pairing Code** on your phone. **Unpair Mac** removes the phone’s saved code. **Unpair and Reset App** also restores System appearance and the introduction. **Stop Sharing** on the Mac disconnects all phones and invalidates the code. [Pairing and limitations](docs/architecture/10-mobile.md)
+**Retry Now** reconnects to an active sharing session. After first pairing, **Resume sharing when YAM opens** is on by default. The Mac saves the key, address, port and access choices in Keychain and waits for the same network. After stopping sharing or changing addresses, start sharing and choose **Use New Pairing Code**. **Unpair Mac** removes the phone’s saved code. **Unpair and Reset App** also restores System appearance and the introduction. **Stop Sharing** on the Mac disconnects all phones and invalidates the code. [Pairing and limitations](docs/architecture/10-mobile.md)
 
 ## Development
 
@@ -265,15 +265,15 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 ### Project root
 
 - [ ] [`.gitignore`](.gitignore) · AI-generated <!-- 984779415fcfcc31b04475794cf6778852408c47 -->
-- [ ] [`AGENTS.md`](AGENTS.md) · AI-generated <!-- 01b17ca0557fc3aadbc504cbcf8b607232618294 -->
+- [ ] [`AGENTS.md`](AGENTS.md) · AI-generated <!-- 09c443a068941ef5e64917d26da2fcdfe7527cb6 -->
 - [ ] [`Cargo.lock`](Cargo.lock) · Generated by Cargo <!-- 35a8f6d7987207f9870d44a3bfdb58fe6048fc71 -->
 - [ ] [`Cargo.toml`](Cargo.toml) · AI-generated <!-- de6a6401e115bcd6c622fcae8d2976722c2fc86f -->
-- [ ] [`README.md`](README.md) · AI-generated <!-- dba3ee5c59518e2b0252c456a7730d362187f3786f98c06067d78700d6f09564 -->
+- [ ] [`README.md`](README.md) · AI-generated <!-- 0e9a9fc180aa58653922e3e6b9f7a1b33d4a10f8091fac2d1b14b69f1528d340 -->
 - [ ] [`rust-toolchain.toml`](rust-toolchain.toml) · AI-generated <!-- 773014d59100149157dabbdd4d90a492701edebe -->
 
 ### .github/workflows/
 
-- [ ] [`.github/workflows/ci.yml`](.github/workflows/ci.yml) · AI-generated <!-- 808a28fdfd55252e41fb048c4b68d3209a514607 -->
+- [ ] [`.github/workflows/ci.yml`](.github/workflows/ci.yml) · AI-generated <!-- c3294b1309f1546ecddcc58a3d53cdf106ab6f8a -->
 
 ### assets/fonts/
 
@@ -290,8 +290,8 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`docs/index.html`](docs/index.html) · AI-generated <!-- 36679bc8376fe1a8a22489762b329bc7d0f41e09 -->
 - [ ] [`docs/live-reload.png`](docs/live-reload.png) · Demo capture <!-- e28e0ada2c3a16118a3ed824e0e3adea133345f2 -->
 - [ ] [`docs/migrate-herdr.md`](docs/migrate-herdr.md) · AI-generated <!-- 1942967ec554e6c7b282254856c12a293c941e0b -->
-- [ ] [`docs/mobile-review.md`](docs/mobile-review.md) · AI-generated <!-- 8bd2475e320a476e785e5f0dae45d83a887e0b37 -->
-- [ ] [`docs/mobile.html`](docs/mobile.html) · AI-generated <!-- 42cc9c177c7d7d90fe218df8719b064211388e69 -->
+- [ ] [`docs/mobile-review.md`](docs/mobile-review.md) · AI-generated <!-- b4d50af98656db033c56b7add5421e2d7c3700e6 -->
+- [ ] [`docs/mobile.html`](docs/mobile.html) · AI-generated <!-- 6a16dfbd7fe0ae55314cfee7cb7393d0c4135dfd -->
 - [ ] [`docs/nvim-recovered.png`](docs/nvim-recovered.png) · Demo capture <!-- dcc9cdff289a7e4d7fd2a0a668159948ff8c403a -->
 - [ ] [`docs/optimized.svg`](docs/optimized.svg) · AI-generated <!-- 88e409b45d499d9039edf023191ca410c03417e1 -->
 - [ ] [`docs/performance.md`](docs/performance.md) · AI-generated <!-- 0ee84065e27ddc88b53111d50e951da3ff72da4d -->
@@ -316,7 +316,7 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`docs/architecture/07-projects.md`](docs/architecture/07-projects.md) · AI-generated <!-- f2e6a5ae448f4e18b8c33a99cbc10ff93a69b09b -->
 - [ ] [`docs/architecture/08-appearance.md`](docs/architecture/08-appearance.md) · AI-generated <!-- 6ea2c6225001e009c82e41146d56c801b9c793ad -->
 - [ ] [`docs/architecture/09-language-tools.md`](docs/architecture/09-language-tools.md) · AI-generated <!-- 87a180e0ae6c865b9f5d924274b7a0e8d2a4fa83 -->
-- [ ] [`docs/architecture/10-mobile.md`](docs/architecture/10-mobile.md) · AI-generated <!-- c428187a8563e46ab51652db593f63f81610f4d9 -->
+- [ ] [`docs/architecture/10-mobile.md`](docs/architecture/10-mobile.md) · AI-generated <!-- 370fbc225e6cd72928f0d02b09bd3633500abb47 -->
 - [ ] [`docs/architecture/11-delivery.md`](docs/architecture/11-delivery.md) · AI-generated <!-- 6bfb403be2696d29f987d8e053b17f9e7388db01 -->
 - [ ] [`docs/architecture/README.md`](docs/architecture/README.md) · AI-generated <!-- 5079fb2e2deb263f0abe60c00175200d9cc2ef37 -->
 
@@ -350,15 +350,16 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 
 ### ios/
 
+- [ ] [`ios/AppStore.xcconfig`](ios/AppStore.xcconfig) · AI-generated <!-- b29d03e23d18eb2b29b8a617828460b1a1dd9f96 -->
 - [ ] [`ios/DemoWorkspace.swift`](ios/DemoWorkspace.swift) · AI-generated <!-- 0c5c4b7e4964b8f827fe53d20ce706d3b4e69e76 -->
-- [ ] [`ios/Introduction.swift`](ios/Introduction.swift) · AI-generated <!-- 62fa30d6df7c02477082af3caf59b25474967317 -->
-- [ ] [`ios/Mobile.xcconfig`](ios/Mobile.xcconfig) · AI-generated <!-- abb1797adce09238f3317878287cce58db76219d -->
-- [ ] [`ios/MobileSession.swift`](ios/MobileSession.swift) · AI-generated <!-- 33fd8f2f0da52f37b2f9f61a80f78d8c84ae2cdd -->
+- [ ] [`ios/Introduction.swift`](ios/Introduction.swift) · AI-generated <!-- 37e89505c49c5b9558418551a17bf255a2f92b81 -->
+- [ ] [`ios/Mobile.xcconfig`](ios/Mobile.xcconfig) · AI-generated <!-- 78308f787c77687c3ce763828e16f808ab5ec681 -->
+- [ ] [`ios/MobileSession.swift`](ios/MobileSession.swift) · AI-generated <!-- d746c9d94e37d2e3c67fc6cc55518e6fa6285325 -->
 - [ ] [`ios/PanelActions.swift`](ios/PanelActions.swift) · AI-generated <!-- bef7b1a4e29be19b17edf0e22f0189680ebc5430 -->
 - [ ] [`ios/PrivacyInfo.xcprivacy`](ios/PrivacyInfo.xcprivacy) · AI-generated <!-- e087ecdefaa8c3f4d99dcb53831f0d4565cba9af -->
 - [ ] [`ios/TerminalTranscript.swift`](ios/TerminalTranscript.swift) · AI-generated <!-- ec4c61866c8a54984641301a24432fa592e08114 -->
-- [ ] [`ios/Terminals.swift`](ios/Terminals.swift) · AI-generated <!-- 2ebc311faafbbd54f5d69018d067f50b545c6b12 -->
-- [ ] [`ios/YAMMobile.swift`](ios/YAMMobile.swift) · AI-generated <!-- 865421dacf5f6e37f73d8bcb29adb8895b3eae0b -->
+- [ ] [`ios/Terminals.swift`](ios/Terminals.swift) · AI-generated <!-- 027655fc4424b0c3457e2e970c1ba83fda581352 -->
+- [ ] [`ios/YAMMobile.swift`](ios/YAMMobile.swift) · AI-generated <!-- d02594ec7d8e7ca31f051c6248d9ebe2e0e49abb -->
 
 ### ios/Assets.xcassets/
 
@@ -396,13 +397,14 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`mac/EmbeddedWindow.swift`](mac/EmbeddedWindow.swift) · AI-generated <!-- 41c7addf1630a78e842acf36de097997fbe9ee78 -->
 - [ ] [`mac/Info.plist`](mac/Info.plist) · AI-generated <!-- 15deb45498c23d4a1d08221fb15d66dd1097fece -->
 - [ ] [`mac/Machines.swift`](mac/Machines.swift) · AI-generated <!-- 887cdfbe7c434f7f3324d3b1afb75304f1defd1c -->
-- [ ] [`mac/Mobile.swift`](mac/Mobile.swift) · AI-generated <!-- c246f22f45648eabcb7d5a224315baf086352c54 -->
+- [ ] [`mac/Mobile.swift`](mac/Mobile.swift) · AI-generated <!-- e96ac220eaa30890c7a41d7648f987a317cf4e7c -->
+- [ ] [`mac/MobileBookmark.swift`](mac/MobileBookmark.swift) · AI-generated <!-- 843e7e197e300435eed0041f8d1b0844df7b5de2 -->
 - [ ] [`mac/MobilePreview.swift`](mac/MobilePreview.swift) · AI-generated <!-- f822bf29d4c3d2a3c5fca3f891e0765833b6dddb -->
-- [ ] [`mac/MobileServer.swift`](mac/MobileServer.swift) · AI-generated <!-- e928da173c268aaf566b5e3c9565b6b22c6e9aba -->
+- [ ] [`mac/MobileServer.swift`](mac/MobileServer.swift) · AI-generated <!-- 23e3a77571867d025b8c5d00d5c084314f61336c -->
 - [ ] [`mac/Neovim.swift`](mac/Neovim.swift) · AI-generated <!-- 8492128be28004c770a25ecd496ec26b77b78e80 -->
 - [ ] [`mac/Onboarding.swift`](mac/Onboarding.swift) · AI-generated <!-- 58f0d4f4b4ca49a235ca5b9e685d80feb5fed9b9 -->
 - [ ] [`mac/PanelSelector.swift`](mac/PanelSelector.swift) · AI-generated <!-- 20387839052c1c52a2f1dff2ed634665226627a7 -->
-- [ ] [`mac/Panes.swift`](mac/Panes.swift) · AI-generated <!-- 48a0e33a65f53a391ab2c2f49ea13993c0ae34c5 -->
+- [ ] [`mac/Panes.swift`](mac/Panes.swift) · AI-generated <!-- 8346369639f03799f1afb9ddb2334d4d2de5bc05 -->
 - [ ] [`mac/Patch.swift`](mac/Patch.swift) · AI-generated <!-- 042c8a6ec25adede898918dca42d4fc6af0e0801 -->
 - [ ] [`mac/PatchView.swift`](mac/PatchView.swift) · AI-generated <!-- 22a498d1ab928a2d180bd6f6111a62bb6781cfd8 -->
 - [ ] [`mac/Permissions.swift`](mac/Permissions.swift) · AI-generated <!-- 3eeb23b37c86dff01dd2f0c9ded7a8770040e4d4 -->
@@ -415,11 +417,11 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`mac/Review.swift`](mac/Review.swift) · AI-generated <!-- e5df2bb1651cc2fb08972993c909fb4fbc3ab617 -->
 - [ ] [`mac/ReviewComments.swift`](mac/ReviewComments.swift) · AI-generated <!-- 6825c6ce0a175811e36cbc6432820eb847c15d97 -->
 - [ ] [`mac/Scene.swift`](mac/Scene.swift) · AI-generated <!-- f2ed9b01f4da3af5775ec5dc7c92cee5c6b3196c -->
-- [ ] [`mac/Settings.swift`](mac/Settings.swift) · AI-generated <!-- f558024be510384f6126fdf9e6bb3a95e02c50ef -->
+- [ ] [`mac/Settings.swift`](mac/Settings.swift) · AI-generated <!-- 6dacefa3e04449caccc5023d244539a875b7fecf -->
 - [ ] [`mac/SourceLease.swift`](mac/SourceLease.swift) · AI-generated <!-- ea45e0b825f33243ee6d5585adec84cc9ec929c2 -->
 - [ ] [`mac/SourceView.swift`](mac/SourceView.swift) · AI-generated <!-- 4a80a5d6dda2615b597a7e25389272b94f3a8ffb -->
-- [ ] [`mac/Terminal.swift`](mac/Terminal.swift) · AI-generated <!-- 66fef438d23d4d0e82ccd403db4ace94565d18f0 -->
-- [ ] [`mac/TerminalImages.swift`](mac/TerminalImages.swift) · AI-generated <!-- b8142970d9e5b52bbfe938ddbb1ba671700a0372 -->
+- [ ] [`mac/Terminal.swift`](mac/Terminal.swift) · AI-generated <!-- cd1056e1e0648e9cafb999106b40ce798f108419 -->
+- [ ] [`mac/TerminalImages.swift`](mac/TerminalImages.swift) · AI-generated <!-- 9acb2f8c42bce6d0207a6d479cc0fcb10323bb18 -->
 - [ ] [`mac/Theme.swift`](mac/Theme.swift) · AI-generated <!-- 90f86f1dc04327cfb37cb53e9e0d71096146728c -->
 - [ ] [`mac/ThemeCatalog.swift`](mac/ThemeCatalog.swift) · AI-generated <!-- 30440db7ec7ddfc810ae9cb8de064bc8c3256e34 -->
 - [ ] [`mac/ThemeRunner.swift`](mac/ThemeRunner.swift) · AI-generated <!-- 522c6a09622c7365e9522a1a4e014a8497759b87 -->
@@ -433,7 +435,7 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`mac/WindowPlacement.swift`](mac/WindowPlacement.swift) · AI-generated <!-- 1c64301b28a33e3c862047238aa06ed22660bdec -->
 - [ ] [`mac/WindowProjection.swift`](mac/WindowProjection.swift) · AI-generated <!-- 4edcc00cc97b006f6a6c2ba07e506c883eb8020e -->
 - [ ] [`mac/WindowSources.swift`](mac/WindowSources.swift) · AI-generated <!-- 3a144827a365e33104692751cace55740d9fd588 -->
-- [ ] [`mac/Workspace.swift`](mac/Workspace.swift) · AI-generated <!-- 4d717aebba5724dbdf01b68ab15ab6f5af2a02cd -->
+- [ ] [`mac/Workspace.swift`](mac/Workspace.swift) · AI-generated <!-- 8dfae932128bd4a3d9134df59efa7010e1ed84a1 -->
 - [ ] [`mac/WorkspaceView.swift`](mac/WorkspaceView.swift) · AI-generated <!-- 02e4385b990d2ce3f109a20e82f210f8d9cc2a2f -->
 - [ ] [`mac/YAM.entitlements`](mac/YAM.entitlements) · AI-generated <!-- cffd6379ced83e702edc105686b40026d35cd73e -->
 - [ ] [`mac/main.swift`](mac/main.swift) · AI-generated <!-- 8e8dc5d8797c35533b4173026fa70af70138bcf9 -->
@@ -462,6 +464,7 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`scripts/bundle.sh`](scripts/bundle.sh) · AI-generated <!-- 9010f51d0474eefd0f4edfa582bf94f0346c4896 -->
 - [ ] [`scripts/check-agents.sh`](scripts/check-agents.sh) · AI-generated <!-- 59d8b6ddec416d30aa78ffb3b393a69154b2fe1f -->
 - [ ] [`scripts/check-duo.sh`](scripts/check-duo.sh) · AI-generated <!-- 41acd4762219a62b5247e2ff93b7f61dd2fd726a -->
+- [ ] [`scripts/check-mobile-store.sh`](scripts/check-mobile-store.sh) · AI-generated <!-- 92dbd03ffc573d4dd3c93ebf9d0469c8388afdf2 -->
 - [ ] [`scripts/check.sh`](scripts/check.sh) · AI-generated <!-- 805b95d0163098218acfc568c38a7063e3117c91 -->
 - [ ] [`scripts/fetch.sh`](scripts/fetch.sh) · AI-generated <!-- 655c5bd87335e57ebf5e51f6e392513109c1cbd7 -->
 - [ ] [`scripts/flame.py`](scripts/flame.py) · AI-generated <!-- 09094d6ac6947e6fea18e5940f2f0fa5a3fbac16 -->
@@ -475,7 +478,7 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 
 ### shared/
 
-- [ ] [`shared/MobileLink.swift`](shared/MobileLink.swift) · AI-generated <!-- b60c7aa768df18639cf1aeb62ec136f5bc02d5be -->
+- [ ] [`shared/MobileLink.swift`](shared/MobileLink.swift) · AI-generated <!-- 6b6715478bb39d1accf28c7074f2507ee438f992 -->
 - [ ] [`shared/Palette.swift`](shared/Palette.swift) · AI-generated <!-- ead3f48f6fa243d583b742457cdab8e075c8bbae -->
 - [ ] [`shared/ProjectMark.swift`](shared/ProjectMark.swift) · AI-generated <!-- 9982c505a1533e3840c29f04921325484a0197db -->
 
@@ -494,11 +497,11 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`tests/ChromeGroupTests.swift`](tests/ChromeGroupTests.swift) · AI-generated <!-- 74f75e63c451ef5fa5786a87034bdd4dfb245721 -->
 - [ ] [`tests/CodeNavigationTests.swift`](tests/CodeNavigationTests.swift) · AI-generated <!-- a9dbf43e3c61a1f9bebcada783e632ff63f20ce2 -->
 - [ ] [`tests/InputProbe.swift`](tests/InputProbe.swift) · AI-generated <!-- 1cb37d68ccbbf5130574de2e268c06ec6e1f2d99 -->
-- [ ] [`tests/MobileLinkTests.swift`](tests/MobileLinkTests.swift) · AI-generated <!-- 3ab0a1f0589f8dc45839bb36b447c34e9f4235b1 -->
+- [ ] [`tests/MobileLinkTests.swift`](tests/MobileLinkTests.swift) · AI-generated <!-- c565addeff35d391598423a56f7c773dc3680e1b -->
 - [ ] [`tests/MobileUIHost.swift`](tests/MobileUIHost.swift) · AI-generated <!-- dfb858a045e416f2f628596106537540bc55beba -->
-- [ ] [`tests/MobileUITests.swift`](tests/MobileUITests.swift) · AI-generated <!-- 460112afc877b91ad1bc0d380f6c629f30d9c53d -->
+- [ ] [`tests/MobileUITests.swift`](tests/MobileUITests.swift) · AI-generated <!-- 6cb5b940bdbecd7dd8be7c5671c05a89289d56d5 -->
 - [ ] [`tests/PatchTests.swift`](tests/PatchTests.swift) · AI-generated <!-- 6c37466b6f51a3a957cd5ca78cbdb7148e555419 -->
-- [ ] [`tests/TerminalImagesTests.swift`](tests/TerminalImagesTests.swift) · AI-generated <!-- b25a6c69da76bb618ed27a31898293b2a1049a00 -->
+- [ ] [`tests/TerminalImagesTests.swift`](tests/TerminalImagesTests.swift) · AI-generated <!-- fff5e2cc99e4f41f610a8320988eafc1af3cdfa0 -->
 - [ ] [`tests/ThemeValidation.swift`](tests/ThemeValidation.swift) · AI-generated <!-- 20c63346d3a0b7157411b3e2b78f0a15cd9d82eb -->
 - [ ] [`tests/UpdateProbe.swift`](tests/UpdateProbe.swift) · AI-generated <!-- 871d97c43565d3f4704e4c2779f52397658eb774 -->
 - [ ] [`tests/VimTests.swift`](tests/VimTests.swift) · AI-generated <!-- e3c99182181d27e18c7e742822fd2abc2d138acf -->
@@ -516,7 +519,7 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`tests/preview.py`](tests/preview.py) · AI-generated <!-- 39ed924a8413e3a274c958248e16f06d8e055ce2 -->
 - [ ] [`tests/project.py`](tests/project.py) · AI-generated <!-- faf35d3fad65cefed003e9367fd773ae1a812237 -->
 - [ ] [`tests/recovery.py`](tests/recovery.py) · AI-generated <!-- 0c82efd2455dd945057ff01813a6177050e4a678 -->
-- [ ] [`tests/sessions.py`](tests/sessions.py) · AI-generated <!-- bff15c00228ee020007bc857e29843e13557d548 -->
+- [ ] [`tests/sessions.py`](tests/sessions.py) · AI-generated <!-- e55db85f882a67ae7662116404a72ba0e1cd4b26 -->
 - [ ] [`tests/terminal_focus.py`](tests/terminal_focus.py) · AI-generated <!-- f7fa4d249a695dc7b53529486c3d4ee0d2cb7c99 -->
 - [ ] [`tests/themes.py`](tests/themes.py) · AI-generated <!-- 3a34932ca96493dcebdd1060704054a83c2167fd -->
 - [ ] [`tests/updates.py`](tests/updates.py) · AI-generated <!-- 1a25e808dadd943e2f8de41ed52e54123075b8c9 -->

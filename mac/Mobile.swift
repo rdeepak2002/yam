@@ -17,8 +17,73 @@ extension Node {
 @MainActor @Observable
 final class MobileSharing {
     let server = MobileServer()
-    var access = MobileAccess()
-    var network = SharingNetwork.available().first ?? .simulator
+    @ObservationIgnored private weak var host: Workspace?
+    @ObservationIgnored private var retry: Task<Void, Never>?
+    private(set) var notice: String?
+    private(set) var waitingForNetwork = false
+    var access = MobileAccess() {
+        didSet {
+            guard oldValue != access, host?.settings.mobileBookmark != nil,
+                  let invitation = server.invitation else { return }
+            remember(invitation)
+        }
+    }
+
+    private func forget() {
+        guard let host, let id = host.settings.mobileBookmark else { return }
+        host.settings.mobileBookmark = nil
+        if !MobileBookmark.remove(id) {
+            notice = "Couldn’t remove this pairing from Keychain. This Mac will no longer use it."
+        }
+    }
+
+    private func remember(_ invite: Pairing) {
+        guard let host, host.settings.resumeSharing != false, invite.address != "127.0.0.1" else { return }
+        let id = host.settings.mobileBookmark ?? UUID()
+        guard MobileBookmark.save(id, invite, access) else {
+            forget()
+            notice = "Couldn’t save this pairing to Keychain. Sharing will end when YAM quits."
+            return
+        }
+        notice = nil
+        if host.settings.mobileBookmark != id { host.settings.mobileBookmark = id }
+    }
+
+    func setResume(_ enabled: Bool) {
+        host?.settings.resumeSharing = enabled
+        if enabled, let invitation = server.invitation { remember(invitation) }
+        else { forget() }
+    }
+
+    func restore(workspace: Workspace) {
+        host = workspace
+        guard workspace.settings.resumeSharing != false, let id = workspace.settings.mobileBookmark else { return }
+        guard let (invite, saved) = MobileBookmark.load(id) else {
+            notice = "Can’t read the saved pairing. Unlock your keychain or start a new pairing."
+            return
+        }
+        access = saved
+        waitForNetwork(invite)
+    }
+
+    private func waitForNetwork(_ invite: Pairing) {
+        guard let host, host.settings.mobileBookmark != nil else { return }
+        if let selected = SharingNetwork.available().first(where: { $0.address == invite.address && $0.kind != .simulator }) {
+            waitingForNetwork = false
+            network = selected
+            start(invite.address, workspace: host, resume: invite)
+        } else {
+            waitingForNetwork = true
+            notice = invite.isVPN
+                ? "Waiting for the saved VPN address. Open Tailscale and connect, or stop sharing to switch networks."
+                : "Waiting for the saved Wi-Fi address. Rejoin that network or stop sharing to pair again."
+            retry = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(4)) } catch { return }
+                self?.waitForNetwork(invite)
+            }
+        }
+    }
+    var network = SharingNetwork.choices().first ?? .simulator
     @ObservationIgnored var reviewText = [String: String]()
     private var typing = Set<String>()
     @ObservationIgnored private var history = [String: ProjectService]()
@@ -39,19 +104,29 @@ final class MobileSharing {
 
     func retain(_ ids: Set<String>) {
         access.retain(ids)
-        if server.running && access.subset?.isEmpty == true { stop() }
+        if (server.running || waitingForNetwork) && access.subset?.isEmpty == true { stop() }
     }
 
-    func stop() {
+    func stop(quitting: Bool = false) {
+        retry?.cancel()
+        retry = nil
+        waitingForNetwork = false
+        notice = nil
+        if !quitting { forget() }
         server.stop()
         historyExpiry.values.forEach { $0.cancel() }
         historyExpiry.removeAll()
         history.removeAll()
     }
 
-    func start(_ address: String, workspace: Workspace) {
+    func start(_ address: String, workspace: Workspace, resume: Pairing? = nil) {
         guard access.subset?.isEmpty != true else { return }
-        server.start(address: address) { [weak self, weak workspace] request in
+        host = workspace
+        notice = nil
+        if resume == nil { forget() }
+        server.start(address: address, resume: resume, ready: { [weak self] invite in
+            self?.remember(invite)
+        }) { [weak self, weak workspace] request in
             guard let self, let workspace else { return MobileReply(error: "Sharing ended.") }
             return await self.answer(request, workspace)
         }
@@ -272,11 +347,14 @@ private enum TailscaleInstall {
         return paths.contains(where: FileManager.default.isExecutableFile(atPath:)) ? .commandLine : .unknown
     }
 
-    var status: String {
+    func status(_ networks: [SharingNetwork]) -> String {
+        if networks.contains(where: { $0.kind == .tailnet }) {
+            return "VPN address available. Verify it against the address in Tailscale."
+        }
         switch self {
-        case .app: "Tailscale app detected on this Mac."
-        case .commandLine: "Tailscale command-line tool detected."
-        case .unknown: "No Tailscale installation detected. Local sharing works without it."
+        case .app: return "Tailscale is installed but no VPN address is active. Open Tailscale, sign in and connect."
+        case .commandLine: return "Tailscale CLI found. Start the service and connect to your tailnet, then refresh."
+        case .unknown: return "Tailscale wasn’t found. Install it for remote access or use local Wi-Fi."
         }
     }
 }
@@ -284,7 +362,7 @@ private enum TailscaleInstall {
 struct MobilePreferences: View {
     @ObservedObject var workspace: Workspace
     @Bindable var sharing: MobileSharing
-    @State private var networks = SharingNetwork.available()
+    @State private var networks = SharingNetwork.choices()
     @State private var installation = TailscaleInstall.detect()
     @State private var reveal = false
     private var server: MobileServer { sharing.server }
@@ -295,23 +373,31 @@ struct MobilePreferences: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label("YAM Mobile", systemImage: "iphone").fontWeight(.semibold)
-            if server.running {
+            if let notice = sharing.notice { Text(notice).foregroundStyle(Ink.amber) }
+            if let error = server.error { Text(error).foregroundStyle(.red) }
+            if sharing.waitingForNetwork || server.running {
                 HStack {
                     if let invite = server.invitation {
                         let selected = networks.first { $0.address == invite.address }
                         Text("\(server.paired) connected · \(selected?.label ?? invite.address):\(String(invite.port))")
-                    } else { Text("Starting…") }
+                    } else { Text(sharing.waitingForNetwork ? "Waiting for network" : "Starting…") }
                     Spacer()
                     Button("Stop Sharing", role: .destructive) { sharing.stop(); reveal = false }
                 }
                 if let invite = server.invitation {
                     if invite.isVPN { vpnInstructions }
+                    if invite.address != "127.0.0.1" {
+                        Toggle("Resume sharing when YAM opens", isOn: Binding(
+                            get: { workspace.settings.resumeSharing != false }, set: { sharing.setResume($0) }))
+                        Text("Reuses this network, code and access settings. Stop Sharing revokes the code and disables automatic reconnect.")
+                            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
                     Button(reveal ? "Hide Pairing Code" : "Show Pairing Code") { reveal.toggle() }
                     if reveal {
                         HStack(spacing: 16) {
                             qr(invite.code)
                             VStack(alignment: .leading, spacing: 8) {
-                                Text("Scan in YAM Mobile on the selected network. Anyone with this code can access shared panels until you stop sharing or quit YAM.").fixedSize(horizontal: false, vertical: true)
+                                Text("Scan in YAM Mobile on the selected network. Anyone with this code can access shared panels while sharing is on. Stop Sharing revokes the code.").fixedSize(horizontal: false, vertical: true)
                                 Button("Copy Pairing Code") {
                                     let board = NSPasteboard.general
                                     board.clearContents()
@@ -330,22 +416,30 @@ struct MobilePreferences: View {
                 Text("Pair over an encrypted connection. Shared panels can show private data, including terminal output, web pages and open files.").fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Picker("Network", selection: $sharing.network) {
+                        if !networks.contains(sharing.network) {
+                            Text(networks.isEmpty ? "No network available" : "Choose a network")
+                                .tag(SharingNetwork.simulator)
+                        }
                         ForEach(networks, id: \.self) { item in Text(item.label).tag(item) }
-                    }
+                    }.disabled(networks.isEmpty)
                     Button {
-                        networks = SharingNetwork.available()
+                        networks = SharingNetwork.choices()
                         installation = TailscaleInstall.detect()
                         sharing.network = sharing.network.refreshed(in: networks)
                     } label: { Image(systemName: "arrow.clockwise") }
                         .help("Refresh Networks").accessibilityLabel("Refresh Networks")
                     Button("Start Sharing") { sharing.start(sharing.network.address, workspace: workspace) }
-                        .disabled(sharing.access.subset?.isEmpty == true)
+                        .disabled(sharing.access.subset?.isEmpty == true || !networks.contains(sharing.network))
                 }.onAppear {
-                    networks = SharingNetwork.available()
+                    networks = SharingNetwork.choices()
                     sharing.network = sharing.network.refreshed(in: networks)
                 }
+                if networks.isEmpty {
+                    Label("Connect this Mac to Wi-Fi or Tailscale to pair a phone.", systemImage: "info.circle")
+                        .font(.callout).fixedSize(horizontal: false, vertical: true)
+                }
                 HStack {
-                    Text(installation.status)
+                    Text(installation.status(networks)).fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     Link(destination: URL(string: "https://tailscale.com/docs/install")!) {
                         Label("Set up Tailscale", systemImage: "arrow.up.right.square")
@@ -360,7 +454,9 @@ struct MobilePreferences: View {
                     Text("For remote access, install and connect Tailscale on both your phone and Mac. Refresh this list and select the Mac’s Tailscale address.")
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
-                if let error = server.error { Text(error).foregroundStyle(.red) }
+                if workspace.settings.mobileBookmark != nil {
+                    Button("Forget Saved Pairing", role: .destructive) { sharing.stop() }
+                }
             }
             Toggle("Allow input and focus changes", isOn: $sharing.access.allowInput)
             if sharing.access.allowInput {
@@ -393,6 +489,17 @@ struct MobilePreferences: View {
                 }
             }
         }.padding(5).frame(maxWidth: .infinity, alignment: .leading)
+        .task {
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                let next = SharingNetwork.choices()
+                installation = TailscaleInstall.detect()
+                if networks != next {
+                    networks = next
+                    if !server.running { sharing.network = sharing.network.refreshed(in: next) }
+                }
+            }
+        }
     }
 
     private var vpnInstructions: some View {

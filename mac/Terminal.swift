@@ -303,7 +303,7 @@ final class TerminalView: NSView {
     @objc func copy(_ sender: Any?) { binding("copy_to_clipboard") }
     @objc func paste(_ sender: Any?) {
         let board = NSPasteboard.general
-        if board.availableType(from: [.fileURL] + TerminalImages.formats) != nil && acceptImages(board) { return }
+        if board.availableType(from: [.fileURL] + TerminalImages.formats) != nil && acceptAttachments(board) { return }
         if let surface, let text = board.string(forType: .string) {
             ghostty_surface_paste_text(surface, text, UInt(text.utf8.count))
         }
@@ -317,16 +317,19 @@ final class TerminalView: NSView {
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         let board = sender.draggingPasteboard
-        guard acceptImages(board) else { return false }
+        if !acceptAttachments(board) {
+            guard !ended, let surface, let text = board.string(forType: .string), !text.isEmpty else { return false }
+            ghostty_surface_paste_text(surface, text, UInt(text.utf8.count))
+        }
         window?.makeFirstResponder(self)
         return true
     }
 
-    private func acceptImages(_ board: NSPasteboard) -> Bool {
+    private func acceptAttachments(_ board: NSPasteboard) -> Bool {
         guard let workspace, let pane = workspace.state?.panes.first(where: { $0.id == id }),
               !ended, surface != nil, let connection = workspace.connections[id],
               ["ready", "controls"].contains(connection.phase) else {
-            workspace?.error = "Wait for the terminal to connect, then try the image again."
+            workspace?.error = "Wait for the terminal to connect, then try the paste again."
             return true
         }
         guard !transferring else {
@@ -353,7 +356,7 @@ final class TerminalView: NSView {
                     guard let self, error == nil, url.deletingLastPathComponent().standardizedFileURL.path == folder.standardizedFileURL.path else {
                         try? FileManager.default.removeItem(at: folder)
                         self?.transferring = false
-                        self?.workspace?.error = "Couldn’t read the dropped image. Try copying it instead."
+                        self?.workspace?.error = "Couldn’t read the dropped file. Try copying it instead."
                         return
                     }
                     self.deliver([.file(url)], to: machine, started: connection.started, temporary: folder)
@@ -365,7 +368,7 @@ final class TerminalView: NSView {
 
     private func deliver(_ sources: [TerminalImages.Source], to host: String, started: Date, temporary: URL? = nil) {
         transferring = true
-        let message = NSTextField(labelWithString: host == "local" ? "  Preparing image…  " : "  Sending to \(host)…  ")
+        let message = NSTextField(labelWithString: host == "local" ? "  Preparing files…  " : "  Sending to \(host)…  ")
         message.isBezeled = true
         message.bezelStyle = .roundedBezel
         message.sizeToFit()
@@ -385,7 +388,8 @@ final class TerminalView: NSView {
                       let surface = self.surface, !ghostty_surface_process_exited(surface) else { return }
                 switch result {
                 case .success(let paths):
-                    ghostty_surface_paste_text(surface, paths, UInt(paths.utf8.count))
+                    let text = paths + " "
+                    ghostty_surface_paste_text(surface, text, UInt(text.utf8.count))
                 case .failure(let error):
                     workspace.error = (error as? TerminalImages.Issue ?? .transfer).localizedDescription
                 }

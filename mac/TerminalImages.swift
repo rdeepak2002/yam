@@ -11,16 +11,16 @@ enum TerminalImages {
         case bytes(Data)
     }
     enum Issue: String, LocalizedError {
-        case format = "Choose a readable image file or copy a screenshot."
-        case size = "Send up to 16 images and 32 MB at a time."
-        case transfer = "Couldn’t deliver the image. Check the terminal connection and available disk space, then retry."
+        case format = "Choose a regular file or copy a screenshot."
+        case size = "Send up to 16 files and 32 MB at a time."
+        case transfer = "Couldn’t deliver the file. Check the terminal connection and available disk space, then retry."
         var errorDescription: String? { rawValue }
     }
 
     static let maxBytes = 32 * 1024 * 1024
     static let formats = [UTType.png, .jpeg, .gif, .webP, .heic, .tiff].map { NSPasteboard.PasteboardType($0.identifier) }
     @MainActor static var dragTypes: [NSPasteboard.PasteboardType] {
-        [.fileURL] + formats + NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) }
+        [.fileURL, .string] + formats + NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) }
     }
 
     @MainActor static func sources(_ board: NSPasteboard) throws -> [Source] {
@@ -64,6 +64,12 @@ enum TerminalImages {
             let file = try FileHandle(forReadingFrom: url)
             defer { try? file.close() }
             bytes = try file.read(upToCount: limit + 1) ?? Data()
+            guard bytes.count <= limit else { throw Issue.size }
+            let ext = url.pathExtension.lowercased()
+            if UTType(filenameExtension: ext)?.conforms(to: .image) != true {
+                let suffix = ext.isEmpty ? "bin" : ext
+                return try prepare(.document(bytes, suffix), limit: limit)
+            }
         }
         guard bytes.count <= limit else { throw Issue.size }
         guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),

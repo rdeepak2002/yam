@@ -3,7 +3,7 @@ import Foundation
 @preconcurrency import Network
 import Security
 
-/// A session belongs to the running desktop. The QR code is a bearer
+/// The Mac can remember the pairing in its keychain. The QR code is a bearer
 /// credential and must never be sent to a logger, a WebView or a URL handler.
 struct Pairing: Sendable {
     let address: String
@@ -14,6 +14,36 @@ struct Pairing: Sendable {
         guard let ip = IPv4Address(address)?.rawValue else { return false }
         return ip[0] == 100 && (64...127).contains(ip[1])
     }
+
+    var isPrivateLAN: Bool {
+        guard let ip = IPv4Address(address)?.rawValue else { return false }
+        return ip[0] == 10 || (ip[0] == 192 && ip[1] == 168)
+            || (ip[0] == 172 && (16...31).contains(ip[1]))
+    }
+
+    #if YAM_APP_STORE
+    // Recheck the directly connected subnet on every reconnect, including
+    // saved credentials from development builds. Exclude tunnel interfaces.
+    var onLocalWiFi: Bool {
+        guard isPrivateLAN, let dest = IPv4Address(address)?.rawValue else { return false }
+        let target = dest.withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) }
+        var head: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&head) == 0 else { return false }
+        defer { freeifaddrs(head) }
+        var current = head
+        while let interface = current?.pointee {
+            current = interface.ifa_next
+            guard interface.ifa_flags & UInt32(IFF_UP) != 0,
+                  String(cString: interface.ifa_name).hasPrefix("en"),
+                  let addr = interface.ifa_addr, addr.pointee.sa_family == AF_INET,
+                  let netmask = interface.ifa_netmask else { continue }
+            let local = addr.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr.s_addr }
+            let mask = netmask.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr.s_addr }
+            if mask != 0 && local != target && (target & mask) == (local & mask) { return true }
+        }
+        return false
+    }
+    #endif
 
     static func newSecret() -> Data {
         SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
@@ -60,7 +90,11 @@ struct Pairing: Sendable {
     }
 
     func connect() -> NWConnection {
-        NWConnection(host: .init(address), port: .init(rawValue: port)!, using: Self.parameters(secret: secret))
+        let parameters = Self.parameters(secret: secret)
+        #if YAM_APP_STORE
+        parameters.requiredInterfaceType = .wifi
+        #endif
+        return NWConnection(host: .init(address), port: .init(rawValue: port)!, using: parameters)
     }
 }
 

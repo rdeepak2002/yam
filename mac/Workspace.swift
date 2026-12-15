@@ -540,6 +540,7 @@ final class Workspace: ObservableObject {
         if connections.keys.contains(where: { !ids.contains($0) }) {
             connections = connections.filter { ids.contains($0.key) }
         }
+        if initialLoad { mobile.restore(workspace: self) }
         mobile.retain(Set(panes.filter(\.shareable).map(\.id)))
         if selectorChoices.keys.contains(where: { !ids.contains($0) }) {
             selectorChoices = selectorChoices.filter { ids.contains($0.key) }
@@ -774,7 +775,7 @@ final class Workspace: ObservableObject {
         guard !stopping else { return }
         stopping = true
         guard state != nil || process.isRunning else { return }
-        mobile.stop()
+        mobile.stop(quitting: true)
         themeRunner.stop()
         saveLayoutTask?.cancel()
         saveLayout()

@@ -30,11 +30,14 @@ struct NativePane: NSViewRepresentable {
 struct MachineLabel: View {
     let node: Node
     var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: node.machine == "local" ? "laptopcomputer" : "network")
-            Text(node.via.map { "Local → " + $0 } ?? (node.machine == "local" ? "Local" : node.machine))
-                .lineLimit(1).truncationMode(.middle)
-        }.font(Ink.font(11)).foregroundStyle(Ink.muted).layoutPriority(1)
+        let label = node.via.map { "Local → " + $0 } ?? (node.machine == "local" ? "Local" : node.machine)
+        let icon = Image(systemName: node.machine == "local" ? "laptopcomputer" : "network")
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 4) { icon; Text(label) }.fixedSize()
+            icon
+        }
+        .font(Ink.font(11)).foregroundStyle(Ink.muted).help(label)
+        .accessibilityElement(children: .ignore).accessibilityLabel(label)
     }
 }
 
@@ -113,9 +116,15 @@ struct Pane: View {
                 MachineLabel(node: node)
                 if compact {
                     DetachButton(node: node, workspace: workspace)
-                    if node.isTerminal { HStack(spacing: 2) { TerminalTools(workspace: workspace, node: node) } }
+                    if node.isTerminal && width >= 240 { HStack(spacing: 2) { TerminalTools(workspace: workspace, node: node) } }
                     if workspace.settings.embedded(node) && workspace.settings.allowed(node) { InputMenu(id: node.id, workspace: workspace) }
                     Menu {
+                        if node.isTerminal && width < 240 {
+                            ForEach([PanelOption.browser, .editor, .review], id: \.self) { option in
+                                Button("Switch to \(option.title)") { workspace.selectPanel(option, in: node) }
+                            }
+                            Divider()
+                        }
                         Button("Split Right") { workspace.create("split", from: node.id) }
                         Button("Split Down") { workspace.create("down", from: node.id) }
                         Button("Zoom Pane") { workspace.focus(node.id); workspace.zoom = node.id }

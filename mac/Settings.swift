@@ -14,6 +14,8 @@ struct WorkspaceLayout: Codable, Equatable {
 }
 
 struct Settings: Codable {
+    var mobileBookmark: UUID?
+    var resumeSharing: Bool?
     var confirmSpaceClose: Bool?
     var confirmClose: Bool?
     var agentArguments: [String: String]?
@@ -353,17 +355,19 @@ struct InputMenu: View {
     @ObservedObject var workspace: Workspace
     var body: some View {
         let forwards = workspace.settings.forwardsKeys(id)
+        let source = workspace.state?.panes.first(where: { $0.id == id })?.appSource ?? workspace.settings.browsers?[id]?.source
+        let app = source?.application ?? "App"
         Menu {
             Picker("Keyboard shortcuts", selection: Binding(
                 get: { workspace.settings.overrides[id] },
                 set: { workspace.settings.overrides[id] = $0 }
             )) {
-                Text("Use default (\(workspace.settings.appShortcuts ? "App" : "YAM"))").tag(Bool?.none)
-                Text("Send shortcuts to app").tag(true as Bool?)
-                Text("Use YAM shortcuts").tag(false as Bool?)
+                Text("Follow Settings (currently \(workspace.settings.appShortcuts ? app : "YAM"))").tag(Bool?.none)
+                Text("Always use \(app) shortcuts").tag(true as Bool?)
+                Text("Always use YAM shortcuts").tag(false as Bool?)
             }.pickerStyle(.inline)
             Divider()
-            if let source = workspace.state?.panes.first(where: { $0.id == id })?.appSource ?? workspace.settings.browsers?[id]?.source {
+            if let source {
                 Toggle("Native focus for \(source.application)", isOn: Binding(
                     get: { workspace.settings.needsFocus(source) },
                     set: { value in

@@ -181,13 +181,14 @@ def check_images(machine, pane, host):
     assert paste([header], data, "wrong-machine").returncode
     assert paste([header, header], data + data[:12]).returncode
     assert paste([dict(header, sha256="0" * 64)], data).returncode
-    result = paste([header, header], data * 2)
+    assert paste([dict(header, ext="../txt")], data).returncode
+    result = paste([header, dict(header, ext="swift")], data * 2)
     assert not result.returncode, result.stderr
     first, second = json.loads(result.stdout)
     inspect = """
 import hashlib, pathlib, sys
 first, second = map(pathlib.Path, sys.argv[1:3])
-assert first != second and first.parent == second.parent
+assert first.suffix == ".png" and second.suffix == ".swift" and first.parent == second.parent
 assert list(first.parent.parent.glob('paste-*')) == [first.parent]
 assert first.parent.stat().st_mode & 0o777 == 0o700
 for path in (first, second):

@@ -37,6 +37,8 @@ final class MobileUITests: XCTestCase {
         }
         XCTAssertLessThanOrEqual(text.frame.maxY, sheet.frame.maxY)
         done.tap()
+        XCTAssertTrue(app.buttons["panel.alert"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Dismiss banner"].exists)
 
         // The preview is beside the terminal. Send to the selected agent and
         // wait for the host's acknowledgement before testing a reconnect.
@@ -83,6 +85,18 @@ final class MobileUITests: XCTestCase {
         app.terminate()
         app.launch()
         XCTAssertTrue(welcome.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Skip"].exists)
+        let connect = app.buttons["Connect to a Mac"]
+        XCTAssertTrue(connect.exists)
+        capture("Welcome", app)
+        connect.tap()
+        XCTAssertTrue(app.staticTexts["Pair your Mac"].waitForExistence(timeout: 5))
+        capture("Pairing", app)
+    }
+
+    @MainActor private func capture(_ name: String, _ app: XCUIApplication) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
     }
 }

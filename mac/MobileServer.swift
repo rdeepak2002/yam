@@ -38,6 +38,13 @@ struct SharingNetwork: Hashable {
         available.contains(self) ? self : .simulator
     }
 
+    // Loopback remains available to the automated host and protocol tests.
+    // A real phone cannot use a code addressed to this Mac’s simulator.
+    static func choices(from networks: [Self] = available(),
+                        environment: [String: String] = ProcessInfo.processInfo.environment) -> [Self] {
+        networks.filter { $0.kind != .simulator || environment["YAM_SHOW_IOS_SIMULATOR"] == "1" }
+    }
+
     static func available() -> [SharingNetwork] {
         var head: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&head) == 0 else { return [.simulator] }
@@ -63,7 +70,7 @@ struct SharingNetwork: Hashable {
 
 /// All follows new panels. Switching to a subset freezes membership so a
 /// later split can't unexpectedly become visible to an existing pairing.
-struct MobileAccess {
+struct MobileAccess: Codable, Equatable {
     private(set) var subset: Set<String>?
     var allowInput = true
     var all: Bool { subset == nil }
@@ -177,23 +184,31 @@ private struct ReplyBudget {
 @MainActor @Observable
 final class MobileServer {
     private var listener: NWListener?
+    private var rebind: Task<Void, Never>?
     private var clients = [UUID: MobileLink]()
     private var handshakes = [MobileLink]()
     var paired: Int { clients.count }
     private(set) var invitation: Pairing?
     private(set) var error: String?
-    var running: Bool { listener != nil }
+    var running: Bool { listener != nil || rebind != nil }
 
-    func start(address: String, reply: @escaping @MainActor (MobileRequest) async -> MobileReply) {
+    func start(address: String, resume: Pairing? = nil, retries: Int = 3, ready: (@MainActor (Pairing) -> Void)? = nil,
+               reply: @escaping @MainActor (MobileRequest) async -> MobileReply) {
         stop()
         guard SharingNetwork.available().contains(where: { $0.address == address }) else {
             error = "This network is no longer available. Refresh the list and choose a network."
             return
         }
         error = nil
-        let secret = Pairing.newSecret()
+        guard resume == nil || (resume?.address == address && resume?.port != 0 && resume?.secret.count == 32) else {
+            error = "The saved network does not match. Stop sharing and pair again."
+            return
+        }
+        let secret = resume?.secret ?? Pairing.newSecret()
         let parameters = Pairing.parameters(secret: secret)
-        parameters.requiredLocalEndpoint = .hostPort(host: .init(address), port: .any)
+        parameters.allowLocalEndpointReuse = true
+        parameters.requiredLocalEndpoint = .hostPort(host: .init(address),
+            port: resume.flatMap { NWEndpoint.Port(rawValue: $0.port) } ?? .any)
         do {
             let server = try NWListener(using: parameters)
             listener = server
@@ -203,10 +218,29 @@ final class MobileServer {
                     switch state {
                     case .ready:
                         guard let port = server.port else { self.stop(); return }
-                        self.invitation = Pairing(address: address, port: port.rawValue, secret: secret)
-                    case .failed(let reason), .waiting(let reason):
-                        self.error = reason.localizedDescription
+                        guard resume == nil || port.rawValue == resume?.port else {
+                            self.stop()
+                            self.error = "The saved port is unavailable. Stop sharing and pair again."
+                            return
+                        }
+                        self.error = nil
+                        let invite = Pairing(address: address, port: port.rawValue, secret: secret)
+                        self.invitation = invite
+                        ready?(invite)
+                    case .waiting:
+                        self.error = "Waiting for the selected network. Check Wi-Fi or connect Tailscale."
+                    case .failed(.posix(.EADDRINUSE)) where resume != nil && retries > 0:
+                        // A rapid restart can race the previous listener's asynchronous cancellation.
+                        // Never choose another port or rotate the key behind a paired phone's back.
                         self.stop()
+                        self.rebind = Task { [weak self] in
+                            do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
+                            self?.start(address: address, resume: resume, retries: retries - 1,
+                                        ready: ready, reply: reply)
+                        }
+                    case .failed(let reason):
+                        self.stop()
+                        self.error = "Sharing couldn’t start on the selected network. \(reason.localizedDescription)"
                     default: break
                     }
                 }
@@ -252,6 +286,8 @@ final class MobileServer {
     }
 
     func stop() {
+        rebind?.cancel()
+        rebind = nil
         listener?.cancel()
         listener = nil
         invitation = nil

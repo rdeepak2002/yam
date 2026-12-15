@@ -6,6 +6,9 @@ The user has renamed the repository to `yam`. Keep the AI-generated disclosure f
 
 ## Acceptance checklist
 
+- [x] Mobile build 13 has one welcome screen, focused pairing instructions and seven-second dismissible alerts. Verified an iPad reset and reconnect, the alert sheet, the host receipt, and a separate LAN-only store compilation. Mac sharing can remember the original grant in Keychain after the initial setup. Stop Sharing still revokes access. Simulator-only sharing requires YAM_SHOW_IOS_SIMULATOR=1.
+- [x] Tested document and image transfer on SSH with a remote digest and cleanup. Recheck window resizing, permissions, hardware camera consent, Wi-Fi denial and VoiceOver on real devices before store distribution.
+
 - [x] Whisker Quest release 6 moves the scene into the panel column, below tabs. Verified the full-height sidebar, Galmuri9 and space art in the signed app. The theme adapter handles animated state badges and separates the victory label and chest.
 - [x] Tested selectable color scrollback, account-specific pairing guidance, silent TLS timeout, retry, input, mobile attachments and reset in the simulator and transport suites. Use `bash scripts/check-duo.sh path/to/YAMMobile.app` before any physical Duo install. Local Xcode 26 produces a letterboxed build even with both device families. Download the unsigned device artifact from the matching CI commit and sign locally with the personal development team.
 

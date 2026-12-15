@@ -175,6 +175,9 @@ final class MobileSession {
     init(credentials: any PairingStore = KeychainPairing()) {
         self.credentials = credentials
         pairing = credentials.load()
+        #if YAM_APP_STORE
+        if pairing?.isPrivateLAN == false { pairing = nil }
+        #endif
         #if DEBUG && targetEnvironment(simulator)
         // A simulator has no camera. Tests can supply a loopback-only QR payload
         // inside the app's private temporary directory instead of using a clipboard.
@@ -191,6 +194,17 @@ final class MobileSession {
             warning = "Scan a YAM code from Settings → Mobile or paste the full code."
             return
         }
+        #if YAM_APP_STORE
+        guard value.isPrivateLAN else {
+            warning = "Choose Local network on your own Mac, then scan its code on the same Wi-Fi."
+            return
+        }
+        #elseif os(iOS) && !targetEnvironment(simulator)
+        guard value.isPrivateLAN || value.isVPN else {
+            warning = "Choose Local network or Tailscale on the Mac and scan a new code."
+            return
+        }
+        #endif
         warning = nil
         if value.code != pairing?.code {
             selected = nil
@@ -285,6 +299,15 @@ final class MobileSession {
         worker = Task {
             var delay = 2
             while !Task.isCancelled {
+                #if YAM_APP_STORE
+                guard pairing.onLocalWiFi else {
+                    status = "Join your Mac’s Wi-Fi"
+                    connectionHint = "Use the Local network code from your own Mac on the same Wi-Fi network."
+                    retryIn = 3
+                    do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                    continue
+                }
+                #endif
                 let current = MobileLink(pairing.connect())
                 attempt += 1
                 retryIn = nil
