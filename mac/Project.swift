@@ -232,7 +232,7 @@ extension Workspace {
             error = "Enter a full path or a path beginning with ~/."
             return
         }
-        guard let pane = state?.panes.first(where: { $0.id == key.pane }) else { return }
+        guard let pane = state?.panes.first(where: { $0.id == key.pane }), pane.machine == key.host else { return }
         if purpose == .space {
             send(["--from", key.pane, "space-cwd", target])
         } else if purpose == .review {
@@ -286,11 +286,11 @@ extension Workspace {
             defer { if openingReview == key { openingReview = nil } }
             do {
                 let reply = try await ProjectService(key).request("root")
-                guard openingReview == key, state?.tab.root.leaves.contains(where: { $0.id == key.pane }) == true,
+                guard openingReview == key, state?.tab.root.leaves.contains(where: { $0.id == key.pane && $0.machine == key.host }) == true,
                       let directory = reply.repo else { return }
                 send(["--from", key.pane, pane.type == "selector" ? "choose" : "tab", "review", "--cwd", directory])
             } catch {
-                guard openingReview == key, state?.tab.root.leaves.contains(where: { $0.id == key.pane }) == true else { return }
+                guard openingReview == key, state?.tab.root.leaves.contains(where: { $0.id == key.pane && $0.machine == key.host }) == true else { return }
                 if (error as? ProjectError)?.outsideRepository == true {
                     openingReview = nil
                     openFolder(key, for: .review)

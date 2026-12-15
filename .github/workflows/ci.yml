@@ -108,6 +108,8 @@ jobs:
         run: bash scripts/build.sh release
       - name: Check terminal focus across panels and Mac windows
         run: python3 tests/terminal_focus.py dist/YAM.app
+      - name: Check machine selection and panel isolation
+        run: python3 tests/machine_selection.py dist/YAM.app
       - name: Capture an isolated panel and control its WebKit page through MCP
         if: "!cancelled() && steps.build.outcome == 'success'"
         run: python3 tests/panel_tools.py dist/YAM.app

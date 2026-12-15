@@ -18,14 +18,18 @@ enum AgentDiscovery {
 extension Workspace {
     var knownAgents: Set<String> { installedAgents.values.reduce(into: Set<String>()) { $0.formUnion($1) } }
 
-    func refreshAgents(on host: String) async {
+    @discardableResult
+    func refreshAgents(on host: String, in panel: Node? = nil) async -> Bool {
         if host == "local" {
             installedAgents[host] = AgentDiscovery.local()
-            return
+            return true
         }
-        guard let node = state?.panes.first(where: { $0.machine == host }) else { return }
+        guard let node = panel ?? state?.panes.first(where: { $0.machine == host }),
+              node.machine == host else { return false }
         let result = try? await ProjectService(ProjectKey(node)).request("agents")
-        if let agents = result?.agents, !Task.isCancelled { installedAgents[host] = Set(agents) }
+        guard !Task.isCancelled, let agents = result?.agents else { return false }
+        installedAgents[host] = Set(agents)
+        return true
     }
 }
 

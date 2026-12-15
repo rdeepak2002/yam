@@ -9,9 +9,10 @@ The user has renamed the repository to `yam`. Keep the AI-generated disclosure f
 ### Current requests and verification
 
 - [x] Re-recorded both films with a fully fitted Chrome preview of Kestrel, direct game prompt, one ship request and a livery follow-up. Verified the click targets, built-in browser title, separate theme labels, typed text, Duo transition, beam color and music-only audio. Both 117.5 s tracks decode at 1080p30. The model and game are prepared assets. Keep the staging disclosure in the transcript.
-- [ ] Verify orbit5 public media, posters and rewind in both appearances.
-- [ ] Explain multiple SSH machines per tab on site. Add a per-panel machine picker for local and saved SSH machines. Test folder isolation, errors, keyboard, multiple hosts and Hermes. Remove all disposable Hermes sessions and files.
-- [ ] Spend several hours on production review across Mac, iOS, Rust, transport, packaging and site. Track correctness, regressions, performance evidence and release risks. Keep the user’s active sessions safe. Check CI, installed versions and real-device status.
+- [x] Public site 3285c56 matches orbit5 local releases. Verified 206 ranges, rewind from 86 to 26.75 and theme changes without losing position. Opened the showcase in Chrome.
+- [x] Updated public SSH copy. Used the Mac picker on real Hermes and Local in a split, checked remote /tmp and local Darwin, keyboard, failed agent lookup, retry and narrow labels. Verified cleanup.
+- [ ] Finish picker integration tests, review mobile destinations, update both builds, check CI and publish verified changes.
+- [ ] Spend several hours on production review across Mac, iOS, Rust, transport, packaging and site. Track correctness, regressions, performance evidence and release risks. Keep the user’s active sessions safe. Check CI, installed versions and real-device status. Started 180-round, two-hour test of the isolated desktop at 01:20 Pacific on December 15. Check .build/review5/soak.log.
 
 - [x] Previous release. Published the two 117.47 s, 30 fps films at yam-site dcb651e. Used the orbit4 cache key. Opened the updated showcase in Chrome. Verified both public downloads, 206 byte ranges, rewind from 86 to 26.75 seconds, and playback position across theme changes. Compared the gallery, captions and posters byte for byte.
 - [x] Real keystrokes build each Claude and Codex prompt before submission. Keep two held desktop closeups and keep the follow-ups steady. The mobile request also types in. Both edits include a real Chrome image drag, app handoff, project tree, Git comment, theme changes, folded to unfolded Duo and pink beams before returning to the Mac. Checked preview frames and full decodes. Music only. The transcript records the editing choices.
@@ -30,7 +31,7 @@ The user has renamed the repository to `yam`. Keep the AI-generated disclosure f
 - [x] Published the Herdr-only comparison and both galleries in yam-site 3a966bb. Checked the mobile layout and the live Chrome tab. Public assets matched both local styles, posters, captions, movies and screenshots byte for byte. The editor shows its file tree. The startup cube is gone from the ship.
 - [x] Both films are 1:57 at 30 fps. Music only. Real YAM recordings with animated pointer, prompt closeups, Chrome copy and paste, prepared Blender stages, file tree, Git diff, refreshed battle, game footage and the Mac to folded Duo to unfolded Duo transition. Both decoded fully. Checked rounded corners and gameplay motion. Public servers returned HTTP 206 on both files. Verified seeking from 86 to 27 seconds and switching both ways at 27 seconds.
 
-- [ ] Physical Duo build 19 installation. Retried the verified development installer. No wired device was available and Xcode 26.6 could not mount the wireless developer image. The alternate wireless installer returned a mux error. Build 15 was the last confirmed USB install. Use dist/Install-YAM-Mobile.command on USB. Keep SDK 27.1 for Duo builds.
+- [x] Installed Mobile build 19 over USB on the physical Duo and verified by reading the installed version.
 
 - [x] Compared Herdr Desktop at 3b155aa71d89 (layout.rs, model.rs, defaults/AGENTS.md) and cmux at 31a9d927c3bb (Panel.swift, window companion and issues 13984 and 7521). The native-window row now gives direct answers. Checked inline link wrapping in light and dark at 320 and 390 pixels. Verified the live HTML and CSS match the deployment 90a6537.
 #### Earlier verification, superseded by the current requests above where applicable

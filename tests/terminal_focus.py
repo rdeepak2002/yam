@@ -16,6 +16,10 @@ def desktop(app, root, **settings):
     for key in ("YAM_PANE", "YAM_PRINT_WINDOW"):
         env.pop(key, None)
     root.mkdir(mode=0o700)
+    # Isolated UI tests must not advertise the test workspace or trigger
+    # macOS permission prompts over the WebKit/terminal window on clean Macs.
+    settings.setdefault("resumeSharing", False)
+    settings.setdefault("notifications", False)
     settings.setdefault("disabledPermissions", ["chrome", "screen", "accessibility"])
     (root / "settings.json").write_text(json.dumps(dict(
         onboardingComplete=True,

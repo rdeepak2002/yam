@@ -15,10 +15,84 @@ struct MachineProfile: Codable, Equatable, Identifiable {
         host.utf8.allSatisfy { byte in
             (48...57).contains(byte) || (65...90).contains(byte) || (97...122).contains(byte) ||
             ".-_@".utf8.contains(byte)
-        } && (directory == "~" || directory.hasPrefix("~/") || directory.hasPrefix("/"))
+        } && !directory.contains(where: { $0.isNewline || $0 == "\0" })
+        && (directory == "~" || directory.hasPrefix("~/") || directory.hasPrefix("/"))
     }
     var arguments: [String] { [kind, "--ssh", host, "--cwd", directory] }
     var caption: String { kind == "shell" ? "Terminal" : kind.capitalized }
+}
+
+struct PanelMachinePicker: View {
+    @ObservedObject var workspace: Workspace
+    let pane: Node
+    @State private var retry = 0
+    @State private var unavailable: String?
+
+    var body: some View {
+        let saved = (workspace.settings.machines ?? []).filter(\.valid)
+        let connected = Set((workspace.state?.panes ?? []).map(\.machine))
+            .subtracting(saved.map(\.host)).subtracting(["local"]).sorted()
+        let local = pane.machine == "local"
+        let profiles = saved.filter { $0.host == pane.machine }
+        let profile = profiles.first { $0.directory == pane.directory } ?? (profiles.count == 1 ? profiles[0] : nil)
+        let machine = ProjectKey(pane).label
+        Menu {
+            Button {
+                workspace.targetMachine("local", in: pane)
+            } label: {
+                Label("Local", systemImage: local ? "checkmark" : "laptopcomputer")
+            }
+            if !saved.isEmpty {
+                Section("Saved SSH connections") {
+                    ForEach(saved) { machine in
+                        Button {
+                            workspace.targetMachine(machine.host, directory: machine.directory, in: pane)
+                        } label: {
+                            let name = machine.name.isEmpty ? machine.host : "\(machine.name) (\(machine.host))"
+                            Label("\(name) · \(machine.directory)", systemImage: machine.id == profile?.id ? "checkmark" : "network")
+                        }
+                    }
+                }
+            }
+            if !connected.isEmpty {
+                Section("Other SSH hosts in use") {
+                    ForEach(connected, id: \.self) { host in
+                        Button { workspace.targetMachine(host, in: pane) } label: {
+                            Label(host, systemImage: host == pane.machine ? "checkmark" : "network")
+                        }
+                    }
+                }
+            }
+            Divider()
+            Button("Manage Machines…") { workspace.showSettings(.machines) }
+        } label: {
+            Label("Machine · \(machine)", systemImage: local ? "laptopcomputer" : "network")
+                .lineLimit(1).truncationMode(.middle)
+        }
+        .menuStyle(.borderlessButton)
+        .accessibilityLabel("Machine for this panel")
+        .accessibilityValue(ProjectKey(pane).label)
+        .help("Choose Local or an SSH machine for this panel")
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .task(id: Probe(project: ProjectKey(pane), retry: retry)) {
+            unavailable = nil
+            let found = await workspace.refreshAgents(on: pane.machine, in: pane)
+            if !Task.isCancelled && !found { unavailable = pane.machine }
+        }
+        if unavailable == pane.machine {
+            HStack {
+                Text("Couldn’t check remote agents. Check SSH and Python 3.")
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Retry") { retry += 1 }.buttonStyle(.link)
+            }
+            .font(.caption).foregroundStyle(Ink.muted).padding(.horizontal, 8)
+        }
+    }
+
+    private struct Probe: Equatable {
+        let project: ProjectKey
+        let retry: Int
+    }
 }
 
 struct MachinePreferences: View {

@@ -51,6 +51,13 @@ extension Workspace {
         }
     }
 
+    func targetMachine(_ host: String, directory: String? = nil, in pane: Node) {
+        guard pane.type == "selector" else { return }
+        if openingReview?.pane == pane.id { openingReview = nil }
+        selectorChoices[pane.id] = nil
+        send(["--from", pane.id, "target", host] + (directory.map { ["--cwd", $0] } ?? []))
+    }
+
     func selectPanel(_ option: PanelOption, in pane: Node) {
         switch option {
         case .review:
@@ -109,6 +116,7 @@ struct PanelSelector: View {
                         Spacer()
                         ToolButton("slider.horizontal.3", "Customize Panel Order") { workspace.showSettings(.panels) }
                     }.padding(.horizontal, 8)
+                    PanelMachinePicker(workspace: workspace, pane: pane)
                     HStack(spacing: 6) {
                         let directory = pane.machine == "local"
                             ? (pane.directory as NSString).abbreviatingWithTildeInPath : pane.directory
@@ -121,7 +129,8 @@ struct PanelSelector: View {
                     ForEach(Array(options.enumerated()), id: \.element) { index, option in
                         let selected = choice == option
                         let title = option == .window && !workspace.settings.access.chrome ? "Attach Window…" : option.title
-                        ActionRow(icon: option.icon, name: title, hint: (selected ? "↩   " : "") + PanelOption.hotKeys[index],
+                        let macOnly = pane.machine != "local" && (option == .window || option == .browser)
+                        ActionRow(icon: option.icon, name: macOnly ? title + " · Local" : title, hint: (selected ? "↩   " : "") + PanelOption.hotKeys[index],
                                   selected: selected, color: selected ? Ink.accent : Ink.muted) {
                             workspace.selectPanel(option, in: pane)
                         }.id(option)
@@ -132,7 +141,7 @@ struct PanelSelector: View {
                 }.padding(12).frame(maxWidth: 315).frame(maxWidth: .infinity)
             }.defaultScrollAnchor(.center, for: .alignment)
                 .onChange(of: choice) { proxy.scrollTo(choice) }
-        }.task(id: pane.machine) { await workspace.refreshAgents(on: pane.machine) }
+        }
         .font(.system(size: 13)).foregroundStyle(Ink.text).background(Ink.base)
     }
 }

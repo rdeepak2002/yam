@@ -561,6 +561,63 @@ mod tests {
     use crate::workspace::Kind;
 
     #[test]
+    fn machine_selection_is_pane_scoped_durable_and_never_retargets_a_session() -> Result<()> {
+        let folder = tempfile::tempdir()?;
+        let root = folder.path();
+        let mut state = initialize(root)?;
+        apply(root, &mut state, r#"["space-cwd","/local project"]"#)?;
+        apply(root, &mut state, r#"["split","selector"]"#)?;
+        let panel = state.selected().id.clone();
+        apply(root, &mut state, r#"["target","first","--cwd","~/one"]"#)?;
+        assert_eq!(state.selected().id, panel);
+        assert_eq!(state.selected().cwd, "~/one");
+        apply(root, &mut state, r#"["space-cwd","/pinned"]"#)?;
+        apply(root, &mut state, r#"["target","second"]"#)?;
+        assert_eq!(state.selected().cwd, "~");
+        apply(root, &mut state, r#"["target","second","--cwd","/other"]"#)?;
+        let mut state = load(root)?;
+        assert_eq!(state.selected().id, panel);
+        assert_eq!(state.selected().host, "second");
+        assert_eq!(state.selected().cwd, "/other");
+        for invalid in [
+            r#"["target","bad host"]"#,
+            r#"["target","--","-option"]"#,
+            r#"["target","first","--cwd","relative"]"#,
+            r#"["target","first","--cwd","/bad\nfolder"]"#,
+        ] {
+            assert!(apply(root, &mut state, invalid).is_err());
+            assert_eq!(state.selected().host, "second");
+            assert_eq!(state.selected().cwd, "/other");
+        }
+        apply(root, &mut state, r#"["target","local"]"#)?;
+        assert_eq!(state.selected().cwd, "/local project");
+        apply(root, &mut state, r#"["target","first","--cwd","~/one"]"#)?;
+        assert_eq!(state.selected().cwd, "/pinned");
+        apply(root, &mut state, r#"["cwd","/one-off"]"#)?;
+        apply(root, &mut state, r#"["target","first"]"#)?;
+        apply(root, &mut state, r#"["choose","shell"]"#)?;
+        let running = state.selected().clone();
+        assert_eq!(running.host, "first");
+        assert_eq!(running.cwd, "/one-off");
+        assert!(apply(root, &mut state, r#"["target","local"]"#).is_err());
+        assert_eq!(*state.selected(), running);
+        apply(root, &mut state, r#"["split","selector"]"#)?;
+        let pending = state.selected().id.clone();
+        apply(root, &mut state, r#"["tab","shell","--local"]"#)?;
+        let front = state.selected().clone();
+        let change = serde_json::to_string(&["--from", &pending, "target", "third"])?;
+        apply(root, &mut state, &change)?;
+        assert_eq!(*state.selected(), front);
+        assert_eq!(state.pane(&pending).unwrap().host, "third");
+        assert_eq!(state.pane(&running.id), Some(&running));
+        let choose = serde_json::to_string(&["--from", &pending, "choose", "shell", "--local"])?;
+        apply(root, &mut state, &choose)?;
+        assert_eq!(state.selected().cwd, "/local project");
+        assert_eq!(state.selected().host, "local");
+        Ok(())
+    }
+
+    #[test]
     fn selector_fills_the_same_split_and_switching_keeps_an_active_session() -> Result<()> {
         let folder = tempfile::tempdir()?;
         let root = folder.path();

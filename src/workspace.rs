@@ -266,6 +266,13 @@ pub enum Action {
     Split(Preset),
     /// Fill a selector or switch panels while preserving the terminal in an adjacent tab.
     Choose(Preset),
+    /// Select a machine for an empty panel. Running sessions cannot be retargeted.
+    Target {
+        host: String,
+        /// Default folder when this space has no folder pinned for the machine.
+        #[arg(long)]
+        cwd: Option<String>,
+    },
     Focus {
         id: String,
     },
@@ -404,6 +411,15 @@ impl Pane {
         }
         serde_json::from_slice(&STANDARD.decode(&self.value).ok()?).ok()
     }
+}
+
+fn validate_directory(path: &str) -> Result<()> {
+    ensure!(
+        (path == "~" || path.starts_with("~/") || path.starts_with('/'))
+            && !path.contains(['\0', '\n', '\r']),
+        "Enter a full path or a path beginning with ~/"
+    );
+    Ok(())
 }
 
 fn validate_host(host: &str) -> Result<()> {
@@ -1103,6 +1119,7 @@ impl Workspace {
                 self.focus(&key)?;
                 let mut pane = Pane::from_preset(preset, Some(self.selected()))?;
                 let choosing = matches!(request.command, Action::Choose(_));
+                let changing_host = self.selected().host != pane.host;
                 let keep = self.selected().kind.is_terminal()
                     && matches!(
                         pane.kind,
@@ -1126,9 +1143,10 @@ impl Workspace {
                     .find(|space| space.id == self.active)
                     .unwrap();
 
-                // A selector already has its own resolved folder, including any
-                // one-off change. A new space starts without the previous pins.
-                if matches!(request.command, Action::Tab(_) | Action::Split(_))
+                // Keep an empty panel's one-off folder only on its own host.
+                // A new space starts without the previous pins.
+                if (matches!(request.command, Action::Tab(_) | Action::Split(_))
+                    || (choosing && changing_host))
                     && preset.cwd.is_none()
                     && let Some(path) = space.directories.get(&pane.host)
                 {
@@ -1242,6 +1260,28 @@ impl Workspace {
                 *current = *ratio;
             }
             Action::Close { id } => self.close(id)?,
+            Action::Target { host, cwd } => {
+                validate_host(host)?;
+                if let Some(path) = cwd {
+                    validate_directory(path)?;
+                }
+                let space = self
+                    .spaces
+                    .iter()
+                    .find(|space| space.tabs.iter().any(|tab| tab.root.pane(&key).is_some()))
+                    .context("Panel closed")?;
+                let directory = space.directories.get(host).or(cwd.as_ref()).cloned();
+                let pane = self.pane_mut(&key)?;
+                ensure!(
+                    pane.kind == Kind::Selector,
+                    "Only an empty panel can change machines"
+                );
+                // Re-selecting the current machine must preserve a one-off folder.
+                if pane.host != *host || cwd.is_some() {
+                    pane.host.clone_from(host);
+                    pane.cwd = directory.unwrap_or_else(|| "~".into());
+                }
+            }
             Action::Cwd { path } => {
                 ensure!(!path.is_empty(), "Provide a folder");
                 self.pane_mut(&key)?.cwd.clone_from(path);
@@ -1250,10 +1290,7 @@ impl Workspace {
                 let pane = self.pane_mut(&key)?;
                 let host = pane.host.clone();
                 if let Some(path) = path {
-                    ensure!(
-                        path == "~" || path.starts_with("~/") || path.starts_with('/'),
-                        "Enter a full path or a path beginning with ~/"
-                    );
+                    validate_directory(path)?;
                     if pane.kind == Kind::Selector {
                         pane.cwd.clone_from(path);
                     }

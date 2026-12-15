@@ -168,7 +168,7 @@ struct ThemePreferences: View {
             }
             Text(theme.wrappedValue.active == nil
                  ? "System follows your Mac. Changes apply to YAM, the built-in editor and running terminals. Embedded apps keep their own appearance."
-                 : "Custom themes may use a fixed palette. Whisker Quest uses the same night colors in Light and Dark.")
+                 : "Whisker Quest follows your appearance. Other custom themes may use a fixed palette.")
                 .foregroundStyle(Ink.muted).font(.callout).fixedSize(horizontal: false, vertical: true)
         }.padding(6)
     }

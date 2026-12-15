@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import threading
+import time
 from urllib.parse import parse_qs, urlsplit
 
 from terminal_focus import desktop, wait_for
@@ -69,16 +70,27 @@ def exercise(app, root, server, host, mode=None):
                     raise AssertionError(message)
                 return result["content"]
 
+            previous = None
+
+            def waiting(reason):
+                nonlocal previous
+                if reason != previous:
+                    print("Waiting for browser capture:", reason, flush=True)
+                    previous = reason
+                # Avoid starving a cold WebKit renderer by flooding it with snapshots.
+                time.sleep(0.25)
+
             def snapshot():
                 try:
                     content = call("screenshot")
                 except AssertionError as error:
-                    if "No frame available" in str(error) or "no rendered content" in str(error):
-                        return None
+                    if any(reason in str(error) for reason in
+                           ("No frame available", "no rendered content", "Take a new screenshot")):
+                        return waiting(str(error))
                     raise
                 text = content[0]["text"]
                 if "Browser control available" not in text:
-                    return None
+                    return waiting(text)
                 assert content[1]["mimeType"] == "image/jpeg"
                 image = base64.b64decode(content[1]["data"], validate=True)
                 assert image.startswith(b"\xff\xd8") and image.endswith(b"\xff\xd9")
@@ -95,7 +107,11 @@ def exercise(app, root, server, host, mode=None):
                 print(f"Verified access mode {mode}")
                 return
             call("control", action="click", x=10, y=10, error="screenshot")
-            w, h, _ = wait_for(snapshot, "WebKit capture", timeout=30)
+            def initial_frame():
+                yam.require_foreground()
+                return snapshot()
+
+            w, h, _ = wait_for(initial_frame, "WebKit capture", timeout=90)
             call("control", action="click", x=w, y=0, error="inside")
             call("control", action="scroll", dy=40)
             call("control", action="click", x=20, y=20, error="screenshot")
