@@ -259,15 +259,67 @@ article { min-width: 0; }
 .mobile h2 { font-size: clamp(40px, 4vw, 54px); }
 .features article h3 { margin: 24px 0 10px; font-size: clamp(22px, 2vw, 28px); letter-spacing: -.03em; }
 .features .expand img { aspect-ratio: 1.6; object-fit: contain; background: var(--surface); }
-.mobile figcaption { margin: 14px 0 0; }
+.mobile .expand { padding: clamp(7px, 1.1vw, 14px); background: #110f16; border: 2px solid #96929d; border-radius: clamp(18px, 2.3vw, 30px); }
+.mobile .expand img { border-radius: clamp(10px, 1.2vw, 16px); }
+.mobile figcaption { margin: 14px 0 0; text-align: center; color: var(--muted); font-size: 15px; }
 .layout-preview { margin: 0 4px; }
+.comparison {
+  margin: 32px 0 16px;
+  overflow: hidden;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+}
+.comparison table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.comparison th, .comparison td {
+  text-align: left;
+  vertical-align: top;
+  padding: clamp(15px, 1.7vw, 24px);
+  font-size: 15px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.comparison th:first-child { width: 19%; }
+.comparison thead th { font-size: 17px; background: var(--foam); }
+.comparison tbody tr { border-top: 1px solid var(--line); }
+.comparison td { color: var(--muted); }
+.comparison :is(th, td):nth-child(2) {
+  background: color-mix(in srgb, var(--link) 7%, var(--panel));
+  color: var(--text);
+}
+.comparison thead th:nth-child(2) { color: var(--link); }
+.comparison a { font: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.compare-note { font-size: 14px; max-width: 92ch; }
+@media (max-width: 820px) {
+  .comparison { border: 0; border-radius: 0; background: none; }
+  .comparison table, .comparison tbody { display: block; }
+  .comparison thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .comparison tbody tr {
+    display: block;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--panel);
+    overflow: hidden;
+  }
+  .comparison tr + tr { margin-top: 16px; }
+  .comparison th:first-child { display: block; width: 100%; font-size: 18px; }
+  .comparison td { display: grid; grid-template-columns: minmax(68px, 21%) 1fr; gap: 10px; }
+  .comparison td + td { border-top: 1px solid var(--line); }
+  .comparison td::before { color: var(--text); font-weight: 700; font-size: 14px; }
+  .comparison td:nth-child(2)::before { content: "YAM"; color: var(--link); }
+  .comparison td:nth-child(3)::before { content: "Herdr Desktop"; }
+  .comparison td:nth-child(4)::before { content: "cmux"; }
+}
 #start {
   padding: clamp(22px, 5vw, 64px);
   border-radius: 22px;
   background: var(--panel);
   border: 1px solid var(--line);
 }
-#start p + p { margin-top: 20px; }
+#start p + p { margin-top: 20px; max-width: 68ch; }
+.download-links { display: flex; align-items: center; gap: 6px 22px; flex-wrap: wrap; }
+.download-links .installer { background: var(--button); color: var(--button-text); padding: 14px 22px; border-radius: 99px; }
+.download-links .installer:hover { text-decoration: none; box-shadow: 0 0 0 3px var(--link); }
 code { font-family: ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
 pre { overflow-x: auto; background: #10112c; color: #8ff7ff; padding: 20px; border-radius: 12px; font-size: 14px; line-height: 1.9; }
 footer { gap: 22px; flex-wrap: wrap; padding: 30px 0; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }

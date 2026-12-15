@@ -57,7 +57,7 @@ fi
 if [[ -n ${YAM_VERSION:-} ]]; then
     plutil -replace CFBundleShortVersionString -string "$YAM_VERSION" "$app/Info.plist"
 fi
-if [[ $name != YAM ]]; then
+if [[ $name != YAM || ${YAM_PUBLIC_PREVIEW:-0} == 1 ]]; then
     plutil -remove SUFeedURL "$app/Info.plist"
     plutil -replace SUEnableAutomaticChecks -bool false "$app/Info.plist"
     plutil -replace CFBundleIdentifier -string "$identifier" "$app/Info.plist"

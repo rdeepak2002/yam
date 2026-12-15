@@ -12,6 +12,10 @@ struct AgentActivityTests {
         precondition(AgentActivity(message: "", category: prompt) == .waiting)
         let narrow = "● Calling blender…\n✻ Julienning… (6s · thought for 3s)\n❯\n▶▶ auto mode on · esc to …"
         precondition(AgentActivity.category(narrow) == "working")
+        let padding = String(repeating: "                         \n", count: 32)
+        precondition(AgentActivity.category(narrow + "\n" + padding) == "working")
+        precondition(AgentActivity.category("◦ Working (6s • esc to …\n›\n" + padding) == "working")
+        precondition(AgentActivity.category("• Worked for 2s\n›\n" + padding) == "idle")
         precondition(AgentActivity.category("✳ Thinking… (1m 3s)") == "working")
         precondition(AgentActivity.category("✻ Worked for 9s · done 4:44 PM\n❯") == "idle")
         precondition(AgentActivity.category("• Calling blender…\n❯") == "idle")

@@ -278,7 +278,8 @@ final class Workspace: ObservableObject {
     @Published private(set) var agentTasks = [String: String]()
 
     private func sampleAgents() {
-        guard !themeRunner.suspended else { return }
+        // The phone still needs current agent activity when another app
+        // covers the Mac window. Skip animation ticks while it is hidden.
         // Include hidden tabs without activating them. Only category names
         // reach the theme process, never the contents of a terminal.
         var next = [String: String]()
@@ -288,7 +289,7 @@ final class Workspace: ObservableObject {
             }
         }
         if next != agentTasks { agentTasks = next }
-        themeRunner.advance(self)
+        if !themeRunner.suspended { themeRunner.advance(self) }
     }
     @Published var settingsOpen = false
     let mobile = MobileSharing()

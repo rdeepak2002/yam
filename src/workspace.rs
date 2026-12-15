@@ -787,6 +787,24 @@ impl Workspace {
             .context("Unknown pane or split")
     }
 
+    /// A standalone CLI has no YAM_PANE. A focused window cannot act as
+    /// an agent, so prefer a terminal in its tab, then in its own space.
+    pub fn capture_source(&self) -> Option<String> {
+        let selected = self.selected();
+        if selected.kind.is_terminal() {
+            return Some(selected.id.clone());
+        }
+        let space = self.spaces.iter().find(|s| s.id == self.active)?;
+        let mut tabs: Vec<_> = space.tabs.iter().collect();
+        tabs.sort_by_key(|tab| tab.id != space.active);
+        tabs.into_iter().find_map(|tab| {
+            let mut ids = vec![];
+            tab.root.visit(&mut ids);
+            ids.into_iter()
+                .find(|id| tab.root.pane(id).is_some_and(|p| p.kind.is_terminal()))
+        })
+    }
+
     pub fn selected(&self) -> &Pane {
         let space = self
             .spaces
@@ -1555,6 +1573,19 @@ mod tests {
         assert_eq!(state.spaces[0].name, "Edit materials");
         run(&mut state, &["caption", "zsh"])?;
         assert_eq!(state.spaces[0].name, "Edit materials");
+        Ok(())
+    }
+
+    #[test]
+    fn window_capture_uses_a_terminal_in_the_active_space_only() -> Result<()> {
+        let mut state = Workspace::new("/work");
+        run(&mut state, &["tab", "codex"])?;
+        let terminal = state.selected().id.clone();
+        assert_eq!(state.capture_source().as_ref(), Some(&terminal));
+        run(&mut state, &["app", "Blender", "--pid", "2300"])?;
+        assert_eq!(state.capture_source().as_ref(), Some(&terminal));
+        run(&mut state, &["space", "selector"])?;
+        assert_eq!(state.capture_source(), None);
         Ok(())
     }
 

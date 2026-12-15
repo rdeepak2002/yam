@@ -45,7 +45,7 @@ if [[ ${1:-} == --feed ]]; then
         exit 1
     fi
     "$tools/generate_appcast" --account "$account" \
-        --download-url-prefix "https://github.com/rdeepak2002/yam/releases/download/v$version/" "$stage/feed"
+        --download-url-prefix "https://github.com/rdeepak2002/yam-site/releases/download/v$version/" "$stage/feed"
     "$tools/sign_update" --account "$account" --verify "$stage/feed/appcast.xml"
     mv "$stage/feed/appcast.xml" "$output/appcast.xml"
 fi

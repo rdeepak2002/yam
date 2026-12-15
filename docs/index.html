@@ -24,8 +24,8 @@
     />
     <meta property="og:image" content="https://rdeepak2002.github.io/yam-site/gallery/film-still.png" />
     <link rel="icon" href="yam.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="site.css" />
-    <script src="site.js" defer></script>
+    <link rel="stylesheet" href="site.css?v=orbit2" />
+    <script src="site.js?v=orbit2" defer></script>
   </head>
   <body>
     <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -43,7 +43,7 @@
     <header>
       <nav aria-label="Main">
         <a class="brand" href="index.html"><img src="yam.svg" width="36" height="36" alt="" />YAM</a>
-        <a class="wide" href="#features">Features</a><a class="wide" href="#mobile">Mobile</a><a class="wide" href="#start">Get YAM</a>
+        <a class="wide" href="#features">Features</a><a class="wide" href="#mobile">Mobile</a><a class="wide" href="#compare">Compare</a><a class="wide" href="#start">Get YAM</a>
         <div class="switch" role="group" aria-label="Appearance">
           <button data-mode="light" title="Light" aria-label="Light">
             <svg><use href="#sun" /></svg>
@@ -59,13 +59,13 @@
         <div class="coast" aria-hidden="true"></div>
         <div class="hero-inner">
           <h1>Yet Another (Agent)<span>Multiplexer</span></h1>
-          <p>Run coding agents beside the apps they’re building. Work on your Mac or over SSH, then pick up the same session on your phone.</p>
+          <p>Embed any Mac app beside your coding agents. Work locally or over SSH, then pick up the same session on your phone.</p>
           <div class="actions">
             <a class="primary" href="#showcase" id="watch-demo">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 4 20 12 6 20Z" /></svg>
-              Watch demo <span>1:38</span>
+              Watch demo <span>1:50</span>
             </a>
-            <a class="build-note" href="#start">Mac availability <svg><use href="#arrow" /></svg></a>
+            <a class="build-note" href="#start">Download for Mac <svg><use href="#arrow" /></svg></a>
           </div>
         </div>
       </section>
@@ -81,11 +81,11 @@
               preload="metadata"
               width="1920"
               height="1080"
-              poster="gallery/film-still.png"
+              poster="gallery/film-still.png?v=orbit2"
             >
-              <track kind="captions" srclang="en" label="English" src="gallery/yam.vtt" />
+              <track kind="captions" srclang="en" label="English" src="gallery/yam.vtt?v=orbit2" />
             </video>
-            <button id="watch" aria-label="Play the YAM film, 98 seconds" aria-controls="film" hidden>
+            <button id="watch" aria-label="Play the YAM film, 110 seconds" aria-controls="film" hidden>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path fill="currentColor" d="M6 4 20 12 6 20Z" />
               </svg>
@@ -94,11 +94,12 @@
         </div>
         <details class="tour">
           <summary>Read the film transcript</summary>
-          <p>The YAM logo appears as the music starts. In the Flight space on the Mac, Codex adds steering and firing to the Orbit starter project. A prototype ship fires cyan beams in a browser panel beside the terminal.</p>
-          <p>In Hangar, Claude Code uses a Blender script to build a rocket ship. Follow-up prompts add swept wings, red stripes and blue engine lights. Claude exports the ship. The user copies <code>assets/kestrel.glb</code>, pastes that path into the Codex prompt in Flight and sees the new model fly.</p>
-          <p>YAM cycles from Light to Dark to Whisker Quest and back to Light. In Whisker Quest, cats represent the coding agents. The open Mac moves aside and a paired Duo unfolds. The user asks Codex to make the beams hot pink. The browser preview updates.</p>
-          <p>Back on the Mac, the user closes the Codex panel. The running game expands across the workspace. The rocket flies through glowing gates. The YAM logo returns as the music fades.</p>
-          <p>The terminal footage comes from real Codex and Claude Code sessions in YAM. We sped up the waits and animated the workspace, Blender viewport and phone handoff. The game uses the exported model. Mobile access requires an awake Mac running YAM.</p>
+          <p>“Open Orbit beside me, and check the flight controls.” Codex opens a live preview of the game next to its terminal.</p>
+          <p>In a second workspace, the user copies a NASA space shuttle photo in Chrome, closes the Chrome panel and pastes the image into Claude Code. “Open Blender in this space, then create a rocket ship.”</p>
+          <p>“Start with the hull.” The shape appears in Blender. “Give it swept wings and two fins.” The silhouette changes. “Add red racing stripes and blue engine lights.”</p>
+          <p>Back in Orbit, the user asks Codex to “Use the Kestrel model as the player ship.” The preview updates. The user opens the code in YAM’s editor, reviews the Git diff and switches from Light to Dark to Whisker Quest, where a cat battles as the agent works.</p>
+          <p>“Review the flight controls for me.” When the check is underway, the workspace returns to Light. On mobile, the user checks the model and asks, “Make the beams hot pink.” The same session on the Mac shows the change. Closing the terminal gives the running game the whole tab.</p>
+          <p>We recorded YAM on macOS and in the iPhone and iPad simulators. The demo uses a starter project and prepared Blender stages. We condensed the waits and added synthesized narration.</p>
         </details>
       </figure>
       <section class="block" id="features">
@@ -138,29 +139,72 @@
       <section class="block mobile" id="mobile">
         <div>
           <div class="eyebrow">02 &nbsp; / &nbsp; YAM Mobile</div>
-          <h2>Same session. Smaller screen.</h2>
-          <p>Scan a code to connect over Wi-Fi. Read terminal history, attach a photo or send another prompt while your Mac stays awake with YAM open. On wider displays, keep Spaces and Agents beside two panels.</p>
+          <h2>Same session.<br>On the go.</h2>
+          <p>Check a Blender model beside the agent working on it. Read terminal history, attach a photo or send your next prompt from your phone. Pair over Wi-Fi or connect through Tailscale.</p>
           <a href="mobile.html#mobile-setup">Pair your device <svg><use href="#arrow" /></svg></a>
         </div>
         <figure>
-          <button class="expand" aria-label="Enlarge the phone handoff">
-            <img src="gallery/duo-light.png" data-shot="duo" loading="lazy" width="1280" height="720" alt="YAM Mobile in compact and expanded layouts"/>
+          <button class="expand" aria-label="Enlarge Claude Code and Blender on iPad">
+            <img src="gallery/tablet-light.png" data-shot="tablet" loading="lazy" width="2420" height="1668" alt="Claude Code and a live Blender model side by side in YAM Mobile on iPad"/>
           </button>
           <figcaption>See the layouts on
             <button class="layout-preview" data-layout="phone" aria-label="View an agent request on iPhone" aria-haspopup="dialog">iPhone</button>
-            <button class="layout-preview" data-layout="tablet" aria-label="View Spaces and two panels on iPad" aria-haspopup="dialog">iPad</button></figcaption>
+            <button class="layout-preview" data-layout="duo" aria-label="View compact and expanded layouts on iPhone Duo" aria-haspopup="dialog">iPhone Duo</button></figcaption>
         </figure>
       </section>
+      <section id="compare" class="block" aria-labelledby="compare-heading">
+        <div class="eyebrow">03 &nbsp; / &nbsp; Compare</div>
+        <h2 id="compare-heading">What fits in one workspace?</h2>
+        <p class="lede">In YAM, you can run Claude Code over SSH and put a live Blender window from your Mac right beside it. Both panels share one tab.</p>
+        <div class="comparison">
+          <table aria-labelledby="compare-heading">
+            <thead>
+              <tr><th scope="col">Workflow</th><th scope="col">YAM</th><th scope="col">Herdr Desktop</th><th scope="col">cmux</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Embed a running Mac app</th>
+                <td><span>Attach a window by title or process ID. Resize it in a split and interact with the original app.</span></td>
+                <td><span>Herdr documents <a href="https://github.com/herdrdev/herdr-app#readme">terminals and mod panels</a>. We couldn’t verify a built-in way to attach a Mac window.</span></td>
+                <td><span>The project has an <a href="https://github.com/manaflow-ai/cmux/issues/13984">open proposal</a> for external app panels.</span></td>
+              </tr>
+              <tr>
+                <th scope="row">Work across machines</th>
+                <td><span>Choose a host for each terminal. Mix local and SSH sessions in the same split.</span></td>
+                <td><span><a href="https://github.com/herdrdev/herdr-app#work-on-another-machine">Each space belongs to one machine.</a> Agents from different machines share a sidebar.</span></td>
+                <td><span><a href="https://cmux.com/docs/ssh">cmux ssh</a> creates a remote workspace. <a href="https://github.com/manaflow-ai/cmux/issues/7521">Choosing a host per pane</a> is an open request.</span></td>
+              </tr>
+              <tr>
+                <th scope="row">Review changes</th>
+                <td><span>Edit files, switch between unified and split diffs, and leave line comments for an agent.</span></td>
+                <td><span>The <a href="https://herdr.dev/layouts/herdrdev/threads/">Threads layout</a> includes file previews and expandable diffs.</span></td>
+                <td><span>Navigate files and hunks in the <a href="https://cmux.com/docs/keyboard-shortcuts#diff-viewer">diff viewer</a> and mark files as viewed.</span></td>
+              </tr>
+              <tr>
+                <th scope="row">Continue on mobile</th>
+                <td><span><a href="mobile.html#mobile-setup">Pair with your Mac</a> to use terminals and see live app previews on iPhone or iPad. Mobile is in testing.</span></td>
+                <td><span>The <a href="https://herdr.dev/mobile/">iOS and Android apps</a> connect directly to each machine over SSH.</span></td>
+                <td><span><a href="https://cmux.com/ios">Mirror Mac terminals</a> on iPhone or iPad. The iOS beta also offers <a href="https://cmux.com/docs/changelog/0.65.0">direct SSH</a>.</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="compare-note">Checked against the linked project documentation on <time datetime="2026-12-14">December 14, 2026</time>. We compared built-in workflows and the Herdr Threads layout. You can also run SSH manually in a terminal or add third-party tools.</p>
+      </section>
       <section id="start" class="block">
-        <div class="eyebrow">03 &nbsp; / &nbsp; Availability</div>
+        <div class="eyebrow">04 &nbsp; / &nbsp; Public preview</div>
         <h2>YAM for Mac.</h2>
-        <p class="lede">YAM is in private testing on Apple silicon. A public installer isn’t available yet.</p>
-        <a href="mobile.html#mobile-setup">Already have YAM? Pair your device ↗</a>
+        <p class="lede">Version 0.1.1 for Apple silicon · macOS 15 or later</p>
+        <p>Apple hasn’t notarized this preview, so macOS may block it from opening. Automatic updates are off. To install, open the disk image and drag YAM to Applications.</p>
+        <div class="download-links">
+          <a class="installer" href="https://github.com/rdeepak2002/yam-site/releases/download/v0.1.1/YAM-0.1.1-arm64.dmg">Download for Mac · 34 MB ↓</a>
+          <a href="https://github.com/rdeepak2002/yam-site/releases/download/v0.1.1/YAM-0.1.1-arm64.dmg.sha256">SHA-256 checksum</a>
+        </div>
       </section>
     </main>
     <footer>
       <a class="brand" href="./"><img src="yam.svg" width="28" height="28" alt="" />YAM</a>
-      <a href="#features">Features</a><a href="mobile.html#mobile-setup">Mobile setup</a>
+      <a href="#features">Features</a><a href="#compare">Compare</a><a href="mobile.html#mobile-setup">Mobile setup</a>
       <a href="mobile.html#mobile-privacy">Privacy</a>
     </footer>
     <dialog id="zoom" aria-label="Enlarged screenshot">

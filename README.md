@@ -7,11 +7,11 @@
 
 YAM lets agents build a persistent workspace around you. Ask an agent over SSH to run your app and show you a preview. The server runs remotely, the browser opens on your Mac, and you can keep a native app like Blender alongside both. Each space holds tabs with resizable panels.
 
-**[Explore YAM](https://rdeepak2002.github.io/yam-site/)** · [Watch the 98-second demo](https://rdeepak2002.github.io/yam-site/gallery/yam.mp4) · [Build for macOS](#run-on-macos) · [Architecture decisions](docs/architecture/)
+**[Explore YAM](https://rdeepak2002.github.io/yam-site/)** · [Watch the 110-second demo](https://rdeepak2002.github.io/yam-site/gallery/yam.mp4) · [Download the Mac preview](https://rdeepak2002.github.io/yam-site/#start) · [Build for macOS](#run-on-macos) · [Architecture decisions](docs/architecture/)
 
 [![Watch Codex and Claude Code build Orbit together in YAM](docs/gallery/film-preview.png)](https://rdeepak2002.github.io/yam-site/gallery/yam.mp4)
 
-[Watch in dark mode](https://rdeepak2002.github.io/yam-site/gallery/yam-dark.mp4). Codex adds flight controls while Claude Code builds a ship in Blender. Pass the model path to Codex, change the beams from your phone and close the terminal to give the game the whole workspace. The film combines time-lapse recordings of both agents in YAM, animated devices and gameplay from the project. Keep the Mac awake with YAM open during mobile use.
+[Watch in dark mode](https://rdeepak2002.github.io/yam-site/gallery/yam-dark.mp4). Watch Codex open Orbit, copy a shuttle photo from Chrome to Claude Code, inspect the ship in Blender, then review code and Git changes. A prompt on an iPad changes the beams on the Mac. The film combines real YAM recordings on macOS and iOS simulators, a starter project, prepared Blender stages, time compression and synthesized narration.
 
 <img src="docs/gallery/lesson-light.png" alt="An interactive causal attention lesson alongside its Python implementation in the same space">
 
@@ -63,6 +63,8 @@ Safari and Firefox can also serve as the default browser. Both reopened the navi
 Drag an image into a terminal or copy it and press **⌘V**. YAM inserts the path once the transfer finishes. For SSH panels the file is uploaded to that machine. Press Return to send your prompt. Each batch can contain up to 16 images totaling 32 MB. Closing the terminal removes its temporary copies.
 
 ## Run on macOS
+
+The public Apple silicon preview is ad hoc signed and has no notarization or automatic updates. macOS may block it. The release script uses `YAM_PUBLIC_PREVIEW=1` to disable the Sparkle update feed for this build.
 
 To make a drag-to-Applications installer, run `bash scripts/build.sh release` followed by `bash scripts/package.sh`. The resulting DMG in `dist/` includes GhosttyKit, tmux, Python and Sparkle. **YAM → Check for Updates** checks for signed releases. Settings → General also supports installing updates on quit. Local builds are ad-hoc signed. A notarized download and live update feed are pending. See [release requirements and tests](docs/architecture/11-delivery.md).
 
@@ -155,7 +157,7 @@ To open a requested website, call `yam browser https://example.org/` from a loca
 
 ### Let an agent see and use a panel
 
-Combine a PID with an exact title to select a window in one process. A selector never launches a replacement. A new instance requires app support. Each native pane in `yam inspect` reports its last attached `window` with `pid`, `window_id`, `title`, `application` and `bundle`. A null window means no attachment has been recorded. `yam capture PANE` prints terminal text or saves a private screenshot for a visible app panel. Panel permissions still apply.
+Combine a PID with an exact title to select a window in one process. A selector never launches a replacement. A new instance requires app support. Each native pane in `yam inspect` reports its last attached `window` with `pid`, `window_id`, `title`, `application` and `bundle`. A null window means no attachment has been recorded. `yam capture PANE` prints terminal text or saves a private screenshot for a visible app panel. Panel permissions still apply. Run the command from a terminal in that space or pass `--from TERMINAL_ID`. If the selected pane is an app, the CLI looks for a terminal in the active space.
 
 Try “Look at the preview next to you, search for a track and check that the results changed.” With YAM’s MCP tools, the agent can find the panel with `inspect`, see it with `screenshot` and use `control` to click, type, scroll or press a key in WebKit. The same tools work over SSH. Other panel types support screenshots when a frame is available.
 
@@ -271,10 +273,10 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 ### Project root
 
 - [ ] [`.gitignore`](.gitignore) · AI-generated <!-- 984779415fcfcc31b04475794cf6778852408c47 -->
-- [ ] [`AGENTS.md`](AGENTS.md) · AI-generated <!-- f8174f93b93d27e059168f4427aae7a1baa1bd40 -->
+- [ ] [`AGENTS.md`](AGENTS.md) · AI-generated <!-- 997e2d2dda34183df8eb393aad07cbab14b24298 -->
 - [ ] [`Cargo.lock`](Cargo.lock) · Generated by Cargo <!-- 157486351fbe5fe91b2fc37ae46ab4726190d999 -->
 - [ ] [`Cargo.toml`](Cargo.toml) · AI-generated <!-- 925628c7a33e9a666e26fe5a838f907ac04f5d74 -->
-- [ ] [`README.md`](README.md) · AI-generated <!-- 147378f8396c932495ca1be07e32ef1a6457c2a77416dca64593430d100587aa -->
+- [ ] [`README.md`](README.md) · AI-generated <!-- 581f60bdf1cfda318fe6e0d849311d67672a80527bc5e1cb05d451d5b6d292cd -->
 - [ ] [`rust-toolchain.toml`](rust-toolchain.toml) · AI-generated <!-- 773014d59100149157dabbdd4d90a492701edebe -->
 
 ### .github/workflows/
@@ -293,7 +295,7 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`docs/baseline.svg`](docs/baseline.svg) · AI-generated <!-- 6fcf955957f7e71f168b388e8a05b10453cae256 -->
 - [ ] [`docs/chrome-ssh.png`](docs/chrome-ssh.png) · Demo capture <!-- 5bf13296123f2a68105401f402802e7f713f7739 -->
 - [ ] [`docs/chrome-tab.png`](docs/chrome-tab.png) · Demo capture <!-- a8a25ed05925fc90db5f08179140ec136265b64f -->
-- [ ] [`docs/index.html`](docs/index.html) · AI-generated <!-- 733547d54e41060a9416816686f575fbcc76a94b -->
+- [ ] [`docs/index.html`](docs/index.html) · AI-generated <!-- 716e7c4570ea41899563d0c87472dd8a7fd87928 -->
 - [ ] [`docs/live-reload.png`](docs/live-reload.png) · Demo capture <!-- e28e0ada2c3a16118a3ed824e0e3adea133345f2 -->
 - [ ] [`docs/migrate-herdr.md`](docs/migrate-herdr.md) · AI-generated <!-- 1942967ec554e6c7b282254856c12a293c941e0b -->
 - [ ] [`docs/mobile-review.md`](docs/mobile-review.md) · AI-generated <!-- b4d50af98656db033c56b7add5421e2d7c3700e6 -->
@@ -304,8 +306,8 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`docs/performance.md`](docs/performance.md) · AI-generated <!-- 0ee84065e27ddc88b53111d50e951da3ff72da4d -->
 - [ ] [`docs/remote-editor.png`](docs/remote-editor.png) · Demo capture <!-- ee4593dcd800fc66125e8e368336e453b14b93a4 -->
 - [ ] [`docs/safari-firefox.png`](docs/safari-firefox.png) · Demo capture <!-- d6b3daacc853257e018d68eb9b2cb2d242e8c7db -->
-- [ ] [`docs/site.css`](docs/site.css) · AI-generated <!-- b05791a7b42c42b3fb886770c26b71696da7fe88 -->
-- [ ] [`docs/site.js`](docs/site.js) · AI-generated <!-- 8286c1c9fb7214ff393e070f1dd929d1025e6001 -->
+- [ ] [`docs/site.css`](docs/site.css) · AI-generated <!-- 72d124b174599dfe34c21cd2db0e1a50a0d1804a -->
+- [ ] [`docs/site.js`](docs/site.js) · AI-generated <!-- 75d6fed5e0d6acb20c64fd7b447d38a0f2be593f -->
 - [ ] [`docs/ssh-preview.png`](docs/ssh-preview.png) · Demo capture <!-- e16d3ffb5a2a79625a6b75883b8a1dcc3f4dfb04 -->
 - [ ] [`docs/startup.png`](docs/startup.png) · Demo capture <!-- 34067a9cc477155732b25e0a58fd0b398471cb52 -->
 - [ ] [`docs/themes.md`](docs/themes.md) · AI-generated <!-- 6ed2a46f03f8669825274d8b3b36b59d22fd8f7e -->
@@ -345,9 +347,9 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`docs/gallery/editor-light.png`](docs/gallery/editor-light.png) · Demo capture <!-- 6fccc5d514d99c41f6148f8ed99f491e7f7a28c4 -->
 - [ ] [`docs/gallery/field-dark.png`](docs/gallery/field-dark.png) · Demo capture <!-- 3909ebb2eca92f550b4a052a96b2311584f05a37 -->
 - [ ] [`docs/gallery/field-light.png`](docs/gallery/field-light.png) · Demo capture <!-- eca539580d4e88c3195585abb2a9bdfb4e421c94 -->
-- [ ] [`docs/gallery/film-preview.png`](docs/gallery/film-preview.png) · Demo capture <!-- 02b05d072f5eb53080c0703554c4f667ff55ac0f -->
-- [ ] [`docs/gallery/film-still-dark.png`](docs/gallery/film-still-dark.png) · Demo capture <!-- abc24062cf43d65cc4731a0f8a671e096cc00f75 -->
-- [ ] [`docs/gallery/film-still.png`](docs/gallery/film-still.png) · Demo capture <!-- 70ebdec467869ba4cf0bd1cc8685be83f2ab221b -->
+- [ ] [`docs/gallery/film-preview.png`](docs/gallery/film-preview.png) · Demo capture <!-- 9028e2bbaadb29faa6a78b0c1ede48f8936cbad5 -->
+- [ ] [`docs/gallery/film-still-dark.png`](docs/gallery/film-still-dark.png) · Demo capture <!-- 3d17ca4177c489a83681dece7c1781e4ae4dbc9d -->
+- [ ] [`docs/gallery/film-still.png`](docs/gallery/film-still.png) · Demo capture <!-- 9028e2bbaadb29faa6a78b0c1ede48f8936cbad5 -->
 - [ ] [`docs/gallery/flight-dark.webp`](docs/gallery/flight-dark.webp) · Demo capture <!-- 3a9951441eba85d5fc16a1361c85326fbb17e594 -->
 - [ ] [`docs/gallery/flight-light.webp`](docs/gallery/flight-light.webp) · Demo capture <!-- a8601ecd84c3cf990dd651697303644bdafb035e -->
 - [ ] [`docs/gallery/game-dark.webp`](docs/gallery/game-dark.webp) · Demo capture <!-- 9eda55b06ddf7a2d360d186c7699f27808f4f7a3 -->
@@ -365,18 +367,18 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`docs/gallery/mobile-light.png`](docs/gallery/mobile-light.png) · Demo capture <!-- d230cdba8b31177b6ecb23384a68f231ee43c762 -->
 - [ ] [`docs/gallery/phone-dark.png`](docs/gallery/phone-dark.png) · Demo capture <!-- b46b8e4cbe9df1969bd850085d139bfe6965ae3a -->
 - [ ] [`docs/gallery/phone-light.png`](docs/gallery/phone-light.png) · Demo capture <!-- 94976a17f18df22d97b7158c86d75841c7e6653f -->
-- [ ] [`docs/gallery/quest-dark.png`](docs/gallery/quest-dark.png) · Demo capture <!-- 4f1489c37cb2ab966224fca3aa2a04095399fdda -->
-- [ ] [`docs/gallery/quest-light.png`](docs/gallery/quest-light.png) · Demo capture <!-- c2b2a5fbf960de0e6af85b4180843bda22adc4f1 -->
+- [ ] [`docs/gallery/quest-dark.png`](docs/gallery/quest-dark.png) · Demo capture <!-- 547e12ec766a99add39b74ffd56870f99a3e5a0d -->
+- [ ] [`docs/gallery/quest-light.png`](docs/gallery/quest-light.png) · Demo capture <!-- a75eea32f765d8485d3775aed09eea0e5f15a63e -->
 - [ ] [`docs/gallery/remote-agent.png`](docs/gallery/remote-agent.png) · Demo capture <!-- 46f0ec330f40dff3d0644d949cc9b35668d8ef6e -->
 - [ ] [`docs/gallery/review-dark.png`](docs/gallery/review-dark.png) · Demo capture <!-- f95d1f0d12f0549804a3b15046f748530d6f479c -->
 - [ ] [`docs/gallery/review-light.png`](docs/gallery/review-light.png) · Demo capture <!-- c48ad4a81a0daea97728552da11bacd9c80beb93 -->
-- [ ] [`docs/gallery/tablet-dark.png`](docs/gallery/tablet-dark.png) · Demo capture <!-- c05cdbe5bedcf6f5de695df26e1d12aabc1ca332 -->
-- [ ] [`docs/gallery/tablet-light.png`](docs/gallery/tablet-light.png) · Demo capture <!-- a0b3d21ef2a838ef424dd7ff4a467fedf44ad590 -->
+- [ ] [`docs/gallery/tablet-dark.png`](docs/gallery/tablet-dark.png) · Demo capture <!-- b44d7c7234244e3c582199b8c385f19fb709664f -->
+- [ ] [`docs/gallery/tablet-light.png`](docs/gallery/tablet-light.png) · Demo capture <!-- a8f7bbb1587741e341db4b7a19f3a39fe747ee69 -->
 - [ ] [`docs/gallery/whisker-quest.gif`](docs/gallery/whisker-quest.gif) · Demo capture <!-- 86e0a2405e5844aaf3c0fdb0f2b71778e1217d79 -->
 - [ ] [`docs/gallery/whisker-quest.png`](docs/gallery/whisker-quest.png) · Demo capture <!-- 768bbe76bfd2b1870b0d98edaee2585187698041 -->
-- [ ] [`docs/gallery/yam-dark.mp4`](docs/gallery/yam-dark.mp4) · AI-produced film with demo captures, rendered devices and music by BeaTraxx <!-- e743adea06665c4a324fc69cd5f7e590be809a5c -->
-- [ ] [`docs/gallery/yam.mp4`](docs/gallery/yam.mp4) · AI-produced film with demo captures, rendered devices and music by BeaTraxx <!-- 378cb097e68687d09b916f889835f15e0c345c9e -->
-- [ ] [`docs/gallery/yam.vtt`](docs/gallery/yam.vtt) · AI-generated <!-- 1b0e6789db39c3be1a87691b9555e576f8f97d8e -->
+- [ ] [`docs/gallery/yam-dark.mp4`](docs/gallery/yam-dark.mp4) · AI-produced film with demo captures, rendered devices and music by BeaTraxx <!-- dd95fff3596eb4a9b8cc86ec944e23f7a1ee27e1 -->
+- [ ] [`docs/gallery/yam.mp4`](docs/gallery/yam.mp4) · AI-produced film with demo captures, rendered devices and music by BeaTraxx <!-- 1b687ecf5914cbbeda553d5298de60c9a7833006 -->
+- [ ] [`docs/gallery/yam.vtt`](docs/gallery/yam.vtt) · AI-generated <!-- 58263a2435e162fdc7303400982109d5a3e80d8f -->
 
 ### ios/
 
@@ -409,7 +411,7 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 
 - [ ] [`mac/Access.swift`](mac/Access.swift) · AI-generated <!-- 7cde3f6d12239e6021052dc5fd04102500f34107 -->
 - [ ] [`mac/ActivityList.swift`](mac/ActivityList.swift) · AI-generated <!-- 382a2b6098a02f2409d4a6fc1bb9b3838c661d2a -->
-- [ ] [`mac/AgentActivity.swift`](mac/AgentActivity.swift) · AI-generated <!-- dd6441d170261a88308f024513111d98b1965dd4 -->
+- [ ] [`mac/AgentActivity.swift`](mac/AgentActivity.swift) · AI-generated <!-- bdff8815237e4dce70a0ae5d550012d7eb5dd75f -->
 - [ ] [`mac/AgentPanels.swift`](mac/AgentPanels.swift) · AI-generated <!-- 2f8fc9a025c69d66f8419c85ad50e5a7790aa616 -->
 - [ ] [`mac/AgentPreferences.swift`](mac/AgentPreferences.swift) · AI-generated <!-- 77e388461b781427efa8c1eb980a4503d77ff23c -->
 - [ ] [`mac/ApplicationSource.swift`](mac/ApplicationSource.swift) · AI-generated <!-- 00e747e87600e384dc91f1b7fb25f47e09ca5aef -->
@@ -426,7 +428,7 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`mac/Divider.swift`](mac/Divider.swift) · AI-generated <!-- 5e73bae5f079aa8289213d210aca3c94b4840eca -->
 - [ ] [`mac/Editor.swift`](mac/Editor.swift) · AI-generated <!-- 1844f8f591dc8082ff92bc48c14dc40e0777391b -->
 - [ ] [`mac/EmbeddedWindow.swift`](mac/EmbeddedWindow.swift) · AI-generated <!-- df596fac2d76c2aee8b400670b280a034952a154 -->
-- [ ] [`mac/Info.plist`](mac/Info.plist) · AI-generated <!-- e143e116e3ded5ad5d4d551f7bc60892951f9a63 -->
+- [ ] [`mac/Info.plist`](mac/Info.plist) · AI-generated <!-- 004fa93c856d7208943b7c97c9f6dcd015ee3992 -->
 - [ ] [`mac/Machines.swift`](mac/Machines.swift) · AI-generated <!-- 887cdfbe7c434f7f3324d3b1afb75304f1defd1c -->
 - [ ] [`mac/Mobile.swift`](mac/Mobile.swift) · AI-generated <!-- 0c7c9ce47111619c694579e03b5147ae2b36c269 -->
 - [ ] [`mac/MobileBookmark.swift`](mac/MobileBookmark.swift) · AI-generated <!-- 843e7e197e300435eed0041f8d1b0844df7b5de2 -->
@@ -468,10 +470,10 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`mac/WindowPlacement.swift`](mac/WindowPlacement.swift) · AI-generated <!-- 1c64301b28a33e3c862047238aa06ed22660bdec -->
 - [ ] [`mac/WindowProjection.swift`](mac/WindowProjection.swift) · AI-generated <!-- c6a3c94a70f7d2b84c56b50e4a1ec1a085d4449e -->
 - [ ] [`mac/WindowSources.swift`](mac/WindowSources.swift) · AI-generated <!-- 3a144827a365e33104692751cace55740d9fd588 -->
-- [ ] [`mac/Workspace.swift`](mac/Workspace.swift) · AI-generated <!-- b1d805c2ec3f274f8f4c12122ed2f8423e43a999 -->
+- [ ] [`mac/Workspace.swift`](mac/Workspace.swift) · AI-generated <!-- c6efa57df5a9b9119b22a66a089749799bced20c -->
 - [ ] [`mac/WorkspaceView.swift`](mac/WorkspaceView.swift) · AI-generated <!-- cf7bc7c32fbb8934f0de23a473c17c6fe88f429e -->
 - [ ] [`mac/YAM.entitlements`](mac/YAM.entitlements) · AI-generated <!-- cffd6379ced83e702edc105686b40026d35cd73e -->
-- [ ] [`mac/main.swift`](mac/main.swift) · AI-generated <!-- b1f3ce390aec7735f7e4742f50190105ff487432 -->
+- [ ] [`mac/main.swift`](mac/main.swift) · AI-generated <!-- 9a1d3811e90d1a44b2627983b58d05dfe7279a1e -->
 - [ ] [`mac/terminal.conf`](mac/terminal.conf) · AI-generated <!-- 6f409e9f6c8ba86ff33c64d6a2d6c4dea181c93a -->
 
 ### runtime/
@@ -494,7 +496,7 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 
 ### scripts/
 
-- [ ] [`scripts/build.sh`](scripts/build.sh) · AI-generated <!-- f6c7f58ec92b0c874777c3b41b84819d3b9c2d16 -->
+- [ ] [`scripts/build.sh`](scripts/build.sh) · AI-generated <!-- faf1d94440e5f8a7b9ad30b51d1e255ee8d3f660 -->
 - [ ] [`scripts/bundle.sh`](scripts/bundle.sh) · AI-generated <!-- 9010f51d0474eefd0f4edfa582bf94f0346c4896 -->
 - [ ] [`scripts/check-agents.sh`](scripts/check-agents.sh) · AI-generated <!-- 59d8b6ddec416d30aa78ffb3b393a69154b2fe1f -->
 - [ ] [`scripts/check-duo.sh`](scripts/check-duo.sh) · AI-generated <!-- 41acd4762219a62b5247e2ff93b7f61dd2fd726a -->
@@ -504,11 +506,11 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`scripts/flame.py`](scripts/flame.py) · AI-generated <!-- 09094d6ac6947e6fea18e5940f2f0fa5a3fbac16 -->
 - [ ] [`scripts/ghostty.sh`](scripts/ghostty.sh) · AI-generated <!-- 8268913c3cabb885f2b51fd1578dc615765a4a70 -->
 - [ ] [`scripts/icon.swift`](scripts/icon.swift) · AI-generated <!-- f722867aa0c8e2dd600156d6a6c8513a2fd29334 -->
-- [ ] [`scripts/package.sh`](scripts/package.sh) · AI-generated <!-- e9b09e0f103673566c13452efdedcddf33d51e76 -->
+- [ ] [`scripts/package.sh`](scripts/package.sh) · AI-generated <!-- 94525d9c912dcd3299e34b1667acea5f8ac16dfd -->
 - [ ] [`scripts/quest.sh`](scripts/quest.sh) · AI-generated <!-- 515053b65c6b9d9db4cc02f130dca2418f9c9bbe -->
 - [ ] [`scripts/release-deps.sh`](scripts/release-deps.sh) · AI-generated <!-- 3a2ccb7c9ad549bbf974f614054ba91b2ccb6f69 -->
 - [ ] [`scripts/review.py`](scripts/review.py) · AI-generated <!-- f9d39c004013ae2d7ae57bebef660d22ada7b561 -->
-- [ ] [`scripts/site.sh`](scripts/site.sh) · AI-generated <!-- 67806a2beff96fcf94bc11b278abf7dcde495d64 -->
+- [ ] [`scripts/site.sh`](scripts/site.sh) · AI-generated <!-- 33424f5c79d3ea2776ba876db6b58d17a08fd372 -->
 - [ ] [`scripts/terminal-deps.sh`](scripts/terminal-deps.sh) · AI-generated <!-- 1e90d3022be0230e181af8687e0145f7e37ba579 -->
 - [ ] [`scripts/theme.sh`](scripts/theme.sh) · AI-generated <!-- 9490b3d68f942b3b4d45e0444018c761e5efd48f -->
 
@@ -521,16 +523,16 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 
 ### src/
 
-- [ ] [`src/main.rs`](src/main.rs) · AI-generated <!-- ff64d41fc9690979bd285c626f35d4c077643467 -->
+- [ ] [`src/main.rs`](src/main.rs) · AI-generated <!-- 6565ec076d8d2d46236603ab0c2d3e12c1214cf8 -->
 - [ ] [`src/review.rs`](src/review.rs) · AI-generated <!-- 8a1819ffeb6e882d13e7dabbb79346fee39b6384 -->
 - [ ] [`src/server.rs`](src/server.rs) · AI-generated <!-- abc604c32c5d74b99299ed385b9db8c9187f3179 -->
 - [ ] [`src/session.rs`](src/session.rs) · AI-generated <!-- 538d9103eeed75e9261d37741d248d2a79b242aa -->
-- [ ] [`src/workspace.rs`](src/workspace.rs) · AI-generated <!-- aad29734d3a29c3e4bb92bc53b279a91ce012dcf -->
+- [ ] [`src/workspace.rs`](src/workspace.rs) · AI-generated <!-- 6ca1059153ad7f4e4eb95475bd0987757dcbedd2 -->
 
 ### tests/
 
 - [ ] [`tests/AccessTests.swift`](tests/AccessTests.swift) · AI-generated <!-- bc193613d0901aeed674a255253a1727e924560f -->
-- [ ] [`tests/AgentActivityTests.swift`](tests/AgentActivityTests.swift) · AI-generated <!-- 96394a4e93dbc9381abf6b2073ed39f843c73fd6 -->
+- [ ] [`tests/AgentActivityTests.swift`](tests/AgentActivityTests.swift) · AI-generated <!-- 2364b01f528050dd584d0ab3de44e133dec187f8 -->
 - [ ] [`tests/ChromeGroupTests.swift`](tests/ChromeGroupTests.swift) · AI-generated <!-- 74f75e63c451ef5fa5786a87034bdd4dfb245721 -->
 - [ ] [`tests/CodeNavigationTests.swift`](tests/CodeNavigationTests.swift) · AI-generated <!-- a9dbf43e3c61a1f9bebcada783e632ff63f20ce2 -->
 - [ ] [`tests/InputProbe.swift`](tests/InputProbe.swift) · AI-generated <!-- 1cb37d68ccbbf5130574de2e268c06ec6e1f2d99 -->

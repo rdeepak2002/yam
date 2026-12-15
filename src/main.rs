@@ -103,7 +103,8 @@ fn main() -> Result<()> {
                     let source = request
                         .from
                         .or_else(|| env::var("YAM_PANE").ok())
-                        .unwrap_or_else(|| state.selected().id.clone());
+                        .or_else(|| state.capture_source())
+                        .context("Open a terminal in this space or pass --from <terminal-id>")?;
                     let shot = server::submit(
                         &root,
                         &["_panel".into(), source, "screenshot".into(), id.clone()],

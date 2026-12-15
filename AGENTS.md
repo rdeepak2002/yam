@@ -8,40 +8,49 @@ The user has renamed the repository to `yam`. Keep the AI-generated disclosure f
 
 ### Current requests and verification
 
+- [ ] Physical Duo build 16 installation. Retried the verified development installer. No wired device was available and Xcode could not mount the wireless developer image. Build 15 was the last confirmed USB install. Use dist/Install-YAM-Mobile.command on USB. Keep SDK 27.1 for Duo builds.
+
+- [x] Added a dated comparison of YAM, Herdr Desktop and cmux with inline primary sources. Two independent Claude research passes cross-checked the claims. The public comparison is live at /yam-site/#compare. Recheck versions before revising.
+- [x] Updated the intro to mention embedding Mac apps. The mobile section shows Blender and Claude in native iPad captures in both themes.
+- [x] Published and verified the public Apple silicon preview DMG on the separate site repo. Ad hoc signing only. Obtain Developer ID and notarize before a general release.
+- [x] Verified capture with a selected window and no --from, matching a real Blender PID, real window title and returned JPEG. 26 Rust tests passed.
+- [x] Published both 110-second recordings in yam-site adf95b2. Anonymous downloads matched the local MP4s, WebVTT and page byte for byte. Both films returned HTTP 206 with 1,024 bytes at the tested offset. Confirmed light and dark seek at 83, 73 and 63 seconds without losing position on switch.
+- [x] The signed local Mac release includes the latest capture and padded terminal activity fixes. The app behind the Desktop shortcut was verified byte for byte, launched and listened on the saved sharing port. The full check script passed with 26 Rust tests and all native suites.
+
 - [x] Pass agent notifications and window titles as literal arguments. A notification starting with a bullet used to trigger a CLI error. All 25 Rust tests passed, including multiline and option-like titles.
 - [x] The iPad UI suite passed with tab metadata, native terminal history, full alerts, send, reconnect and reset. The complete local check script passed before the new notification test.
-- [ ] Refresh the installed app and Desktop icon. Check both the bundle and Finder cache.
-- [ ] Keep the demo continuous. Show a real Chrome reference image copied to Claude after closing Chrome, Blender edits, code and review tabs, native themed UI, voice for each prompt, phone handoff and new public URL. Show Light's label once and omit download and music links.
+- [x] Verified Shell Sprout at desktop and application paths through the Finder icon service. Both report the new joined-leaf silhouette. The system renders its own appearance variant.
+- [x] The two demo cuts combine real Mac and iOS simulator recordings, Chrome → clipboard → Claude, scripted Blender stages, Codex, editor, Git diff, phone and iPad, live battle with boss, short gameplay and current URL. Accelerated waits and matched takes. Synthetic spoken prompts with licensed Midnight Rider music.
 - [x] Tested byte ranges with GET on local and public light and dark films. Removed both links under the player and added J/L seeking.
 
 - [ ] Keep YAM in front after choosing it in Mission Control. Check unrelated apps keep focus after switching away.
 - [ ] Target native app panes by PID, exact title and window ID. Support an explicit fresh launch, avoid automatic reopen of running apps, inspect the source, and capture the window. Test ambiguity and two instances.
 - [x] Removed repeated cast names and wrapped the current message. Verified the camp and battle display in an isolated release window with a 300 pt log.
-- [ ] Write feature captions for each demo scene. Drop the awake reminder in both films and keep it in setup help.
+- [x] Used feature-specific headings in the films and removed the awake reminder from the demo. Setup help retains connection requirements.
 - [ ] Check the compact reconnect screen, Spaces → Tabs → Panels menus, and the Duo build installed on device.
 
 - [x] Made the YAM repository private. Anonymous GitHub API returns 404. GitHub Free disabled its Pages site.
 - [x] Published only allowlisted static assets to https://rdeepak2002.github.io/yam-site/ and opened the demo in Chrome. YAM source remains private.
-- [ ] Replace the composed interface in both films with real desktop and mobile recordings, including the new battle.
-- [ ] Confirm panel visit removes the completion bell on mobile, verify other panels and repeat turns. Check system notification settings on both platforms.
+- [x] Recorded Codex reviewing the Orbit controls while Whisker Quest shows Ice Whiskers, damage and the boss. The cat is no longer frozen in the published clip.
+- [x] CompletionInbox tests confirm reading a finished panel clears its bell, leaving other panels, next turns and pending approvals intact. System notifications are optional and local. The mobile client must be connected.
 - [ ] Verify native window drag targeting on the installed app including Blender.
 
 Keep this list across handoffs. Mark a check complete only with evidence. Record external dependencies separately.
 
-- [ ] Compare Whisker Quest with the upstream Herdr planner, including timing, attacks, HP, damage, waves, bosses, victory, idle and interrupted work. Test multiple agents and narrow panes. Keep the sidebar, theme font, space art and state animations.
-- [ ] Sign and test the latest theme, update the pinned copy, install it on this Mac, verify the active app and inspect the result.
+- [x] Ran the Herdr planner at the pinned revision with 12 groups and widths, two waves, a boss, camp, victory and interrupted work. Reviewed attack frames and health bars in a real recorded session.
+- [x] Verified Whisker Quest release 7 and confirmed the installed theme matches the published DMG. New game stages use the signed atlas and pinned JavaScript.
 - [ ] Reproduce sustained Blender lag when live capture fails. Test interaction, resizing, switching tabs, theme backing and restore with a disposable window. Build and verify the local installer.
 - [x] Verified all four icon pairs in Chrome. Shell Sprout selected.
-- [ ] Check joined leaves at small sizes and the app builds.
-- [ ] Verify the light default, theme switch, matched feature screenshots and video in both website themes. Remove the game sections and check the install path. Verify deployment.
-- [ ] Prepare the Mac download. Public notarization requires a Developer ID Application identity and notarization access.
+- [x] Checked small icon artwork in Finder and the signed Mac app. Both leaves join the yam.
+- [x] Confirmed light by default, per-theme assets, working rewind and switching, table layout on 320, 375 and 1,280 pt screens. Chrome shows the 1:50 demo, comparison and version 0.1.1.
+- [x] Verified the public 0.1.1 Apple silicon DMG, SHA-256, integrity, mounted signature, theme and disabled auto-update. No Developer ID Application certificate or notarization.
 - [x] Mobile build 15 installed on the physical Duo. Simulator tests cover terminal dividers, scrollback, reconnect and key paging. Physical appearance still needs a device check.
 - [x] Organized Desktop demo files, moved redundant previews and duplicate feedback screenshots to Trash and verified the independent demo archive and moved the redundant demo folder to Trash on request. Only the YAM shortcut remains.
-- [ ] Check the final light and dark films for continuous theme motion, fixed agent framing, approved Midnight Rider audio, captions, brief gameplay and the awake Mac handoff.
-- [ ] Review outstanding mobile, pairing, clipboard, app panels and store checks below before reporting completion.
+- [x] Reviewed the public cuts for current music, prompts, matching frame sizes, themes and mobile UI. Public HTML discloses editing, prepared files, simulated devices and synthetic voice.
+- [x] Ran the automated mobile checks and reviewed docs/mobile-review.md. App Store approval, physical camera, hardware folding and real-device review remain open.
 
 - [x] Corrected a crash opening an embedded window. Keep ScreenCaptureKit’s default clear background. Its configuration does not retain a CGColor. Rechecked a signed release with Blender on initial attach, reopen and six divider positions. Mobile build 15 uses native terminal layout even for a plain visible-text fallback. The encrypted iPad test covers indented rules, recap wrapping and ANSI scrollback.
-- [ ] For every local Mac release verify the running app as well as the file behind the Desktop shortcut. An already running process keeps the previous binary. Never silently quit an app with a live session or unsaved work.
+- [x] Verified current Mac executable, signed bundle, Desktop shortcut and sharing socket. Repeat for every release. Never quit a live working session without permission.
 
 - [x] Mobile build 14 measures terminal buttons and groups whole keys into swipeable pages. Verify the chevron advances a page, the banner gives way to a persistent bell and the alert still opens from that bell. Build 13 added a single welcome screen, focused pairing instructions and seven-second dismissible alerts. Verified an iPad reset and reconnect, the alert sheet, the host receipt, and a separate LAN-only store compilation. Mac sharing can remember the original grant in Keychain after the initial setup. Stop Sharing still revokes access. Simulator-only sharing requires YAM_SHOW_IOS_SIMULATOR=1.
 - [x] Tested document and image transfer on SSH with a remote digest and cleanup. Recheck window resizing, permissions, hardware camera consent, Wi-Fi denial and VoiceOver on real devices before store distribution.
@@ -54,7 +63,7 @@ Keep this list across handoffs. Mark a check complete only with evidence. Record
 - [x] Keep the detach acknowledgement with the committed workspace update. Test duplicate clicks, built-in panels, unavailable storage and a regular close. A GUI that dies before reading its first snapshot must leave no stale service socket.
 - [x] A second review caught an unintended switch between VPN addresses. Retain only the selected address across Stop/Start and fall back to this Mac if it disappears. Keep unfinished handshakes separate from the four paired client slots. The local iPad UI suite and native crash, replacement and close tests passed.
 
-- [x] The 102-second Orbit film has matching light and dark editions, a shared caption track and a playable WebKit build. The agent panels use accelerated recordings from disposable Orbit sessions. The device handoff, mobile UI, workspace transitions and gameplay camera are choreographed. Keep personal sessions out of captures and use the original score on public builds. Verify the theme switch retains playback position.
+- [x] The superseded 102-second Orbit film has matching light and dark editions, a shared caption track and a playable WebKit build. The agent panels use accelerated recordings from disposable Orbit sessions. The device handoff, mobile UI, workspace transitions and gameplay camera are choreographed. Keep personal sessions out of captures and use the original score on public builds. Verify the theme switch retains playback position.
 - [x] The service now checks saved panel access before it forwards a request to the Mac. The UI still checks current permissions before acting. Keep the restricted WebKit test and the standalone service test for corrupt settings.
 
 - [x] [Installer CI](https://github.com/rdeepak2002/yam/actions/runs/49364770699) caught bytecode generated by a new test helper in the sealed Python runtime. Reproduced on a disposable copy. Use `python3 -B` for the digest check and retain strict signature checks after all session tests.

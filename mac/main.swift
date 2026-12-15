@@ -103,6 +103,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
     func windowDidChangeOcclusionState(_ notification: Notification) {
         workspace.themeRunner.suspended = !window.occlusionState.contains(.visible)
+        if !workspace.themeRunner.suspended { workspace.themeRunner.refresh(workspace) }
     }
     func windowDidMove(_ notification: Notification) {
         workspace.scheduleLayoutSave()

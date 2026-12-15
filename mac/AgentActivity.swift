@@ -46,12 +46,16 @@ enum AgentActivity: String {
     )
 
     static func category(_ visible: String) -> String {
-        let lines = visible.lowercased().split(separator: "\n").suffix(24)
+        // Terminal grids may pad all rows below a short conversation with
+        // spaces. Count content rows so a large window cannot bury the spinner.
+        let lines = visible.lowercased().split(separator: "\n").reversed()
+            .lazy.filter { !$0.allSatisfy(\.isWhitespace) }.prefix(24).reversed()
         let tail = lines.suffix(10).joined(separator: "\n")
         if ["allow once", "enter to confirm", "yes, i trust", "do you want to proceed", "would you like to run the following command"].contains(where: tail.contains) {
             return "waiting"
         }
         let active = spinner.firstMatch(in: tail, range: NSRange(tail.startIndex..., in: tail)) != nil
+            || tail.range(of: #"(?m)^\s*[•◦·]\s+working\s+\(\d+[hms]\b"#, options: .regularExpression) != nil
         guard active || ["esc to interrupt", "esc to stop", "esc to cancel", "ctrl+c to interrupt"].contains(where: tail.contains)
             else { return "idle" }
         for line in lines.reversed() {
