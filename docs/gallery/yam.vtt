@@ -1,87 +1,85 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:02.400
-[Four drum hits]
-YAM
+00:00:00.000 --> 00:00:02.500
+[Electronic music starts under the YAM logo.]
 
-00:00:02.500 --> 00:00:06.600
-A Mac workspace for your apps, code and agents.
-The user asks Codex to open the drum machine.
+00:00:02.850 --> 00:00:06.650
+In YAM on the Mac, Codex adds steering
+and cyan beams to the Orbit starter game.
 
-00:00:06.700 --> 00:00:10.800
-The remote agent opens a browser
-on the Mac. [A kick thumps.]
+00:00:06.800 --> 00:00:13.000
+A prototype ship flies through glowing rings
+in a browser beside the terminal.
 
-00:00:11.000 --> 00:00:15.000
-“Try the blue pad.” Codex clicks it.
-[A snare answers the kick.]
+00:00:13.500 --> 00:00:18.800
+In a second space, Claude Code builds
+a cockpit and fuselage in Blender.
 
-00:00:15.300 --> 00:00:19.900
-“Map the four pads to A S D F.”
-Codex starts editing.
+00:00:19.000 --> 00:00:22.100
+“Give it swept wings and two fins.”
 
-00:00:20.000 --> 00:00:24.100
-In Studio, Claude Code opens
-the original model in Blender.
+00:00:22.250 --> 00:00:25.500
+“Add red racing stripes and export
+the GLB with blue engine lights.”
 
-00:00:24.300 --> 00:00:29.900
-The instrument turns. Codex finishes.
-A click in Agents switches back to Live kit.
+00:00:25.600 --> 00:00:29.850
+The user selects the exported model path,
+assets/kestrel.glb.
 
-00:00:30.100 --> 00:00:33.800
-[The music drops out.]
-A plays one kick.
+00:00:30.000 --> 00:00:34.500
+Back in the Flight space, the user asks
+Codex to use that model as the player ship.
 
-00:00:34.000 --> 00:00:37.800
-[The snare rattles while S is held.
-It stops on release.]
+00:00:34.650 --> 00:00:38.850
+The new ship flies through the course.
+Its beams are still cyan.
 
-00:00:38.000 --> 00:00:41.200
-The user opens Changes with ⇧⌘G
-and clicks line 12.
+00:00:39.000 --> 00:00:43.900
+YAM shows the same workspace in Light.
 
-00:00:41.300 --> 00:00:46.100
-“One hit per press, even if I hold the key.”
-The review note is saved.
+00:00:44.000 --> 00:00:48.900
+The workspace switches to Dark.
 
-00:00:46.300 --> 00:00:50.800
-The laptop closes. A paired phone appears.
-YAM keeps running on the awake Mac.
+00:00:49.000 --> 00:00:55.900
+Whisker Quest turns the agents into cats.
+A pixel-art scene appears below the tabs.
 
-00:00:51.000 --> 00:00:55.600
-YAM Mobile connects over Wi-Fi or Tailscale.
-The user switches from Studio to Live kit.
+00:00:56.000 --> 00:01:01.900
+The workspace returns to Light.
 
-00:00:55.800 --> 00:00:59.500
-The phone unfolds. Spaces and Agents
-sit beside Codex and the review note.
+00:01:02.000 --> 00:01:05.700
+The open Mac slides aside.
+YAM keeps running.
 
-00:00:59.700 --> 00:01:03.200
-“Fix my review note and run the tests.”
-Codex filters out repeated key events.
+00:01:05.850 --> 00:01:11.300
+The paired phone shows the same project.
+The Mac must stay awake with YAM open.
 
-00:01:03.300 --> 00:01:07.600
-All four tests pass. The laptop reopens.
+00:01:11.450 --> 00:01:14.300
+The Duo unfolds, revealing the sidebar,
+the terminal and the game.
 
-00:01:08.000 --> 00:01:13.900
-The user quits and reopens YAM.
-The same panels return.
+00:01:14.450 --> 00:01:18.250
+The user asks the running Codex session,
+“Make the beams hot pink.”
 
-00:01:14.200 --> 00:01:16.900
-[One clean snare, even with S held.]
+00:01:18.400 --> 00:01:21.450
+The beams turn pink in the preview.
 
-00:01:17.000 --> 00:01:21.900
-[A S D F play the four opening hits.
-Bass and synths return.]
+00:01:21.550 --> 00:01:26.100
+The phone slides away. The Mac returns
+with the same pink beams.
 
-00:01:22.100 --> 00:01:26.100
-Make it yours. With the tests running,
-the user chooses Whisker Quest.
+00:01:26.300 --> 00:01:30.950
+Codex confirms the rebuild.
 
-00:01:26.300 --> 00:01:31.800
-A cat battles while Codex works.
-The tests pass. Victory!
+00:01:31.100 --> 00:01:34.150
+The user closes the Codex panel.
+The browser fills the workspace.
 
-00:01:32.000 --> 00:01:36.000
-YAM. Your agents, code and apps. One workspace.
-rdeepak2002.github.io/yam
+00:01:34.300 --> 00:01:37.650
+[Music swells as the ship flies through
+glowing gates.]
+
+00:01:37.820 --> 00:01:42.000
+[The YAM logo returns. Music fades.]

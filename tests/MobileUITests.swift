@@ -21,7 +21,12 @@ final class MobileUITests: XCTestCase {
         XCTAssertLessThanOrEqual(terminal.frame.maxY, browser.frame.minY)
 
         let alert = NSPredicate(format: "label CONTAINS %@", "Check 1 of 40")
-        app.buttons.matching(alert).firstMatch.tap()
+        // Use the persistent bell after the seven-second banner expires.
+        // On slower simulators the original button can disappear mid-tap.
+        let bell = app.buttons["panel.alert"].firstMatch
+        XCTAssertTrue(bell.waitForExistence(timeout: 20))
+        XCTAssertFalse(app.buttons["Dismiss banner"].exists)
+        bell.tap()
         let done = app.buttons["Done"]
         XCTAssertTrue(done.waitForExistence(timeout: 5))
         // The collapsed banner behind the sheet has the same accessibility
@@ -73,6 +78,14 @@ final class MobileUITests: XCTestCase {
         rendered.name = "Native Claude output"
         rendered.lifetime = .keepAlways
         add(rendered)
+        let moreKeys = app.buttons["terminal.keyPage"].firstMatch
+        XCTAssertTrue(moreKeys.waitForExistence(timeout: 10))
+        let firstPage = moreKeys.value as? String
+        moreKeys.tap()
+        let advanced = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            (moreKeys.value as? String) != firstPage
+        }, object: moreKeys)
+        XCTAssertEqual(XCTWaiter.wait(for: [advanced], timeout: 5), .completed)
         transcript.swipeDown()
         app.buttons["New panel"].tap()
         XCTAssertTrue(app.buttons["Open Terminal"].waitForExistence(timeout: 5))

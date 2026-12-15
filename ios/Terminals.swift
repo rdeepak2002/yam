@@ -651,36 +651,104 @@ private struct TerminalKeys: View {
     @State private var alt = false
     @State private var shift = false
 
+    @State private var widths: [Int: CGFloat] = [:]
+    @State private var viewport: CGFloat = 320
+    @State private var selectedPage: Int?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    // Measure the native buttons, including Dynamic Type and control padding.
+    // Break only between keys, even when a modifier menu narrows the strip.
+    private var pages: [[Int]] {
+        var groups: [[Int]] = [[]]
+        var used: CGFloat = 0
+        for index in 0..<19 {
+            let width = widths[index] ?? 44
+            if used > 0, used + width > max(viewport, 1) {
+                groups.append([])
+                used = 0
+            }
+            groups[groups.count - 1].append(index)
+            used += width + 6
+        }
+        return groups
+    }
+
+    @ViewBuilder private func item(_ index: Int) -> some View {
+        switch index {
+        case 0: key("Esc", .escape)
+        case 1: key("↑", .up, "Up")
+        case 2: key("↓", .down, "Down")
+        case 3: key("Return", .enter)
+        case 4: key("⇥", .tab, "Indent or complete")
+        case 5: Button("⇤") { press(.tab, backtab: true) }.accessibilityLabel("Dedent with Shift Tab")
+        case 6: key("←", .left, "Left")
+        case 7: key("→", .right, "Right")
+        case 8: modifier("Ctrl", $control)
+        case 9: modifier("Alt", $alt)
+        case 10: modifier("Shift", $shift)
+        case 11: key("⌫", .backspace, "Backspace")
+        case 12: key("Del", .delete)
+        case 13: key("Home", .home)
+        case 14: key("End", .end)
+        case 15: key("PgUp", .pageUp, "Page up")
+        case 16: key("PgDn", .pageDown, "Page down")
+        case 17: key("Space", .space)
+        case 18:
+            Button("Send text") {
+                let sent = line
+                session.send(.paste, to: id, text: sent) { [binding = $line] in
+                    if binding.wrappedValue == sent { binding.wrappedValue = "" }
+                }
+            }.disabled(line.isEmpty).accessibilityLabel("Send draft without Return")
+        default: EmptyView()
+        }
+    }
+
     var body: some View {
-        HStack(spacing: 4) {
+        let groups = pages
+        let current = min(selectedPage ?? 0, groups.count - 1)
+        let last = current == groups.count - 1
+        HStack(spacing: 0) {
             ScrollView(.horizontal) {
-                HStack(spacing: 6) {
-                    key("Esc", .escape)
-                    key("↑", .up, "Up")
-                    key("↓", .down, "Down")
-                    key("Return", .enter)
-                    key("⇥", .tab, "Indent or complete")
-                    Button("⇤") { press(.tab, backtab: true) }.accessibilityLabel("Dedent with Shift Tab")
-                    key("←", .left, "Left")
-                    key("→", .right, "Right")
-                    modifier("Ctrl", $control)
-                    modifier("Alt", $alt)
-                    modifier("Shift", $shift)
-                    key("⌫", .backspace, "Backspace")
-                    key("Del", .delete)
-                    key("Home", .home)
-                    key("End", .end)
-                    key("PgUp", .pageUp, "Page up")
-                    key("PgDn", .pageDown, "Page down")
-                    key("Space", .space)
-                    Button("Send text") {
-                        let sent = line
-                        session.send(.paste, to: id, text: sent) { [binding = $line] in
-                            if binding.wrappedValue == sent { binding.wrappedValue = "" }
+                HStack(spacing: 0) {
+                    ForEach(groups.indices, id: \.self) { page in
+                        HStack(spacing: 6) {
+                            ForEach(groups[page], id: \.self) { index in
+                                item(index)
+                                    .fixedSize()
+                                    .onGeometryChange(for: CGFloat.self) { ceil($0.size.width) } action: {
+                                        widths[index] = $0
+                                    }
+                            }
                         }
-                    }.disabled(line.isEmpty).accessibilityLabel("Send draft without Return")
-                }.buttonStyle(.bordered)
-            }.scrollIndicators(.hidden)
+                        .buttonStyle(.bordered)
+                        .containerRelativeFrame(.horizontal, alignment: .leading)
+                        .id(page)
+                    }
+                }.scrollTargetLayout()
+            }
+            .scrollIndicators(.hidden)
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: $selectedPage, anchor: .leading)
+            .onGeometryChange(for: CGFloat.self) { floor($0.size.width) } action: { viewport = $0 }
+            .onChange(of: groups.count) { _, count in
+                if (selectedPage ?? 0) >= count { selectedPage = count - 1 }
+            }
+
+            if groups.count > 1 {
+                Button {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
+                        selectedPage = last ? 0 : current + 1
+                    }
+                } label: {
+                    Image(systemName: last ? "chevron.left" : "chevron.right")
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(last ? "First terminal keys" : "More terminal keys")
+                .accessibilityValue("Page \(current + 1) of \(groups.count)")
+                .accessibilityIdentifier("terminal.keyPage")
+            }
 
             if control || alt || shift {
                 Menu {

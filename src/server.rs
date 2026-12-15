@@ -223,10 +223,16 @@ fn accept(socket: UnixListener, sender: mpsc::Sender<Message>) {
 struct PanelRequests(HashMap<String, (Instant, UnixStream)>);
 
 impl PanelRequests {
-    fn start(&mut self, state: &Workspace, line: &str, stream: UnixStream) -> Result<()> {
+    fn start(
+        &mut self,
+        root: &Path,
+        state: &Workspace,
+        line: &str,
+        stream: UnixStream,
+    ) -> Result<()> {
         self.0.retain(|_, (when, _)| when.elapsed().as_secs() < 10);
         let args = serde_json::from_str::<Vec<String>>(line)?;
-        let result = panel_event(state, &args).and_then(|event| {
+        let result = panel_event(root, state, &args).and_then(|event| {
             ensure!(self.0.len() < 8, "Too many pending panel requests");
             Ok(event)
         });
@@ -258,7 +264,7 @@ impl PanelRequests {
     }
 }
 
-fn panel_event(state: &Workspace, args: &[String]) -> Result<Value> {
+fn panel_event(root: &Path, state: &Workspace, args: &[String]) -> Result<Value> {
     let [_, source, op, target, rest @ ..] = args else {
         bail!("Specify a panel ID from yam inspect");
     };
@@ -278,6 +284,12 @@ fn panel_event(state: &Workspace, args: &[String]) -> Result<Value> {
                 && space.tabs.iter().any(|t| t.root.pane(target).is_some())
         }),
         "Choose an open panel in your own space"
+    );
+    // Deny restricted actions even while the UI is busy opening the panel.
+    // The Mac still checks its live settings again before acting.
+    ensure!(
+        crate::workspace::PanelSettings::load(&root.join("settings.json")).allows_panel_request(op),
+        "Panel access is restricted in YAM Settings → Agents."
     );
     Ok(json!({"source":source,"target":target,"operation":op,"args":rest}))
 }
@@ -366,7 +378,7 @@ fn run_service(root: PathBuf, mut state: Workspace, socket: UnixListener) -> Res
             && let Some(stream) = client
         {
             // Malformed requests close their own socket, never the workspace.
-            let _ = panels.start(&state, &line, stream);
+            let _ = panels.start(&root, &state, &line, stream);
             continue;
         }
         let pending = state.closing.len();
@@ -460,6 +472,7 @@ mod tests {
         let other = state.selected().id.clone();
         let capture = |id: &str, target: &str| {
             panel_event(
+                root,
                 &state,
                 &[
                     "_panel".into(),
@@ -485,7 +498,17 @@ mod tests {
             let info = inspect(root, &source)?;
             assert_eq!(info["capabilities"]["panel_screenshots"], view);
             assert_eq!(info["capabilities"]["webkit_control"], control);
+            assert_eq!(capture(&source, &browser).is_ok(), view);
+            let action = ["_panel", &source, "control", &browser, "key", "Enter"].map(String::from);
+            assert_eq!(panel_event(root, &state, &action).is_ok(), control);
         }
+        fs::write(root.join("settings.json"), b"{")?;
+        assert!(
+            capture(&source, &browser)
+                .unwrap_err()
+                .to_string()
+                .contains("restricted")
+        );
         Ok(())
     }
 

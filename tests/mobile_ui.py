@@ -63,7 +63,7 @@ def exercise(device, build):
             raise TimeoutError("Timed out starting the loopback Mac host.")
         result = build / "sharing.xcresult"
         print("Testing shared panels, reconnect and reset", flush=True)
-        run(*xcode, "-scheme", "YAMMobileUITests", "-parallel-testing-enabled", "NO",
+        run(*(option for option in xcode if option != "-quiet"), "-scheme", "YAMMobileUITests", "-parallel-testing-enabled", "NO",
             "-resultBundlePath", result, "test", timeout=420)
         report = run("xcrun", "xcresulttool", "get", "test-results", "summary", "--path", result,
                      text=True, stdout=subprocess.PIPE)

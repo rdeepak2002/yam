@@ -109,12 +109,19 @@ impl PanelSettings {
         self.windows() && !self.disabled_permissions.contains("chrome")
     }
 
-    pub fn capabilities(&self) -> serde_json::Value {
+    pub fn allows_panel_request(&self, operation: &str) -> bool {
         let access = self.agent_panel_access.as_deref().unwrap_or("control");
+        matches!(
+            (access, operation),
+            ("control" | "view", "screenshot") | ("control", "control")
+        )
+    }
+
+    pub fn capabilities(&self) -> serde_json::Value {
         serde_json::json!({
             "native_windows": self.windows(), "chrome_automation": self.chrome(), "webkit": true,
-            "panel_screenshots": matches!(access, "view" | "control"),
-            "webkit_control": access == "control"
+            "panel_screenshots": self.allows_panel_request("screenshot"),
+            "webkit_control": self.allows_panel_request("control")
         })
     }
 
