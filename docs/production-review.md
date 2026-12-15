@@ -4,6 +4,19 @@ December 15, 2026 · macOS and iOS
 
 **Recommendation** · Keep the public download labeled as a preview. The local builds have useful regression coverage. Distribution, live window capture on some Macs and physical-device accessibility still need work. This is an automated engineering review. The human review checklist in README remains independent.
 
+## Preview 0.1.7
+
+The installed build and public disk image are both build 8. The public version is an ad hoc preview without a Sparkle feed. The release event deployed the new links. We downloaded the DMG through the public page, compared the image with the tested copy and launched the packaged CLI against Claude Code 2.0.72 with a socket present. The prior build exposed that socket to Claude’s settings watcher. The new launch kept settings in the private pane folder.
+
+| Check | Evidence | Boundary |
+| --- | --- | --- |
+| Mac | Nine selector choices, custom order, restricted access, two same-title processes, ten split and tab rounds, keyboard focus, editor and review workflows | The window test uses independent probe apps. It does not certify every third-party app. |
+| Agents | Real Claude, Pi and Codex binaries in dedicated panels and interactive shells. Recovery tests require the previous assistant reply. | Model traffic uses loopback. Live provider behavior and account permissions can differ. |
+| Mobile | The iPad simulator passed input, alerts, reconnect, machine selection and reset. A TLS peer received 39 panel requests across all seven kinds and three layouts. | This checks transport separately from real SSH and physical display behavior. |
+| Release | The website workflow ran successfully. The previous private run acquired no runners and executed no tests. | Local tests cannot certify a hosted build or a signed Store archive. |
+
+Build 20 passed the local LAN-only configuration check with SDK 26.5. USB inspection found mobile 19 built with SDK 27.1 on the Duo. Keep the [full-display compatibility check](https://developer.apple.com/iphone-duo/prepare/) distinct from [Apple’s submission minimums](https://developer.apple.com/news/upcoming-requirements/). Use the [review checklist](mobile-review.md) for signed archive validation, physical-device coverage and reviewer access.
+
 ## Findings by priority
 
 | Priority | Area | Finding and outcome |

@@ -1,0 +1,60 @@
+name: Publish YAM website
+on:
+  push:
+    branches: [main]
+  release:
+    types: [published, edited, deleted, unpublished]
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: site-${{ github.event_name == 'release' && 'refresh' || 'publish' }}
+  cancel-in-progress: false
+
+jobs:
+  # The Pages environment accepts main only. Never deploy an old tag's website.
+  refresh:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Refresh the current website from main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run site.yml --repo "$GITHUB_REPOSITORY" --ref main
+
+  build:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Stage public assets and verify the latest disk image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir _site
+          cp -R .nojekyll fonts gallery index.html mobile.html site.css site.js yam.svg yam-dark.svg _site/
+          python3 .github/release.py _site/index.html
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy verified site
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

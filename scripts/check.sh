@@ -35,7 +35,7 @@ for shell in /bin/bash /bin/zsh; do
     echo "Testing recovery under $shell"
     SHELL="$shell" python3 tests/recovery.py
 done
-for suite in arguments mcp sessions project language embedded_vim; do
+for suite in site_release arguments mcp sessions project language embedded_vim; do
     echo "Testing $suite"
     python3 "tests/$suite.py"
 done

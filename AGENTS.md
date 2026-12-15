@@ -8,6 +8,12 @@ The user has renamed the repository to `yam`. Keep the AI-generated disclosure f
 
 ### Current requests and verification
 
+- [x] Reproduced Claude Code 2.0.72 watching unrelated sockets on the old build. Give each session a private settings folder. Retested a synthetic IPC socket against the published 0.1.7 DMG. Checked fresh and resumed dedicated and shell sessions for Claude, Codex and Pi with real CLIs on a loopback model.
+- [x] Exercised nine Mac selector actions, custom order and disabled window access, plus two same-title windows. Verified signed Mac 0.1.7 build 8 through the Desktop shortcut, ten soak rounds, keyboard focus, WebKit, mixed panel operations, Vim and review threads. The live session was left running.
+- [x] Published v0.1.7, confirmed the release event deployed the new version and checksum to Pages, then refreshed real review screenshots in both appearances at public commit 7ab4a11. Checked the site HTML, JS, 14 gallery images and DMG against local bytes. Use scripts/publish-preview.sh for the ad hoc preview. See docs/architecture/11-delivery.md.
+- [x] Rechecked mobile 20 LAN settings, usage descriptions and privacy manifest. The iPad UI flow passed. Verified 39 encrypted open requests including all seven choices and three layouts, with negative cases for unavailable targets.
+- [ ] Require a green private workflow, signed device validation, review materials and physical-device tests before calling this production ready. Keep the preview label. See docs/mobile-review.md and docs/production-review.md.
+
 - [x] Public revision 16d077c replaced both stale video thumbnails and refreshed the link preview. Verified the public image bytes and player in Light, Dark and back to Light. The README preview matches the light poster. After a new cut, run `bash scripts/film-posters.sh` with a clean timestamp, check both images, and bump the initial poster and Open Graph cache keys in index.html. The player uses the poster key for both videos and posters.
 
 - [x] Back up both Orbit 5 masters and captions outside the site and verify every byte before editing.
@@ -15,8 +21,8 @@ The user has renamed the repository to `yam`. Keep the AI-generated disclosure f
 - [x] Public revision 9c0fe75. Verified both Orbit 6 public videos by downloading them, checking against the local exports, then reading and comparing HTTP 206 byte ranges. Confirmed the public page and script request the new files.
 - [x] Vim and Neovim close the document and keep its editor panel. Tested :q with the tree hidden, cancel on an unsaved change, then :wq with the tree visible. Tested the local save, folder actions, retained split and file reopening.
 - [x] Changes supports replies, edits, resolution, reopening and confirmed deletion in shared inline and history cards. Tests cover old workspaces, independent replies, deletion scope, thread persistence and project isolation.
-- [x] Installed signed local Mac 0.1.6 build 7 and verified the signature and both binaries through the Desktop shortcut. The prior session has an unsaved window and was left open. The public installer stays at 0.1.5. All 30 Rust tests and the full local check suite passed. Ran tests/editor_review.py on debug and signed release, ten desktop soak rounds, machine selection, panel access and keyboard focus.
-- [ ] Install mobile 20 when a compatible artifact is available. The Duo was last verified on 19. The Mac lost the wired connection and Xcode 26.6 could not mount the Duo developer image over Wi-Fi. The mobile and shared sources remain at 64f0075.
+- [x] Installed signed local Mac 0.1.6 build 7 and verified the signature and both binaries through the Desktop shortcut. The prior session has an unsaved window and was left open. The public installer at that point was 0.1.5. All 30 Rust tests and the full local check suite passed. Ran tests/editor_review.py on debug and signed release, ten desktop soak rounds, machine selection, panel access and keyboard focus.
+- [ ] Install mobile 20 when a compatible artifact is available. Verified build 19 with SDK 27.1 on the Duo over USB. Preserve this full-screen build until there is a 27.1+ replacement. The mobile and shared sources remain at 64f0075.
 
 - [x] Public revision 3d6cc08 describes Herdr’s built-in previews and the mods for editing and inline review. Keep the comparison link-free. Verified against the Herdr app changelog, ReidenXerx/herdr-editor and the Herdr mod gallery.
 - [x] Removed the dated footnote in public revision 57a18f9. Revision a3ce1a7 removed all five links from the Herdr comparison, preserving the text, rows and links elsewhere on the site.

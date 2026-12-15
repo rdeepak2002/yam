@@ -43,7 +43,14 @@ def command(driver, kind, instructions, identifier, session):
     args = [kind, flag, session or identifier, "--append-system-prompt", instructions]
     if kind == "claude":
         config = {"mcpServers": {"yam": {"command": str(driver), "args": ["_mcp"]}}}
-        args.extend(["--mcp-config", json.dumps(config), "--settings", claude_hooks(driver)])
+        # Claude 2.0 writes inline --settings to TMPDIR and watches its
+        # entire parent. On macOS even an unrelated Unix socket there can
+        # break startup. Keep the watch inside this pane, also on resume.
+        directory = driver.parent.parent / "claude-settings"
+        directory.mkdir(mode=0o700, exist_ok=True)
+        settings = directory / "hooks.json"
+        atomic(settings, claude_hooks(driver))
+        args.extend(["--mcp-config", json.dumps(config), "--settings", str(settings)])
     else:
         args.extend(["-e", str(driver.with_name("pi.js"))])
     return args

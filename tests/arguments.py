@@ -10,6 +10,18 @@ import sys
 import time
 
 
+def check_claude_settings(root, args):
+    root = root.resolve()
+    path = Path(args[args.index("--settings") + 1])
+    assert path.parent == root / "claude-settings" and path.is_file()
+    assert path.stat().st_mode & 0o077 == path.parent.stat().st_mode & 0o077 == 0
+    hooks = json.loads(path.read_text())["hooks"]
+    for event, activity in (("UserPromptSubmit", "started"), ("Stop", "claude-finished"),
+                            ("Notification", "claude-input")):
+        assert shlex.split(hooks[event][0]["hooks"][0]["command"]) == [
+            str(root / "bin/yam"), "_activity", activity]
+
+
 def terminal_agents(root, shell):
     """Drive the real shell startup files and simulate host loss in a private tmux."""
     home = root.parent
@@ -85,6 +97,8 @@ input()
             send("cd 'project with spaces' && " + name)
             wait(seen.exists)
             cwd, args = json.loads(seen.read_text())
+            if name == "claude":
+                check_claude_settings(root, args)
             assert Path(cwd).samefile(folder) and "--preset-only" not in args
             session = root.name[-36:] if name == "codex" else args[args.index("--session-id") + 1]
             assert checkpoint.is_file() and session
@@ -94,6 +108,8 @@ input()
             start()
             wait(seen.exists)
             cwd, args = json.loads(seen.read_text())
+            if name == "claude":
+                check_claude_settings(root, args)
             assert Path(cwd).samefile(folder) and args[args.index(flag) + 1] == session
             assert "--preset-only" not in args
             send("")
@@ -177,6 +193,9 @@ def exercise(driver, recovery, controls, harness):
             resumed = json.loads(probe.read_text())
             flag = {"claude": "--resume", "codex": "resume", "pi": "--session-id"}[kind]
             assert resumed[:4] == argv[:4] and resumed[resumed.index(flag) + 1] == previous
+            if kind == "claude":
+                check_claude_settings(root, argv)
+                check_claude_settings(root, resumed)
             fake.unlink()
             record.unlink()
             assert "Unable to launch" in launch(kind, "")

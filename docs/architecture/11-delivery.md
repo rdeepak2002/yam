@@ -31,6 +31,25 @@ Release builds use the standalone CPython 3.14.11 interpreter for internal worke
 
 The bundle contains tmux 3.8a with static libevent and utf8proc. The system provides ncurses. A static jemalloc build crashed in client cleanup on the test Mac. The build uses the system allocator and explicitly zeroes the checked allocation in tmux's xcalloc. The startup, command, reattachment and recovery tests exercise multiple independent tmux clients. The bundle is signed after all components are in place. It must pass strict verification before and after testing.
 
+## Publishing a preview
+
+Set a new three-part version and a higher build number. Build the public preview in its own directory. Use the actual release values and a short description of the changes.
+
+```sh
+export YAM_VERSION=0.1.7 YAM_BUILD=8 YAM_PUBLIC_PREVIEW=1
+export YAM_BUILD_DIR=".build/preview-$YAM_VERSION"
+unset YAM_LOCAL_IDENTITY YAM_IDENTITY YAM_DEVELOPMENT
+bash scripts/build.sh release
+bash scripts/package.sh
+bash scripts/publish-preview.sh "$YAM_BUILD_DIR" --verify-only
+```
+
+After release review, run the same command with `--publish "Release summary"` in place of `--verify-only`. It repeats the install, bundled agent, panel, browser and focus tests. It uploads only the disk image and its checksum to a new prerelease in the public site repository. The private source stays private.
+
+A release event requests a deployment from the site’s main branch. The Pages job selects the highest published numeric version, checks the image and checksum against GitHub’s digest, and generates both links, the size and the version together. An incomplete or corrupt release stops deployment and leaves the last working page online. After fixing the assets, rerun **Publish YAM website**. The job also runs on site pushes. The download refresh is separate from Sparkle updates on users’ Macs.
+
+When changing the site itself, `bash scripts/site.sh` prepares only public assets and the website delivery files. The source for those two files lives under `scripts/pages`. Run `python3 scripts/pages/release.py docs/index.html` to refresh the local copy. Always capture both appearances of changed screens. Updating either gallery file refreshes the cache key for the pair.
+
 ## Signing a release
 
 Set a higher integer `YAM_BUILD` and a three-component `YAM_VERSION`. Export `YAM_IDENTITY` with the Developer ID Application identity and `YAM_NOTARY_PROFILE` with the configured notarytool Keychain profile. Run the release build followed by `bash scripts/package.sh --feed`. The named Sparkle Keychain account is `dev.yam.workspace`. The private key stays in the publisher's Keychain. Back it up separately. Never commit a signing key. A fork needs its own key and feed URL.

@@ -390,13 +390,19 @@ struct LinkTests {
         var reused = 0
         var motion = 0
         let shell = SharedPane(id: "shell", space: "Audio", name: "Shell", machine: "local",
-                               phase: "ready", agent: nil, alert: nil, input: true)
+                               phase: "ready", agent: nil, alert: nil, input: true, panelKinds: PanelKind.allCases)
+        let builder = SharedPane(id: "build", space: "Audio", name: "Build", machine: "builder",
+                                 phase: "ready", agent: nil, input: true, panelKinds: PanelKind.allCases)
+        var opened: [MobileRequest] = []
         server.start(address: "127.0.0.1") { request in
-            if request.action != .refresh {
+            if request.action == .open {
+                opened.append(request)
+            } else if request.action != .refresh {
                 precondition(request.pane == "shell" && [.up, .paste, .submit].contains(request.action))
                 inputs += 1
             }
-            var reply = MobileReply(panes: [pane, browser, shell], pane: request.pane)
+            var reply = MobileReply(panes: [pane, browser, shell, builder], pane: request.pane)
+            reply.localKinds = shell.panelKinds
             if request.action == .paste { reply.error = "Input is unavailable." }
             if request.pane == "web" {
                 var image = frame
@@ -440,6 +446,30 @@ struct LinkTests {
         precondition(draft == "test")
         try await wait { !phone.sending && inputs == 3 }
         precondition(draft.isEmpty)
+        // Check the request received by the TLS peer, including the originating
+        // panel. A local UI selection alone cannot prove it was sent correctly.
+        for host in ["local", "builder"] {
+            for kind in PanelKind.allCases {
+                let value = kind == .browser ? "https://example.org/" : kind == .editor ? "src/main.swift" : ""
+                for layout in PanelPlacement.allCases {
+                    let count = opened.count
+                    let sent = phone.send(.open, to: shell.id, text: value, kind: kind,
+                                          placement: layout, destination: host)
+                    if host == "builder" && kind == .browser {
+                        precondition(!sent && opened.count == count)
+                        continue
+                    }
+                    precondition(sent)
+                    try await wait { !phone.sending && opened.count == count + 1 }
+                    let received = opened[count]
+                    precondition(received.pane == shell.id && received.destination == host)
+                    precondition(received.placement == layout && received.kind == kind && received.text == value)
+                }
+            }
+        }
+        precondition(!phone.send(.open, to: shell.id, kind: .shell, destination: "removed"))
+        precondition(!phone.send(.open, to: builder.id, kind: .shell, destination: "local"))
+        print("Verified", opened.count, "panel requests across all mobile kinds, layouts and eligible hosts")
         phone.suspend()
         precondition(phone.previews.isEmpty && phone.panes.isEmpty && phone.text(for: shell.id).isEmpty)
         phone.reconnect()

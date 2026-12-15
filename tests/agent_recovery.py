@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import shlex
 import shutil
+import socket
 import tempfile
 import threading
 import time
@@ -127,11 +128,16 @@ trust_level = "trusted"
     return project
 
 
-def exercise(home, http, kind):
+def exercise(home, http, kind, direct=False):
     project = configure(home, f"http://127.0.0.1:{http.server_port}", kind)
+    if kind == "claude":
+        # Claude 2.0 watches the siblings of its settings file. An unrelated
+        # local socket left in TMPDIR must never break a new or resumed panel.
+        with socket.socket(socket.AF_UNIX) as ipc:
+            ipc.bind(str(home / "tmp/discord-ipc-0"))
     with server():
-        pane = cli("tab", "shell", "--cwd", str(project))
-    marker = home / (".yam-session-" + pane) / "interactive.json"
+        pane = cli("tab", kind if direct else "shell", "--cwd", str(project))
+    marker = home / (".yam-session-" + pane) / ("conversation" if direct else "interactive.json")
     session = tmux_command(pane, None)
 
     def machine(*args):
@@ -140,8 +146,11 @@ def exercise(home, http, kind):
     def turn(prompt, expected, previous=None):
         # Each turn gets a new controller and a new private tmux server.
         def ready_for_input():
-            if not marker.exists() or (previous and marker.stat().st_mtime_ns == previous[1]):
-                return False
+            # A dedicated Codex panel records its thread only when a turn
+            # finishes. Before the first reply it has no marker to wait for.
+            if not (direct and kind == "codex"):
+                if not marker.exists() or (previous and marker.stat().st_mtime_ns == previous[1]):
+                    return False
             # The last saved screen can already contain the prompt, even
             # while the replacement agent is still loading in the shell.
             screen = cli("capture", pane).rpartition("── Restored output · new process ──")[2]
@@ -150,12 +159,16 @@ def exercise(home, http, kind):
         agents = {}
         with server(agents=agents) as events, attached(pane, None):
             wait_for(lambda: "ready" in events, "terminal")
-            if not previous:
+            if not previous and not direct:
                 cli("send", pane, kind, "--enter")
             expected_screen = {"pi": "yam-sample", "claude": "claude code", "codex": "openai codex"}[kind]
             wait_for(ready_for_input, "agent startup")
             label = {"pi": "Pi", "claude": "Claude Code", "codex": "Codex"}[kind]
             wait_for(lambda: agents.get(pane) == label, label + " in the agent list", timeout=6)
+            if kind == "claude":
+                screen = cli("capture", pane)
+                assert "discord-ipc-0" not in screen and "FSWatcher" not in screen
+                assert not list((home / "tmp").glob("claude-settings-*.json"))
             if previous:
                 assert previous[0] == marker.read_text()
             cli("--from", pane, "clear")
@@ -175,7 +188,8 @@ def exercise(home, http, kind):
             wait_for(lambda: not json.loads(cli("list")).get("closing"), "shutdown")
         stop_session(machine, session)
         assert not marker.parent.exists()
-    print(f"{kind} recovered the original assistant reply across controller and agent process loss")
+    launch_mode = "panel" if direct else "shell"
+    print(f"{kind} {launch_mode} recovered the original assistant reply across controller and agent process loss")
 
 
 if __name__ == "__main__":
@@ -189,5 +203,8 @@ if __name__ == "__main__":
         threading.Thread(target=http.serve_forever, daemon=True).start()
         try:
             exercise(Path(temp).resolve(), http, agent)
+            with tempfile.TemporaryDirectory(dir="/tmp") as panel_home:
+                http.proof = "stored-reply-" + uuid.uuid4().hex[:9]
+                exercise(Path(panel_home).resolve(), http, agent, direct=True)
         finally:
             http.shutdown()
