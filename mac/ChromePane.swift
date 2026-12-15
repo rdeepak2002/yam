@@ -101,7 +101,7 @@ final class ChromePane {
         if group != old { save(item) }
         if !snapshot.title.isEmpty && snapshot.title != title {
             title = snapshot.title
-            workspace?.send(["--from", pane.id, "caption", String(title.prefix(160))])
+            workspace?.send(["--from", pane.id, "caption", "--", String(title.prefix(160))])
         }
         item.tabID = snapshot.active
         if route == nil { item.page = current }

@@ -24,6 +24,13 @@ struct WindowProjection {
                        y: source.minY + (viewport.maxY - local.y) / scale)
     }
 
+    // Never put an unscaled native window over a neighbour, even briefly.
+    static func fitsInPlace(_ frame: CGRect, inside pane: CGRect) -> Bool {
+        !pane.isEmpty && !frame.isEmpty && abs(frame.minX - pane.minX) <= 1 &&
+            abs(frame.maxX - pane.maxX) <= 1 && abs(frame.minY - pane.minY) <= 1 &&
+            abs(frame.maxY - pane.maxY) <= 1
+    }
+
     static func screenFrame(_ rect: CGRect, primary: CGRect) -> CGRect {
         CGRect(x: (rect.minX - primary.minX).rounded(), y: (primary.maxY - rect.maxY).rounded(),
                width: rect.width.rounded(), height: rect.height.rounded())
@@ -69,7 +76,11 @@ struct WindowMove {
     func follows(_ point: CGPoint, current: @autoclosure () -> CGRect?) -> Bool {
         let dx = point.x - start.x, dy = point.y - start.y
         guard hypot(dx, dy) > 10, let now = current(), now.size == frame.size else { return false }
-        return abs(now.minX - frame.minX - dx) < 8 && abs(now.minY - frame.minY - dy) < 8
+        // WindowServer often reports the window one or two frames behind
+        // the cursor. Still require real translation and reject a resize.
+        let wx = now.minX - frame.minX, wy = now.minY - frame.minY
+        guard hypot(wx, wy) > 8, dx * wx + dy * wy > 0 else { return false }
+        return hypot(wx - dx, wy - dy) <= min(64, 10 + 0.25 * hypot(dx, dy))
     }
 }
 

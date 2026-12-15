@@ -1,17 +1,15 @@
 const page = document.documentElement;
-const system = matchMedia("(prefers-color-scheme: dark)");
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const modes = document.querySelectorAll("[data-mode]");
 const zoom = document.querySelector("#zoom");
 const player = document.querySelector("#film");
 const watch = document.querySelector("#watch");
-const download = document.querySelector("#download-film");
-let mode = "auto";
+let mode = "light";
 let pending;
 let enlarged;
 try {
   const saved = localStorage.getItem("yam-mode");
-  if (["light", "auto", "dark"].includes(saved)) mode = saved;
+  if (saved === "dark") mode = saved;
 } catch {}
 
 // Keep one player and a single audio stream. A second theme change while
@@ -27,7 +25,6 @@ function changeFilm(theme) {
   };
   pending = state;
   player.poster = theme === "dark" ? "gallery/film-still-dark.png" : "gallery/film-still.png";
-  download.href = url;
   player.onloadedmetadata = () => {
     player.onloadedmetadata = null;
     pending = null;
@@ -41,12 +38,15 @@ function changeFilm(theme) {
 }
 
 function display() {
-  const theme = mode === "auto" ? (system.matches ? "dark" : "light") : mode;
+  const theme = mode;
   page.dataset.color = theme;
+  const symbol = theme === "dark" ? "yam-dark.svg" : "yam.svg";
+  document.querySelectorAll(".brand img").forEach(img => img.src = symbol);
+  document.querySelector('link[rel="icon"]').href = symbol;
   document.querySelector('meta[name="theme-color"]').content = theme === "dark" ? "#111033" : "#ffede0";
   modes.forEach(button => button.setAttribute("aria-pressed", button.dataset.mode === mode));
   for (const img of document.querySelectorAll("[data-shot]")) {
-    img.src = "gallery/" + img.dataset.shot + "-" + theme + ".webp";
+    img.src = "gallery/" + img.dataset.shot + "-" + theme + ".png";
   }
   if (zoom.open) zoom.querySelector("img").src = previewImage();
   changeFilm(theme);
@@ -58,7 +58,6 @@ for (const button of modes) {
     display();
   };
 }
-system.addEventListener("change", display);
 
 function previewImage() {
   if (enlarged.dataset.layout) return "gallery/" + enlarged.dataset.layout + "-" + page.dataset.color + ".png";
@@ -97,9 +96,15 @@ document.querySelector("#watch-demo").onclick = event => {
   event.preventDefault();
   jump(0);
 };
-for (const chapter of document.querySelectorAll("[data-at]")) {
-  chapter.onclick = () => jump(Number(chapter.dataset.at));
-}
+// Let the native controls handle arrow keys. J and L work while focused.
+player.addEventListener("keydown", event => {
+  if (event.metaKey || event.altKey || event.ctrlKey || !Number.isFinite(player.duration)) return;
+  const delta = { j: -10, l: 10 }[event.key.toLowerCase()];
+  if (!delta) return;
+  event.preventDefault();
+  player.currentTime = Math.max(0, Math.min(player.duration, player.currentTime + delta));
+});
+player.addEventListener("seeking", () => { watch.hidden = true; });
 watch.hidden = false;
 watch.onclick = () => jump(0);
 player.addEventListener("play", () => { watch.hidden = true; });

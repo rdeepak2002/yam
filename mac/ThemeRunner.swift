@@ -54,6 +54,7 @@ private struct ThemeInput: Encodable, Equatable {
         let id, name, tab, activity: String
         let attention: Bool
     }
+    var questStage = false
     let turn, spaceIndex, spaceSlot: Int
     var action: String?
     let dark: Bool
@@ -115,6 +116,18 @@ final class ThemeRunner {
     private var payloadURL: URL?
     private(set) var status: String?
     private(set) var checking = false
+    private(set) var questEngine: QuestEngine?
+    private(set) var party: QuestParty?
+    private var history = QuestParty.History()
+
+    func fallbackFromQuest(_ engine: QuestEngine) {
+        guard engine === questEngine, let workspace else { return }
+        questEngine = nil
+        party = nil
+        status = "Whisker Quest · Using the compatibility animation"
+        refresh(workspace)
+    }
+
     private var turn = 0
     private var updateTask: Task<Void, Never>?
 
@@ -158,7 +171,13 @@ final class ThemeRunner {
             }
         }
         guard process != nil else { return }
-        let new = ThemeInput(workspace, state, activity: workspace.agentTasks, turn: turn)
+        var new = ThemeInput(workspace, state, activity: workspace.agentTasks, turn: questEngine == nil ? turn : 0)
+        if questEngine != nil {
+            new.questStage = true
+            let members = new.agents.filter { $0.tab == new.tab }.map { ($0.id, $0.activity) }
+            let next = history.update(tab: new.tab, focus: new.focus, slot: new.spaceSlot, tasks: members)
+            if party != next { party = next }
+        }
         guard new != previous else { return }
         previous = new
         pending = new
@@ -213,6 +232,9 @@ final class ThemeRunner {
         loadTask?.cancel()
         loadTask = nil
         installed = nil
+        history = QuestParty.History()
+        questEngine = nil
+        party = nil
         candidate = nil
         status = nil
         scene = nil
@@ -265,6 +287,9 @@ final class ThemeRunner {
             digest = ThemePackage.digest(package.payload)
         }
         guard path.hasPrefix("/") && digest.count == 64 else { throw ProjectError("Select this theme again.") }
+        if let package, package.publisher == .whisker, package.release >= 7 {
+            questEngine = QuestEngine(package.payload)
+        } else { questEngine = nil }
         let process = Process(), input = Pipe(), output = Pipe()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         let python = resources.appendingPathComponent("Runtime/bin/python3").path

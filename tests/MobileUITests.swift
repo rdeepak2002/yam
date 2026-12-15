@@ -52,6 +52,7 @@ final class MobileUITests: XCTestCase {
         let send = app.buttons["Send and press Return"]
         let transcript = app.textViews["terminal.transcript"]
         draft.tap()
+        XCTAssertTrue(app.buttons["Hide keyboard"].waitForExistence(timeout: 4))
         draft.typeText("Show history")
         send.tap()
         XCTAssertTrue(transcript.waitForExistence(timeout: 12))
@@ -68,6 +69,7 @@ final class MobileUITests: XCTestCase {
         legacyShot.lifetime = .keepAlways
         add(legacyShot)
         draft.tap()
+        XCTAssertTrue(app.buttons["Hide keyboard"].waitForExistence(timeout: 4))
         draft.typeText("Make the beams hot pink.")
         send.tap()
         let cleared = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in

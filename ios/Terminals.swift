@@ -24,11 +24,15 @@ struct Terminals: View {
     @State private var search = ""
     @State private var sidebarHidden = false
     @State private var showAgents = true
+    @AppStorage("systemNotifications") private var notices = false
     @State private var alertsOnly = false
     @State private var collapsed = Set<String>()
     @State private var confirm = false
     @State private var adding: SharedPane?
     @State private var closing: SharedPane?
+    @State private var closingTab: SharedSpace.Tab?
+    @State private var foldedTabs = Set<String>()
+    @State private var showHelp = false
     @State private var hiddenAlerts = [String: String]()
     @State private var alertDetail: SharedPane?
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -98,7 +102,7 @@ struct Terminals: View {
                                 }
                                 let focused = selected.id == pane.id
                                 VStack(spacing: 0) {
-                                    if pair { panelTitle(pane, focused: focused) }
+                                    if pair { panelTitle(pane, focused: focused).contextMenu { panelActions(pane) } }
                                     if let message = pane.alert, hiddenAlerts[pane.id] != message {
                                         banner(pane, message: message)
                                     }
@@ -149,10 +153,21 @@ struct Terminals: View {
             NewPanel(session: session, pane: pane)
         }
         .alert("Close panel?", isPresented: Binding(get: { closing != nil }, set: { if !$0 { closing = nil } }), presenting: closing) { panel in
-            Button("Close Panel", role: .destructive) { session.send(.close, to: panel.id) }
+            Button("Close Panel", role: .destructive) { session.select(panel.id); session.send(.close, to: panel.id) }
             Button("Cancel", role: .cancel) {}
         } message: { panel in
             Text(panel.content == nil ? "This ends the terminal session in \(panel.panelName) on \(panel.host)." : "This closes \(panel.panelName) in YAM on your Mac.")
+        }
+        .alert("Close tab?", isPresented: Binding(get: { closingTab != nil }, set: { if !$0 { closingTab = nil } }), presenting: closingTab) { tab in
+            Button("Close Tab", role: .destructive) {
+                if let id = tab.panes.first?.id {
+                    session.select(id)
+                    session.send(.closeTab, to: id, tabMembers: tab.panes.map(\.id))
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { tab in
+            Text("This closes all \(tab.panes.count) panels in “\(tab.name)” on your Mac and ends their terminal sessions.")
         }
         .sheet(isPresented: $replacingCode) {
             NavigationStack { PairDevice(session: session, replay: nil) }
@@ -161,6 +176,7 @@ struct Terminals: View {
             Button("Unpair", role: .destructive) { _ = session.unpair() }
             Button("Unpair and Reset App", role: .destructive) {
                 if session.unpair() {
+                    UserDefaults.standard.set(false, forKey: "systemNotifications")
                     introduced = false
                     mode = .system
                 }
@@ -233,41 +249,47 @@ struct Terminals: View {
     }
 
     private var offline: some View {
-        ContentUnavailableView {
-            Label(session.connected ? "No shared panels" : session.status, systemImage: "macbook.and.iphone")
-        } description: {
-            if session.connected {
-                Text("Open a panel or change the selection in YAM → Settings → Mobile on your Mac. New shared panels appear here automatically.")
-            } else {
-                VStack(spacing: 10) {
-                    Text("Make sure YAM is open on your Mac, the Mac is awake, and sharing is on in Settings → Mobile.")
-                    Text(session.destination).font(.subheadline.monospacedDigit()).fontWeight(.semibold)
-                    #if !YAM_APP_STORE
-                    if session.usesVPN {
-                        Text("Install Tailscale on this device and your Mac. Allow the VPN, turn it on and check that both devices are connected to the same tailnet.")
-                        Link("Get Tailscale on this device ↗", destination: Guide.tailscale)
-                            .buttonStyle(.bordered)
-                    }
-                    #endif
-                    if let seconds = session.retryIn {
-                        Text("Attempt \(session.attempt) · Retrying in \(seconds)s").monospacedDigit()
+        GeometryReader { area in
+            ScrollView {
+                VStack(spacing: 16) {
+                    Image(systemName: "macbook.and.iphone").font(.largeTitle).foregroundStyle(.secondary)
+                    Text(session.connected ? "No shared panels" : session.status)
+                        .font(.title2.bold()).multilineTextAlignment(.center)
+                    if session.connected {
+                        Text("Open a panel or choose what to share in YAM on your Mac.")
                     } else {
-                        HStack(spacing: 14) {
-                            ProgressView()
-                            Text("Connecting · Attempt \(session.attempt)").monospacedDigit()
-                        }.padding(.vertical, 8)
+                        Text("Keep your Mac awake with YAM open and sharing on in Settings → Mobile.")
+                        #if !YAM_APP_STORE
+                        if session.usesVPN {
+                            Text("Install Tailscale on both devices and connect to the same VPN.")
+                        }
+                        #endif
+                        if let seconds = session.retryIn {
+                            Text("Retrying in \(seconds)s").font(.subheadline.monospacedDigit())
+                        } else {
+                            HStack(spacing: 14) { ProgressView(); Text("Connecting to Mac") }.font(.subheadline)
+                        }
+                        Button("Retry Now") { session.reconnect() }.buttonStyle(.borderedProminent)
+                            .tint(.blue).foregroundStyle(.white).controlSize(.large)
                     }
-                    if !session.connectionHint.isEmpty { Text(session.connectionHint) }
-
-                }.frame(maxWidth: 400)
+                    DisclosureGroup("Connection help", isExpanded: $showHelp) {
+                        VStack(spacing: 14) {
+                            Text(session.destination).font(.footnote.monospacedDigit()).textSelection(.enabled)
+                            if !session.connectionHint.isEmpty { Text(session.connectionHint).font(.callout) }
+                            #if !YAM_APP_STORE
+                            if session.usesVPN { Link("Get Tailscale", destination: Guide.tailscale) }
+                            #endif
+                            Link("Setup Guide", destination: Guide.setup)
+                            Button("Use New Pairing Code") { replacingCode = true }
+                            Button("Unpair Mac…", role: .destructive) { confirm = true }
+                        }.padding(.top, 12)
+                    }.padding(.horizontal, 16).padding(.vertical, 12)
+                        .background(.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+                }
+                .multilineTextAlignment(.center).frame(maxWidth: 380)
+                .padding(24).frame(maxWidth: .infinity)
+                    .frame(minHeight: area.size.height)
             }
-        } actions: {
-            if !session.connected {
-                Button("Retry Now") { session.reconnect() }.buttonStyle(.borderedProminent)
-                Button("Use New Pairing Code") { replacingCode = true }
-            }
-            Link("Setup Guide", destination: Guide.setup)
-            Button("Unpair Mac…", role: .destructive) { confirm = true }
         }
     }
 
@@ -300,7 +322,7 @@ struct Terminals: View {
                             .accessibilityLabel("\(pane.host), \(pane.phase)")
                     }
                     if canPin || (canCompare && !single) {
-                        Text(tabs ? "\(count) shared panels" : pane.space)
+                        Text(pane.tabName ?? (tabs ? "\(count) shared panels" : pane.space))
                             .font(.caption).foregroundStyle(Color(hex: palette.muted))
                     }
                 }
@@ -318,10 +340,6 @@ struct Terminals: View {
                 }.accessibilityLabel("New panel").disabled(!session.connected || session.sending)
             }
             Menu {
-                if pane.closeAllowed == true {
-                    Button("Close Panel…", systemImage: "xmark.rectangle", role: .destructive) { closing = pane }
-                        .disabled(!session.connected || session.sending)
-                }
                 if pane.canFocus && !session.demonstrating {
                     Button("Focus on Mac", systemImage: "macwindow") { session.send(.focus, to: pane.id) }
                         .disabled(!session.connected || session.sending)
@@ -337,6 +355,7 @@ struct Terminals: View {
                         }
                     }.pickerStyle(.menu)
                 }
+                if !session.demonstrating { Toggle("System notifications", isOn: $notices) }
                 ModePicker()
                 Link("Setup Guide", destination: Guide.setup)
                 Link("Mobile Privacy", destination: Guide.privacy)
@@ -398,14 +417,22 @@ struct Terminals: View {
                                         ProjectMark(id: group.id, name: group.name, size: 30)
                                         Text(group.name).font(.headline).lineLimit(1).truncationMode(.middle)
                                         Spacer()
-                                        Text("\(group.panes.count)").font(.caption).foregroundStyle(Color(hex: palette.muted))
                                         if search.isEmpty && !alertsOnly {
                                             Image(systemName: folded ? "chevron.right" : "chevron.down").font(.caption)
                                         }
                                     }.padding(.horizontal, 6).frame(minHeight: 44).contentShape(Rectangle())
                                 }.buttonStyle(.plain).disabled(!search.isEmpty || alertsOnly)
+                                .contextMenu {
+                                    if let first = group.panes.first {
+                                        Button("Open Space", systemImage: "folder") { visit(first) }
+                                        addAction(first)
+                                    }
+                                    Button(folded ? "Expand Space" : "Collapse Space") {
+                                        if !collapsed.insert(group.id).inserted { collapsed.remove(group.id) }
+                                    }
+                                }
                                 if !folded {
-                                    ForEach(group.panes) { pane in row(pane).id(pane.id) }
+                                    ForEach(group.tabs) { tab in tabRows(tab) }
                                 }
                             }
                             if !pinAgents { agentList(groups.flatMap(\.panes)) }
@@ -503,6 +530,64 @@ struct Terminals: View {
         case "Working": palette.accent
         case "Done": palette.green
         default: palette.muted
+        }
+    }
+
+    private func visit(_ pane: SharedPane) {
+        session.select(pane.id)
+        browsing = false
+        foldedTabs.remove(pane.sameTabID)
+        collapsed.remove(pane.group)
+    }
+
+    @ViewBuilder private func addAction(_ pane: SharedPane) -> some View {
+        if pane.panelKinds?.isEmpty == false {
+            Button("New Panel or Tab…", systemImage: "plus") { visit(pane); adding = pane }
+        }
+    }
+
+    @ViewBuilder private func panelActions(_ pane: SharedPane) -> some View {
+        Button("View Panel", systemImage: "rectangle") { visit(pane) }
+        addAction(pane)
+        if pane.closeAllowed == true {
+            Button("Close Panel…", systemImage: "xmark.rectangle", role: .destructive) {
+                browsing = false
+                closing = pane
+            }.disabled(!session.connected || session.sending)
+        }
+    }
+
+    @ViewBuilder private func tabRows(_ tab: SharedSpace.Tab) -> some View {
+        let first = tab.panes.first
+        let legacy = first?.tabID == nil
+        let folded = !legacy && foldedTabs.contains(tab.id) && search.isEmpty && !alertsOnly
+        if !legacy, let first {
+            Button {
+                if !foldedTabs.insert(tab.id).inserted { foldedTabs.remove(tab.id) }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: folded ? "chevron.right" : "chevron.down").font(.caption2)
+                    Image(systemName: "rectangle.on.rectangle").font(.caption)
+                    Text(tab.name).font(.subheadline.weight(.medium)).lineLimit(1).truncationMode(.middle)
+                    Spacer(minLength: 0)
+                }.padding(.leading, 12).frame(minHeight: 40).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityLabel("Tab, " + tab.name)
+            .contextMenu {
+                Button("Open Tab", systemImage: "rectangle.on.rectangle") { visit(first) }
+                addAction(first)
+                if first.tabCloseAllowed == true, search.isEmpty, !alertsOnly {
+                    Button("Close Tab…", systemImage: "xmark.rectangle", role: .destructive) {
+                        browsing = false
+                        closingTab = tab
+                    }.disabled(session.sending || !session.connected)
+                }
+            }
+        }
+        if !folded {
+            ForEach(tab.panes) { pane in
+                row(pane).padding(.leading, legacy ? 0 : 20).id(pane.id)
+                    .contextMenu { panelActions(pane) }
+            }
         }
     }
 

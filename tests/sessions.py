@@ -48,6 +48,9 @@ def session_gone(machine, command):
         return False
     # An SSH error or protocol mismatch is not evidence of a stopped server.
     reason = result.stderr.strip().rpartition("\n")[2]
+    if reason == "server exited unexpectedly":
+        # The shutdown raced the probe. Recheck the socket on the next poll.
+        return False
     socket = "/" + command[-1]
     if result.returncode == 1 and (
         (reason.startswith("no server running on ") and reason.endswith(socket))

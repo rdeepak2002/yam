@@ -114,7 +114,12 @@ struct WorkspaceView: View {
 
     @ViewBuilder private func animation(_ placement: String) -> some View {
         if let scene = workspace.themeRunner.scene, scene.data.placement == placement, scene.data.height > 0 {
-            SceneView(scene: scene, runner: workspace.themeRunner)
+            if placement == "panels", let engine = workspace.themeRunner.questEngine,
+               let party = workspace.themeRunner.party {
+                QuestView(scene: scene, runner: workspace.themeRunner, engine: engine, party: party)
+            } else {
+                SceneView(scene: scene, runner: workspace.themeRunner)
+            }
         }
     }
 

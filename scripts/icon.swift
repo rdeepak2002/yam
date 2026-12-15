@@ -1,12 +1,13 @@
 import AppKit
 
-let source = URL(fileURLWithPath: "docs/yam.svg")
-let folder = URL(fileURLWithPath: ".build/YAM.iconset", isDirectory: true)
+let dark = CommandLine.arguments.contains("--dark")
+let source = URL(fileURLWithPath: dark ? "docs/yam-dark.svg" : "docs/yam.svg")
+let folder = URL(fileURLWithPath: dark ? ".build/YAM-dark.iconset" : ".build/YAM.iconset", isDirectory: true)
 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 let artwork = try String(contentsOf: source, encoding: .utf8)
 // iOS clips the corners itself. Extend the background beneath the Mac outline.
 let fullBleed = artwork.replacingOccurrences(of: #"(?m)^\s*<rect .*?/>$"#, with: "", options: .regularExpression)
-    .replacingOccurrences(of: "</defs>", with: #"</defs><rect width="128" height="128" fill="url(#bg)"/>"#)
+    .replacingOccurrences(of: "</defs>", with: #"</defs><rect width="100" height="100" fill="url(#bg)"/>"#)
 guard let image = NSImage(data: Data(artwork.utf8)),
       let phone = NSImage(data: Data(fullBleed.utf8)) else { fatalError("Unable to read the YAM symbol") }
 
@@ -30,6 +31,6 @@ for size in [16, 32, 128, 256, 512] {
     }
 }
 if CommandLine.arguments.contains("--ios") {
-    let target = "ios/Assets.xcassets/AppIcon.appiconset/YAM.png"
+    let target = "ios/Assets.xcassets/AppIcon.appiconset/YAM\(dark ? "-dark" : "").png"
     try render(1024, padding: false).write(to: URL(fileURLWithPath: target))
 }

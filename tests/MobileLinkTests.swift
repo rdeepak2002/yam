@@ -73,6 +73,30 @@ struct LinkTests {
         let groups = SharedSpace.sections(many)
         precondition(groups.map(\.id) == ["0", "1", "2", "3"])
         precondition(groups.allSatisfy { $0.panes.count == 25 } && groups[1].panes.last?.id == "97")
+        var finished = many[0], secondPane = many[1]
+        secondPane.spaceID = finished.group
+        finished.alert = "Claude Code finished its turn"
+        finished.activity = "Done"
+        secondPane.alert = finished.alert
+        finished.tabID = "tab-a"
+        secondPane.tabID = "tab-b"
+        finished.tabName = "Hangar"
+        let sidebarPair = [finished, secondPane]
+        precondition(SharedSpace.sections(sidebarPair).first?.tabs.count == 2)
+        precondition(SharedSpace.sections(sidebarPair, matching: "Hangar").first?.panes.count == 1)
+        precondition(PanelSelection(sidebarPair, selected: finished.id).siblings.count == 1)
+        var inbox = CompletionInbox()
+        let read = inbox.update(sidebarPair, viewing: finished.id)
+        precondition(read[0].alert == nil && read[1].alert != nil)
+        let revisit = inbox.update(sidebarPair, viewing: secondPane.id)
+        precondition(revisit.allSatisfy { $0.alert == nil })
+        _ = inbox.update([], viewing: nil)
+        let again = inbox.update(sidebarPair, viewing: secondPane.id)
+        precondition(again[0].alert != nil)
+        finished.activity = "Needs action"
+        finished.alert = "Allow this operation?"
+        let actionable = inbox.update([finished], viewing: finished.id)
+        precondition(actionable.first?.alert != nil)
         let matching = SharedSpace.sections(many, matching: "builder CODEX", alertsOnly: true)
         precondition(matching.flatMap(\.panes) == [many[73]])
         precondition(SharedSpace.sections(many, matching: "Run 74", alertsOnly: true).isEmpty)

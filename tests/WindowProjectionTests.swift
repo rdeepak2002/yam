@@ -3,6 +3,12 @@ import AppKit
 @main
 enum WindowProjectionTests {
     static func main() {
+        let pane = CGRect(x: -302, y: 20, width: 584, height: 676)
+        precondition(WindowProjection.fitsInPlace(pane, inside: pane))
+        precondition(WindowProjection.fitsInPlace(pane.offsetBy(dx: 1, dy: -1), inside: pane))
+        precondition(!WindowProjection.fitsInPlace(pane.insetBy(dx: 8, dy: 0), inside: pane))
+        precondition(!WindowProjection.fitsInPlace(pane.offsetBy(dx: 0, dy: 22), inside: pane))
+        precondition(!WindowProjection.fitsInPlace(.zero, inside: .zero))
         let primary = CGRect(x: 0, y: 0, width: 1728, height: 1117)
         let upperLeft = CGRect(x: -1100, y: 1300, width: 600, height: 400)
         let source = WindowProjection.screenFrame(upperLeft, primary: primary)
@@ -12,6 +18,8 @@ enum WindowProjectionTests {
         let end = CGPoint(x: title.x + 500, y: title.y - 90)
         let moved = source.offsetBy(dx: 500, dy: -90)
         precondition(move.follows(end, current: moved))
+        precondition(move.follows(end, current: moved.offsetBy(dx: -24, dy: 4)))
+        precondition(!move.follows(end, current: source.offsetBy(dx: -20, dy: 0)))
         precondition(!move.follows(end, current: nil))
         precondition(!move.follows(end, current: source))
         precondition(!move.follows(end, current: moved.insetBy(dx: 2, dy: 2)))

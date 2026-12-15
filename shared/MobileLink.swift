@@ -116,7 +116,8 @@ struct MobileFile: Codable, Sendable {
 
 struct SharedPane: Codable, Identifiable, Sendable, Equatable {
     let id, space, name, machine, phase: String
-    let agent, alert: String?
+    let agent: String?
+    var alert: String?
     let input: Bool
     var spaceID: String?
     var symbol: String?
@@ -131,6 +132,10 @@ struct SharedPane: Codable, Identifiable, Sendable, Equatable {
     var filesAllowed: Bool?
     var scrollback: Bool?
     var placeholder: Bool?
+    var tabID: String?
+    var tabName: String?
+    var tabCloseAllowed: Bool?
+    var sameTabID: String { tabID ?? group }
     var canFocus: Bool { focusAllowed ?? input }
     var group: String { spaceID ?? space }
 }
@@ -140,6 +145,24 @@ struct SharedSpace: Identifiable {
     let id, name: String
     var panes: [SharedPane]
 
+    struct Tab: Identifiable {
+        let id: String
+        let name: String
+        var panes: [SharedPane]
+    }
+    var tabs: [Tab] {
+        var result = [Tab]()
+        var indices = [String: Int]()
+        for pane in panes {
+            if let index = indices[pane.sameTabID] { result[index].panes.append(pane) }
+            else {
+                indices[pane.sameTabID] = result.count
+                result.append(Tab(id: pane.sameTabID, name: pane.tabName ?? "Panels", panes: [pane]))
+            }
+        }
+        return result
+    }
+
     static func sections(_ panes: [SharedPane], matching query: String = "", alertsOnly: Bool = false) -> [Self] {
         var result = [Self]()
         var indices = [String: Int]()
@@ -147,7 +170,7 @@ struct SharedSpace: Identifiable {
         for pane in panes {
             if alertsOnly && pane.alert == nil { continue }
             if !terms.isEmpty {
-                let fields = [pane.name, pane.space, pane.machine, pane.agent ?? "", pane.alert ?? ""]
+                let fields = [pane.name, pane.space, pane.tabName ?? "", pane.machine, pane.agent ?? "", pane.alert ?? ""]
                 guard terms.allSatisfy({ term in
                     fields.contains { $0.localizedCaseInsensitiveContains(String(term)) }
                 }) else { continue }
@@ -176,7 +199,7 @@ struct TerminalKey: Codable, Sendable, Equatable {
 }
 
 struct MobileRequest: Codable, Sendable {
-    enum Action: String, Codable { case refresh, focus, submit, enter, escape, up, down, key, paste, open, close, attach }
+    enum Action: String, Codable { case refresh, focus, submit, enter, escape, up, down, key, paste, open, close, attach, closeTab }
     let action: Action
     var pane: String?
     var text: String?
@@ -187,6 +210,8 @@ struct MobileRequest: Codable, Sendable {
     var placement: PanelPlacement?
     var nativeText: Bool?
     var file: MobileFile?
+    var tabMembers: [String]?
+    var tabID: String?
 }
 
 struct MobileReply: Codable, Sendable {

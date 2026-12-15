@@ -64,6 +64,7 @@ struct Settings: Codable {
     var fileTrees: [String: Bool]?
     var expandedFolders: [String: Set<String>]?
     var notifications: Bool?
+    var systemNotifications: Bool?
     var sounds: Bool?
     var browsers: [String: BrowserChoice]?
     func browserEngine(_ id: String) -> BrowserEngine { browsers?[id]?.engine ?? .webKit }
@@ -227,6 +228,10 @@ struct SettingsSheet: View {
                 Label("Agent activity", systemImage: "bell").fontWeight(.medium)
                 Toggle("Show notifications", isOn: Binding(get: { workspace.settings.notifications ?? true },
                                                             set: { workspace.settings.notifications = $0 }))
+                Toggle("Show in Notification Center", isOn: Binding(
+                    get: { workspace.settings.systemNotifications == true },
+                    set: { workspace.settings.systemNotifications = $0 }))
+                    .disabled(workspace.settings.notifications == false)
                 Toggle("Play a sound", isOn: Binding(get: { workspace.settings.sounds ?? true },
                                                      set: { workspace.settings.sounds = $0 }))
                     .disabled(workspace.settings.notifications == false)

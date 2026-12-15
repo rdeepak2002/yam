@@ -95,7 +95,29 @@ fn main() -> Result<()> {
                 return reply(&serde_json::to_string_pretty(&space)?);
             }
             if let Action::Send { .. } | Action::Capture { .. } = request.command {
-                return session::interact(&server::load(&root)?, &request.command);
+                let state = server::load(&root)?;
+                if let Action::Capture { id } = &request.command
+                    && !state.pane(id).context("Pane closed")?.kind.is_terminal()
+                {
+                    use base64::{Engine, engine::general_purpose::STANDARD};
+                    let source = request
+                        .from
+                        .or_else(|| env::var("YAM_PANE").ok())
+                        .unwrap_or_else(|| state.selected().id.clone());
+                    let shot = server::submit(
+                        &root,
+                        &["_panel".into(), source, "screenshot".into(), id.clone()],
+                    )?;
+                    let data = STANDARD
+                        .decode(shot["image"].as_str().context("No screenshot received")?)?;
+                    let mut file = tempfile::Builder::new()
+                        .prefix("yam-")
+                        .suffix(".jpg")
+                        .tempfile()?;
+                    file.write_all(&data)?;
+                    return reply(&file.into_temp_path().keep()?.to_string_lossy());
+                }
+                return session::interact(&state, &request.command);
             }
             if request.from.is_none()
                 && let Ok(id) = env::var("YAM_PANE")

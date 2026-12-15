@@ -4,7 +4,7 @@
 <dict>
     <key>CFBundleExecutable</key><string>YAM</string>
     <key>CFBundleName</key><string>YAM</string>
-    <key>CFBundleIconFile</key><string>YAM</string>
+    <key>CFBundleIconFile</key><string>ShellSprout</string>
     <key>SUFeedURL</key><string>https://rdeepak2002.github.io/yam/appcast.xml</string>
     <key>SUPublicEDKey</key><string>Bqokea2Gfhs7UhwyZHfhTpFoQ36rnWsH1IOfhCHFEes=</string>
     <key>SURequireSignedFeed</key><true/>

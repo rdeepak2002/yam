@@ -20,6 +20,9 @@ for module in ChromeGroup WindowProjection Access Vim Patch AgentActivity CodeNa
     swift_test "$module" "mac/$module.swift"
 done
 swift_test MobileLink shared/Palette.swift shared/MobileLink.swift mac/MobileServer.swift ios/MobileSession.swift ios/DemoWorkspace.swift
+bash scripts/quest.sh > .build/quest.js
+xcrun swiftc -swift-version 6 mac/QuestStage.swift tests/QuestStageTests.swift -o .build/QuestStage-tests
+.build/QuestStage-tests .build/quest.js "$(bash scripts/theme.sh)"
 
 # The test project runs outside this checkout. Keep rust-analyzer on this toolchain.
 export RUSTUP_TOOLCHAIN

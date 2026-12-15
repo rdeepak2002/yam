@@ -182,7 +182,7 @@ final class TerminalView: NSView {
         guard !title.isEmpty, ![agent, pane.type.capitalized, folder, "Terminal", "π - " + folder].contains(title),
               title != pane.label && title != lastAgentCaption else { return }
         lastAgentCaption = title
-        workspace?.send(["--from", id, "title", String(title.prefix(160))])
+        workspace?.send(["--from", id, "title", "--", String(title.prefix(160))])
     }
 
     func event(_ name: String, _ text: String) {
@@ -194,7 +194,7 @@ final class TerminalView: NSView {
             return
         }
         let event = name == "title" ? "caption" : name
-        workspace?.send(["--from", id, event, String(text.prefix(200))])
+        workspace?.send(["--from", id, event, "--", String(text.prefix(200))])
     }
 
     func didExit() {

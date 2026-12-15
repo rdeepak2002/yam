@@ -26,6 +26,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         signal(SIGPIPE, SIG_IGN)
         NSWindow.allowsAutomaticWindowTabbing = false
         setupMenus()
+        workspace.configureNotices()
         let frame = NSRect(x: 0, y: 0, width: 1300, height: 810)
         window = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                           backing: .buffered, defer: false)
@@ -226,7 +227,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard applies, window.attachedSheet == nil, let state = workspace.state else { return false }
         // Nonactivating clicks can reach a sibling without a corresponding
         // applicationDidBecomeActive notification.
-        if workspace.originalView != nil && [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown].contains(event.type) {
+        if (workspace.originalView != nil || workspace.directView != nil) && [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown].contains(event.type) {
             workspace.cover()
         }
         if [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type) {

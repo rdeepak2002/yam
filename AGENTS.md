@@ -6,6 +6,40 @@ The user has renamed the repository to `yam`. Keep the AI-generated disclosure f
 
 ## Acceptance checklist
 
+### Current requests and verification
+
+- [x] Pass agent notifications and window titles as literal arguments. A notification starting with a bullet used to trigger a CLI error. All 25 Rust tests passed, including multiline and option-like titles.
+- [x] The iPad UI suite passed with tab metadata, native terminal history, full alerts, send, reconnect and reset. The complete local check script passed before the new notification test.
+- [ ] Refresh the installed app and Desktop icon. Check both the bundle and Finder cache.
+- [ ] Keep the demo continuous. Show a real Chrome reference image copied to Claude after closing Chrome, Blender edits, code and review tabs, native themed UI, voice for each prompt, phone handoff and new public URL. Show Light's label once and omit download and music links.
+- [x] Tested byte ranges with GET on local and public light and dark films. Removed both links under the player and added J/L seeking.
+
+- [ ] Keep YAM in front after choosing it in Mission Control. Check unrelated apps keep focus after switching away.
+- [ ] Target native app panes by PID, exact title and window ID. Support an explicit fresh launch, avoid automatic reopen of running apps, inspect the source, and capture the window. Test ambiguity and two instances.
+- [x] Removed repeated cast names and wrapped the current message. Verified the camp and battle display in an isolated release window with a 300 pt log.
+- [ ] Write feature captions for each demo scene. Drop the awake reminder in both films and keep it in setup help.
+- [ ] Check the compact reconnect screen, Spaces → Tabs → Panels menus, and the Duo build installed on device.
+
+- [x] Made the YAM repository private. Anonymous GitHub API returns 404. GitHub Free disabled its Pages site.
+- [x] Published only allowlisted static assets to https://rdeepak2002.github.io/yam-site/ and opened the demo in Chrome. YAM source remains private.
+- [ ] Replace the composed interface in both films with real desktop and mobile recordings, including the new battle.
+- [ ] Confirm panel visit removes the completion bell on mobile, verify other panels and repeat turns. Check system notification settings on both platforms.
+- [ ] Verify native window drag targeting on the installed app including Blender.
+
+Keep this list across handoffs. Mark a check complete only with evidence. Record external dependencies separately.
+
+- [ ] Compare Whisker Quest with the upstream Herdr planner, including timing, attacks, HP, damage, waves, bosses, victory, idle and interrupted work. Test multiple agents and narrow panes. Keep the sidebar, theme font, space art and state animations.
+- [ ] Sign and test the latest theme, update the pinned copy, install it on this Mac, verify the active app and inspect the result.
+- [ ] Reproduce sustained Blender lag when live capture fails. Test interaction, resizing, switching tabs, theme backing and restore with a disposable window. Build and verify the local installer.
+- [x] Verified all four icon pairs in Chrome. Shell Sprout selected.
+- [ ] Check joined leaves at small sizes and the app builds.
+- [ ] Verify the light default, theme switch, matched feature screenshots and video in both website themes. Remove the game sections and check the install path. Verify deployment.
+- [ ] Prepare the Mac download. Public notarization requires a Developer ID Application identity and notarization access.
+- [x] Mobile build 15 installed on the physical Duo. Simulator tests cover terminal dividers, scrollback, reconnect and key paging. Physical appearance still needs a device check.
+- [x] Organized Desktop demo files, moved redundant previews and duplicate feedback screenshots to Trash and verified the independent demo archive and moved the redundant demo folder to Trash on request. Only the YAM shortcut remains.
+- [ ] Check the final light and dark films for continuous theme motion, fixed agent framing, approved Midnight Rider audio, captions, brief gameplay and the awake Mac handoff.
+- [ ] Review outstanding mobile, pairing, clipboard, app panels and store checks below before reporting completion.
+
 - [x] Corrected a crash opening an embedded window. Keep ScreenCaptureKit’s default clear background. Its configuration does not retain a CGColor. Rechecked a signed release with Blender on initial attach, reopen and six divider positions. Mobile build 15 uses native terminal layout even for a plain visible-text fallback. The encrypted iPad test covers indented rules, recap wrapping and ANSI scrollback.
 - [ ] For every local Mac release verify the running app as well as the file behind the Desktop shortcut. An already running process keeps the previous binary. Never silently quit an app with a live session or unsaved work.
 
@@ -175,7 +209,7 @@ Preserve the entire brief across sessions. Keep unchecked items open until verif
 
 - [x] Verify the expandable editor project tree and Open Folder, ⌘⇧F and ⌘⇧O on Mac and SSH. Check indent and unindent across lines, undo and redo, save, project tooltips and custom editor arguments. Match GitHub's Files changed view, including split and unified patch layout and whitespace control.
 - [ ] Check sustained modifier hints with a physical keyboard, Arc on first launch, physical camera pairing and folding on real hardware. Ghostty selection and mouse release passed. Keep shipping credentials and store review separate from the local proof of concept.
-- [x] Renamed the folder and repository to `yam` and published the proof of concept after the implementation and history audit. GitHub Pages serves `main` → `/docs` with HTTPS. The public [repository](https://github.com/rdeepak2002/yam) links to [the site](https://rdeepak2002.github.io/yam/).
+- [x] Renamed the folder and repository to `yam` and published the proof of concept after the implementation and history audit. GitHub Pages serves `main` → `/docs` with HTTPS. The public [repository](https://github.com/rdeepak2002/yam) links to [the site](https://rdeepak2002.github.io/yam-site/).
 
 - [x] Require an explicit decision on untested macOS versions, with a red Continue anyway button and an optional version-specific acknowledgement. Explain the risk in plain language. Check only the permissions the user selected. See [05](docs/architecture/05-permissions.md).
 - [x] Restore the correct space, tab, focus, layout, sidebar and zoom cleanly. Avoid jumpy window resizing and repeated refreshes.

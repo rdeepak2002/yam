@@ -368,7 +368,23 @@ fn submit_event(root: &Path, id: &str, remote: bool, mut args: Vec<String>) -> R
     if remote {
         let allowed = match args[0].as_str() {
             "title" | "notify" | "cwd" | "clear" | "preview" => true,
-            "app" | "browser" => args.len() == 2,
+            "browser" => args.len() == 2,
+            "app" => {
+                use clap::Parser;
+                crate::workspace::Request::try_parse_from(
+                    std::iter::once("yam").chain(args.iter().map(String::as_str)),
+                )
+                .is_ok_and(|r| {
+                    matches!(
+                        r.command,
+                        Action::App {
+                            file: None,
+                            url: None,
+                            ..
+                        }
+                    ) && r.from.is_none()
+                })
+            }
             "split" | "space" | "tab" => !args.iter().any(|arg| {
                 arg.starts_with("--local")
                     || arg.starts_with("--ssh")

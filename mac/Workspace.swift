@@ -59,6 +59,17 @@ struct Node: Decodable, Identifiable {
     struct Launch: Decodable {
         let application: String
         let file, url: String?
+        let pid: pid_t?
+        let windowTitle: String?
+        let windowID: CGWindowID?
+        let new: Bool?
+        var targeted: Bool { pid != nil || windowTitle != nil || windowID != nil }
+
+        enum CodingKeys: String, CodingKey {
+            case application, file, url, pid, new
+            case windowTitle = "window_title"
+            case windowID = "window_id"
+        }
     }
     let launch: Launch?
     let id: String
@@ -162,12 +173,24 @@ final class Workspace: ObservableObject {
     }
 
     private var interactingWith: pid_t?
+    private(set) weak var directView: EmbeddedWindow?
+
+    // Let a fitted Blender viewport present its own Metal frames. It stays
+    // managed by the pane with the same placement, tab and detach lifecycle.
+    func interactInPlace(_ view: EmbeddedWindow, source: WindowSource) {
+        guard let window, originalView == nil, view.window === window, view.canPresentInPlace(source) else { return }
+        directView = view
+        interactingWith = source.pid
+        updateOrder()
+    }
+
     private(set) weak var originalView: EmbeddedWindow?
 
     // Cover a native source only while the workspace, or the app explicitly
     // focused through the pane, is active. One owner avoids overlapping timers
     // restoring different window levels when the user switches panes quickly.
     func cover(_ pid: pid_t? = nil) {
+        directView = nil
         let previous = originalView
         originalView = nil
         previous?.resumeFit()
@@ -176,6 +199,7 @@ final class Workspace: ObservableObject {
     }
 
     func revealOriginal(_ view: EmbeddedWindow) {
+        directView = nil
         originalView = view
         interactingWith = nil
         updateOrder()
@@ -189,7 +213,12 @@ final class Workspace: ObservableObject {
         let focused = front == getpid() || native || (interactingWith != nil && front == interactingWith)
         let visible = !NSApp.isHidden && !window.isMiniaturized && !window.styleMask.contains(.fullScreen)
         let embedded = views.values.contains { $0 is EmbeddedWindow && $0.window === window }
-        let protect = originalView == nil && embedded && focused && visible
+        if !visible || !focused || directView?.window !== window { directView = nil }
+        // Mission Control selects and orders normal windows. Do not change
+        // levels on the way into YAM, or leave a raised workspace floating
+        // above an unrelated app. Only a keyboard handoff needs a cover.
+        let protect = front != getpid() && interactingWith != nil && directView == nil &&
+            originalView == nil && embedded && focused && visible
         let target = protect ? NSWindow.Level(rawValue: NSWindow.Level.normal.rawValue + 1) : .normal
         if window.level != target { window.level = target }
     }
@@ -198,6 +227,7 @@ final class Workspace: ObservableObject {
     // Keep the workspace above the new source without raising either to
     // the front or activating a window on a different desktop.
     func keepSourceBehind(_ source: WindowSource, sheet: CGWindowID? = nil) {
+        guard directView == nil else { return }
         let top = sheet ?? source.window
         guard let window, originalView == nil, !NSApp.isHidden, !window.isMiniaturized, window.isVisible,
               window.isOnActiveSpace, window.level == .normal, !window.styleMask.contains(.fullScreen),
@@ -301,6 +331,19 @@ final class Workspace: ObservableObject {
         themeRunner.refresh(self)
     }
 
+    func configureNotices() {
+        PanelNotices.shared.select = { [weak self] id in
+            guard let self, state?.attention.contains(where: { $0.id == id }) == true else { return }
+            NSApp.activate()
+            window?.makeKeyAndOrderFront(nil)
+            focus(id)
+        }
+        PanelNotices.shared.configure(settings.notifications != false && settings.systemNotifications == true) { [weak self] in
+            self?.settings.systemNotifications = false
+            self?.error = "Allow YAM notifications in System Settings → Notifications."
+        }
+    }
+
     func applyPalette() {
         ThemeStore.shared.apply(settings.theme ?? Theme(), to: self)
     }
@@ -310,6 +353,9 @@ final class Workspace: ObservableObject {
             if oldValue.agentPanelAccess != settings.agentPanelAccess { panelTools.reset() }
             do { try settings.save() } catch { self.error = error.localizedDescription }
             if oldValue.theme != settings.theme { applyAppearance() }
+            if oldValue.systemNotifications != settings.systemNotifications || oldValue.notifications != settings.notifications {
+                configureNotices()
+            }
             if oldValue.notifications != settings.notifications {
                 banner = nil
                 updateBadge()
@@ -588,9 +634,12 @@ final class Workspace: ObservableObject {
         if initialLoad { mergeRepeatedReviews(next) }
         updateBadge()
         if let banner, !next.attention.contains(where: { $0.id == banner.id }) { self.banner = nil }
-        if settings.notifications != false, !initialLoad,
-           let item = next.attention.first(where: { item in !prior.contains { $0.id == item.id && $0.message == item.message } }) {
-            present(item)
+        if settings.notifications != false, !initialLoad {
+            let remaining = Set(next.attention.map(\.id))
+            PanelNotices.shared.clear(prior.map(\.id).filter { !remaining.contains($0) })
+            for item in next.attention where !prior.contains(where: { $0.id == item.id && $0.message == item.message }) {
+                present(item)
+            }
         }
         if changed { focusView(next.pane.id) }
     }
@@ -641,6 +690,7 @@ final class Workspace: ObservableObject {
         let done = item.message.hasSuffix("finished its turn")
         if settings.sounds != false && (!done || !looking) { playAlert(done: done) }
         guard !looking else { return }
+        PanelNotices.shared.post(item.id, finished: done, sound: false)
         banner = item
         if !NSApp.isActive { NSApp.requestUserAttention(.informationalRequest) }
         dismissBanner?.cancel()

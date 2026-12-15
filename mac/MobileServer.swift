@@ -110,7 +110,8 @@ private extension SharedPane {
                     agent: agent, alert: alert.map { clip($0, limit: alertLimit) }, input: input, spaceID: spaceID,
                     symbol: symbol, content: content, focusAllowed: focusAllowed,
                     activity: activity, extendedKeys: extendedKeys, panelKinds: panelKinds,
-                    closeAllowed: closeAllowed, filesAllowed: filesAllowed, scrollback: scrollback, placeholder: placeholder)
+                    closeAllowed: closeAllowed, filesAllowed: filesAllowed, scrollback: scrollback, placeholder: placeholder,
+                    tabID: tabID, tabName: tabName.map { clip($0) }, tabCloseAllowed: tabCloseAllowed)
     }
 }
 

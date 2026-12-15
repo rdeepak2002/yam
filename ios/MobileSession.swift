@@ -3,6 +3,29 @@ import Observation
 import Network
 import Security
 
+// Read state is local to this device. Never focus a Mac panel or grant
+// input access just to clear a badge on a view-only phone.
+struct CompletionInbox {
+    private var read = [String: String]()
+
+    mutating func markRead(_ id: String, _ message: String) { read[id] = message }
+
+    mutating func update(_ incoming: [SharedPane], viewing: String?) -> [SharedPane] {
+        var result = incoming
+        var next = [String: String]()
+        for i in result.indices {
+            let pane = incoming[i]
+            guard let alert = pane.alert,
+                  pane.activity == "Done" || alert.hasSuffix("finished its turn"),
+                  pane.id == viewing || read[pane.id] == alert else { continue }
+            next[pane.id] = alert
+            result[i].alert = nil
+        }
+        read = next
+        return result
+    }
+}
+
 extension SharedPane {
     var isClaude: Bool { content == nil && agent == "Claude Code" }
 
@@ -26,7 +49,7 @@ struct PanelSelection {
     init(_ panes: [SharedPane], selected: String?) {
         let match = selected.flatMap { id in panes.first { $0.id == id } }
         active = match
-        siblings = match.map { pane in panes.filter { $0.group == pane.group } } ?? []
+        siblings = match.map { pane in panes.filter { $0.group == pane.group && $0.sameTabID == pane.sameTabID } } ?? []
     }
 
     func visible(paired: Bool, companion: String?) -> [SharedPane] {
@@ -116,6 +139,7 @@ final class MobileSession {
     @ObservationIgnored private var accepted: (@MainActor () -> Void)?
     @ObservationIgnored private var refreshDelay: Task<Void, Never>?
     private(set) var appearance = MobileAppearance.initial
+    private var inbox = CompletionInbox()
     private(set) var panes = [SharedPane]()
     private(set) var connected = false
     private(set) var sending = false
@@ -207,6 +231,7 @@ final class MobileSession {
         #endif
         warning = nil
         if value.code != pairing?.code {
+            inbox = CompletionInbox()
             selected = nil
             companion = nil
             pairingRevision += 1
@@ -244,6 +269,7 @@ final class MobileSession {
         }
         suspend()
         pairing = nil
+        inbox = CompletionInbox()
         attempt = 0
         connectionHint = ""
         appearance = .initial
@@ -260,6 +286,14 @@ final class MobileSession {
 
     func select(_ id: String) {
         guard selected != id, panes.contains(where: { $0.id == id }) else { return }
+        if let index = panes.firstIndex(where: { $0.id == id }),
+           let message = panes[index].alert,
+           panes[index].activity == "Done" || message.hasSuffix("finished its turn") {
+            var viewed = panes[index]
+            inbox.markRead(id, message)
+            viewed.alert = nil
+            panes[index] = viewed
+        }
         if id == companion { companion = selected }
         selected = id
         trimBuffers()
@@ -269,11 +303,17 @@ final class MobileSession {
     @discardableResult
     func send(_ action: MobileRequest.Action, to id: String, text: String? = nil, key: TerminalKey? = nil,
               kind: PanelKind? = nil, placement: PanelPlacement? = nil, file: MobileFile? = nil,
-              onAccepted: (@MainActor () -> Void)? = nil) -> Bool {
+              tabMembers: [String]? = nil, onAccepted: (@MainActor () -> Void)? = nil) -> Bool {
         guard connected, !sending, selected == id, let pane = panes.first(where: { $0.id == id }) else { return false }
         switch action {
         case .open: guard let kind, pane.panelKinds?.contains(kind) == true else { return false }
         case .close: guard pane.closeAllowed == true else { return false }
+        case .closeTab:
+            guard pane.tabCloseAllowed == true, let tabMembers,
+                  panes.filter({ $0.tabID == pane.tabID }).map(\.id) == tabMembers else {
+                warning = "The tab changed. Review its panels and try again."
+                return false
+            }
         case .attach: guard pane.filesAllowed == true, pane.input, file != nil else { return false }
         case .focus: guard pane.canFocus else { return false }
         default: guard pane.input else { return false }
@@ -284,7 +324,7 @@ final class MobileSession {
             onAccepted?()
             return true
         }
-        pending = MobileRequest(action: action, pane: id, text: text, key: key, kind: kind, placement: placement, nativeText: true, file: file)
+        pending = MobileRequest(action: action, pane: id, text: text, key: key, kind: kind, placement: placement, nativeText: true, file: file, tabMembers: tabMembers, tabID: pane.tabID)
         accepted = onAccepted
         sending = true
         refreshDelay?.cancel()
@@ -388,7 +428,9 @@ final class MobileSession {
             }
             let next = answer.appearance ?? .initial
             if appearance != next { appearance = next }
-            if panes != answer.panes { panes = answer.panes }
+            let visible = selected ?? answer.panes.first(where: { $0.alert != nil })?.id
+            let updated = inbox.update(answer.panes, viewing: visible)
+            if panes != updated { panes = updated }
             if let id = answer.opened { opened = id }
             if let id = opened, panes.contains(where: { $0.id == id }) {
                 select(id)

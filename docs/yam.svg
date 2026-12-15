@@ -1,31 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="1024" height="1024">
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 100 100">
   <defs>
-    <linearGradient id="bg" x1=".15" y1="0" x2=".65" y2="1">
-      <stop offset="0.0" stop-color="#fff6cf"/>
-      <stop offset="0.5" stop-color="#ffdca4"/>
-      <stop offset="1.0" stop-color="#ffad78"/>
+    <linearGradient id="bg" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop stop-color="#ffc9a9"/><stop offset="0.4" stop-color="#ffe4b9"/><stop offset="1" stop-color="#ff76a1"/>
     </linearGradient>
-    <linearGradient id="green" x1=".15" y1="0" x2=".65" y2="1">
-      <stop offset="0.0" stop-color="#a8d756"/>
-      <stop offset="0.5" stop-color="#3d913b"/>
-      <stop offset="1.0" stop-color="#176650"/>
+    <linearGradient id="skin" x2="0%" y2="100%">
+      <stop stop-color="#ff7890"/><stop offset="1" stop-color="#9413b1"/>
     </linearGradient>
-    <linearGradient id="yam" x1=".15" y1="0" x2=".65" y2="1">
-      <stop offset="0.0" stop-color="#e25976"/>
-      <stop offset="0.5" stop-color="#a62d68"/>
-      <stop offset="1.0" stop-color="#602060"/>
-    </linearGradient>
-    <filter id="shadow" x="-40%" y="-40%" width="180%" height="200%">
-      <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#091333" flood-opacity=".24"/>
-    </filter>
   </defs>
-  <rect x="1" y="1" width="126" height="126" rx="29" fill="url(#bg)" stroke="#000" stroke-opacity=".13"/>
-  <rect x="2" y="2" width="124" height="124" rx="28" fill="none" stroke="#fff" stroke-width="1.5" stroke-opacity=".27"/>
-  <g filter="url(#shadow)">
-    <path d="M65 42Q61 17 37 19Q34 40 65 42" fill="url(#green)"/>
-    <path d="M63 42Q65 12 92 15Q93 40 63 42" fill="url(#green)"/>
-    <path d="M62 36C93 36 109 61 103 81Q96 108 58 108Q28 108 18 88Q32 87 33 62C35 47 46 36 62 36Z" fill="url(#yam)" stroke="#5b2645" stroke-width="3"/>
-    <path d="M47 53Q53 45 65 45" stroke="#ffa6b4" stroke-width="5" stroke-linecap="round" fill="none"/>
-    <path d="M50 65L62 73L50 81M71 81H82" fill="none" stroke="#fff6d8" stroke-linecap="round" stroke-linejoin="round" stroke-width="6"/>
-  </g>
+  <rect width="100" height="100" rx="23" fill="url(#bg)"/>
+  <path fill="#251449" d="M49 34L49 29C36 29 27 24 26 12C42 11 49 16 51 25C52 13 63 8 80 11C77 24 66 28 54 28L54 34Z"/>
+  <path d="M18 79C15 50 30 26 58 29C92 30 88 67 62 75Q46 80 18 83Z" fill="url(#skin)" stroke="#431042" stroke-width="3.5"/>
+  <path d="M38 46L48 55L36 64M53 64H64" fill="none" stroke="#fff9e3" stroke-width="6" stroke-linecap="round"/>
 </svg>

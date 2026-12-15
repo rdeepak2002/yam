@@ -46,6 +46,7 @@ final class ThemeStore {
     static let shared = ThemeStore()
     private(set) var style = Style.intellij
     private(set) var dark = true
+    private var iconNight: Bool?
     private(set) var systemDark = true
     private(set) var opacity = 1.0
     private(set) var font: String?
@@ -76,9 +77,16 @@ final class ThemeStore {
         let alpha = data?.wallpaper == nil ? 1 : max(0.35, min(1, data?.opacity ?? 0.8))
         let face = Self.installed(data?.font)
         let code = Self.installed(data?.monospace, fixed: true)
-        guard next != palette || style != theme.baseStyle || dark != night ||
+        guard iconNight != night || next != palette || style != theme.baseStyle || dark != night ||
               alpha != opacity || face != font || code != monospace else { return }
         style = theme.baseStyle
+        if iconNight != night {
+            if let url = Bundle.main.url(forResource: night ? "ShellSprout-dark" : "ShellSprout", withExtension: "icns"),
+               let icon = NSImage(contentsOf: url) {
+                NSApp.applicationIconImage = icon
+                iconNight = night
+            }
+        }
         dark = night
         opacity = alpha
         font = face
@@ -137,9 +145,9 @@ struct ThemePreferences: View {
                             }
                         }
                 }
-                Link(destination: URL(string: "https://github.com/rdeepak2002/yam/blob/main/docs/themes.md")!) {
+                Link(destination: URL(string: "https://rdeepak2002.github.io/yam-site/#themes")!) {
                     Label("Create a theme", systemImage: "arrow.up.right.square")
-                }.help("Read the theme guide and example on GitHub")
+                }.help("See how custom themes work")
                 if let issue = workspace.themeRunner.issue, theme.wrappedValue.script != nil {
                     Text(issue).foregroundStyle(Ink.amber).fixedSize(horizontal: false, vertical: true)
                 } else if let script = theme.wrappedValue.script {

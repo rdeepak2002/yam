@@ -252,6 +252,8 @@ pub enum Action {
     /// Open or reuse a live local application pane next to the caller.
     App {
         name: String,
+        #[command(flatten)]
+        target: WindowTarget,
         /// Local project document to reopen after the source process exits.
         #[arg(long, conflicts_with = "url")]
         file: Option<String>,
@@ -325,6 +327,7 @@ pub enum Action {
     Reattach {
         value: String,
     },
+    /// Print a terminal transcript or save a native panel screenshot as a private JPEG.
     Capture {
         id: String,
     },
@@ -361,6 +364,46 @@ pub struct AppLaunch {
     pub application: String,
     pub file: Option<String>,
     pub url: Option<String>,
+    #[serde(flatten)]
+    pub target: WindowTarget,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, clap::Args, Serialize, Deserialize)]
+pub struct WindowTarget {
+    /// Only attach to an existing Mac process. Never launch a replacement.
+    #[arg(long, conflicts_with_all = ["file", "url", "new"], value_parser = clap::value_parser!(i32).range(1..))]
+    pub pid: Option<i32>,
+    /// Match the exact window title, optionally within --pid.
+    #[arg(long, conflicts_with_all = ["file", "url", "new"], allow_hyphen_values = true)]
+    pub window_title: Option<String>,
+    /// Select this macOS window number.
+    #[arg(long, conflicts_with_all = ["file", "url", "new"], value_parser = clap::value_parser!(u32).range(1..))]
+    pub window_id: Option<u32>,
+    /// Start a separate instance instead of reusing a running app.
+    #[arg(long, conflicts_with_all = ["file", "url"])]
+    #[serde(default)]
+    pub new: bool,
+}
+
+// Only expose the window identity. A saved WindowSource may contain private
+// document paths and browser addresses that are not part of inspect.
+#[derive(Deserialize)]
+struct SourceIdentity {
+    application: String,
+    bundle: String,
+    pid: i32,
+    title: String,
+    window: u32,
+}
+
+impl Pane {
+    fn window_source(&self) -> Option<SourceIdentity> {
+        use base64::{Engine, engine::general_purpose::STANDARD};
+        if self.kind != Kind::Window {
+            return None;
+        }
+        serde_json::from_slice(&STANDARD.decode(&self.value).ok()?).ok()
+    }
 }
 
 fn validate_host(host: &str) -> Result<()> {
@@ -593,11 +636,19 @@ impl Workspace {
                 let url = (pane.kind == Kind::Browser).then(|| url::Url::parse(&pane.value).ok()).flatten()
                     .filter(|url| matches!(url.scheme(), "http" | "https"))
                     .map(|url| format!("{}{}", url.origin().ascii_serialization(), url.path()));
-                json!({
+                let window = pane.window_source();
+                let mut info = json!({
                     "id":pane.id, "kind":pane.kind, "host":pane.host, "via":pane.via, "url":url,
                     "file": (pane.kind == Kind::Editor).then_some(&pane.value),
                     "name":pane.name, "title":pane.title, "cwd":pane.cwd, "needs_attention":!pane.alert.is_empty()
-                })
+                });
+                if pane.kind == Kind::Window {
+                    info["window"] = window.map_or(serde_json::Value::Null, |w| json!({
+                        "pid":w.pid, "window_id":w.window, "title":w.title, "application":w.application, "bundle":w.bundle
+                    }));
+                    info["capture"] = json!("screenshot");
+                }
+                info
             }).collect();
             json!({"id":tab.id, "name":tab.name, "active_pane":tab.active, "panes":panes})
         }).collect();
@@ -876,7 +927,18 @@ impl Workspace {
                     comment.resolved = !reopen;
                 }
             }
-            Action::App { name, file, url } => {
+            Action::App {
+                name,
+                file,
+                url,
+                target,
+            } => {
+                if let Some(title) = &target.window_title {
+                    ensure!(
+                        !title.trim().is_empty() && title.len() <= 1024 && !title.contains('\0'),
+                        "Enter a window title of 1 to 1024 bytes"
+                    );
+                }
                 let name = name.trim();
                 let name = if name.eq_ignore_ascii_case("chrome") {
                     "Google Chrome"
@@ -922,16 +984,32 @@ impl Workspace {
                     application: name.to_owned(),
                     file,
                     url: url.clone(),
+                    target: target.clone(),
                 };
                 let value = format!("app:{name}");
-                if let Some(id) = self.matching_sibling(&key, |pane| {
-                    pane.kind == Kind::Window
-                        && (pane.launch.as_deref() == Some(&launch)
-                            || (launch.file.is_none()
-                                && launch.url.is_none()
-                                && (pane.value.eq_ignore_ascii_case(&value)
-                                    || pane.title.eq_ignore_ascii_case(name))))
-                }) {
+                if !target.new
+                    && let Some(id) = self.matching_sibling(&key, |pane| {
+                        if pane.kind != Kind::Window {
+                            return false;
+                        }
+                        if launch.file.is_some() || launch.url.is_some() {
+                            return pane.launch.as_deref() == Some(&launch);
+                        }
+                        if let Some(w) = pane.window_source() {
+                            return (w.application.eq_ignore_ascii_case(name)
+                                || w.bundle.eq_ignore_ascii_case(name))
+                                && target.pid.is_none_or(|pid| pid == w.pid)
+                                && target.window_id.is_none_or(|id| id == w.window)
+                                && target
+                                    .window_title
+                                    .as_ref()
+                                    .is_none_or(|title| *title == w.title);
+                        }
+                        pane.launch.as_deref() == Some(&launch)
+                            || (*target == WindowTarget::default()
+                                && pane.value.eq_ignore_ascii_case(&value))
+                    })
+                {
                     return self.focus(&id);
                 }
                 self.apply(&Request {
@@ -1241,6 +1319,80 @@ mod tests {
         )?)?;
         next.validate()?;
         *state = next;
+        Ok(())
+    }
+
+    #[test]
+    fn terminal_messages_and_titles_are_literal_values() -> Result<()> {
+        let mut state = Workspace::new("/tmp");
+        let pane = state.selected().id.clone();
+        for message in [
+            "- UI review\n- Three findings",
+            "--if-idle",
+            "--help",
+            "--from",
+        ] {
+            for kind in ["notify", "caption", "title"] {
+                run(&mut state, &["--from", &pane, kind, "--", message])?;
+                let value = if kind == "notify" {
+                    &state.selected().alert
+                } else {
+                    &state.selected().title
+                };
+                assert_eq!(value, message);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn app_selectors_match_real_sources_without_exposing_documents() -> Result<()> {
+        use base64::{Engine, engine::general_purpose::STANDARD};
+        let mut state = Workspace::new("/tmp");
+        let agent = state.selected().id.clone();
+        let source = STANDARD.encode(br#"{"pid":35,"window":84,"title":"Rocket","bundle":"test.blender","application":"Blender","document":"/private/never-print"}"#);
+        run(
+            &mut state,
+            &["app", "Blender", "--pid", "35", "--window-title", "Rocket"],
+        )?;
+        let original = state.selected().id.clone();
+        run(&mut state, &["navigate", &source])?;
+        let info = state.inspect(&agent)?;
+        let window = &info["tabs"][0]["panes"][1]["window"];
+        assert_eq!(window["pid"], 35);
+        assert_eq!(window["window_id"], 84);
+        assert_eq!(window["title"], "Rocket");
+        assert!(!info.to_string().contains("never-print"));
+        for args in [
+            vec!["Blender"],
+            vec!["Blender", "--pid", "35"],
+            vec!["test.blender", "--window-id", "84"],
+        ] {
+            run(
+                &mut state,
+                &[&["--from", &agent, "app"][..], &args].concat(),
+            )?;
+            assert_eq!(state.selected().id, original);
+        }
+        run(
+            &mut state,
+            &["--from", &agent, "app", "Blender", "--pid", "36"],
+        )?;
+        assert_ne!(state.selected().id, original);
+        for _ in 0..2 {
+            let prev = state.selected().id.clone();
+            run(&mut state, &["--from", &agent, "app", "Blender", "--new"])?;
+            assert_ne!(state.selected().id, prev);
+        }
+        for bad in [
+            vec!["--pid", "0"],
+            vec!["--window-id", "-1"],
+            vec!["--window-title", "  "],
+            vec!["--new", "--pid", "11"],
+            vec!["--file", "/tmp", "--pid", "35"],
+        ] {
+            assert!(run(&mut state, &[&["app", "Blender"][..], &bad].concat()).is_err());
+        }
         Ok(())
     }
 

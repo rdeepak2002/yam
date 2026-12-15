@@ -46,7 +46,31 @@ enum ApplicationSource {
                         canLaunch: () -> Bool, record: (SourceLease) -> Void) async throws -> WindowSource {
         let priorDocument = try savedFile(previous, launch: launch)
         let available = try await WindowSource.windows()
-        if previous == nil && launch?.file == nil && launch?.url == nil {
+        if let launch, launch.targeted {
+            // Never let an expired process selector match a recycled PID,
+            // or silently move the pane to a different instance on restore.
+            guard previous == nil else {
+                throw AttachError(reason: "The selected window closed. Choose another window to reconnect.")
+            }
+            let bundle = (try? appURL(name, prior: nil)).flatMap { Bundle(url: $0)?.bundleIdentifier }
+            let matches = available.filter { source in
+                (source.application.caseInsensitiveCompare(name) == .orderedSame ||
+                    source.bundle == name || source.bundle == bundle) &&
+                (launch.pid == nil || launch.pid == source.pid) &&
+                (launch.windowID == nil || launch.windowID == source.window) &&
+                (launch.windowTitle == nil || launch.windowTitle == source.title)
+            }
+            guard matches.count == 1, let selected = matches.first else {
+                throw AttachError(reason: matches.isEmpty ? "No matching \(name) window. Check the PID and title." :
+                    "Several \(name) windows match. Add --window-title or --window-id.")
+            }
+            guard !occupied.contains(selected.window) else {
+                throw AttachError(reason: "This window is already attached to another panel.")
+            }
+            return selected
+        }
+        let fresh = launch?.new == true
+        if previous == nil && !fresh && launch?.file == nil && launch?.url == nil {
             let matches = available.filter { $0.application.caseInsensitiveCompare(name) == .orderedSame }
             if matches.count == 1, !occupied.contains(matches[0].window) { return matches[0] }
         }
@@ -76,18 +100,21 @@ enum ApplicationSource {
             return list.count == 1 ? list.first : nil
         }
         let page = launch?.url.flatMap { URL(string: $0) }
-        if page == nil, let source = match(windows) {
+        if !fresh, page == nil, let source = match(windows) {
             guard !occupied.contains(source.window) else {
                 throw AttachError(reason: "This window is already attached to another panel. Choose a different window.")
             }
             return source
         }
-        if !windows.isEmpty && priorDocument == nil && page == nil {
-            throw AttachError(reason: "Choose the right \(name) document from the window picker.")
-        }
         let config = NSWorkspace.OpenConfiguration()
         let alreadyRunning = NSRunningApplication.runningApplications(withBundleIdentifier: bundle)
+        // A reopen event sent to an already running app can create a blank
+        // document even if its existing window was only temporarily hidden.
+        if !fresh && (!windows.isEmpty || !alreadyRunning.isEmpty) && priorDocument == nil && page == nil {
+            throw AttachError(reason: "Choose a \(name) window or use --pid, --window-title or --new.")
+        }
         guard canLaunch() else { throw CancellationError() }
+        config.createsNewApplicationInstance = fresh
         config.activates = false
         config.addsToRecentItems = false
         let app: NSRunningApplication
@@ -95,6 +122,9 @@ enum ApplicationSource {
             app = try await NSWorkspace.shared.open([target], withApplicationAt: url, configuration: config)
         } else {
             app = try await NSWorkspace.shared.openApplication(at: url, configuration: config)
+        }
+        if fresh && alreadyRunning.contains(app) {
+            throw AttachError(reason: "\(name) did not allow a separate instance.")
         }
         for _ in 0..<48 {
             try await Task.sleep(for: .milliseconds(250))

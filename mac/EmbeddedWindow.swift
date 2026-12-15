@@ -184,6 +184,17 @@ final class EmbeddedWindow: NSView {
         else if workspace?.settings.fitApps == true { placement?.tuckBehind(parent) }
     }
 
+    func canPresentInPlace(_ source: WindowSource) -> Bool {
+        guard source.bundle == "org.blenderfoundation.blender",
+              let workspace, workspace.settings.fitApps, workspace.settings.forwardsKeys(pane.id),
+              workspace.settings.needsFocus(source), let window, window.attachedSheet == nil,
+              window.isVisible, window.isOnActiveSpace, !window.styleMask.contains(.fullScreen),
+              !isHiddenOrHasHiddenAncestor, visibleRect == bounds, sheet == nil, !sheetBlocked,
+              let primary = NSScreen.screens.first, let actual = source.frame else { return false }
+        let target = WindowProjection.screenFrame(window.convertToScreen(convert(bounds, to: nil)), primary: primary.frame)
+        return WindowProjection.fitsInPlace(actual, inside: target)
+    }
+
     func hasFocus(_ pid: pid_t?) -> Bool {
         guard window != nil, !stopped, let pid, source?.pid == pid else { return false }
         return placement?.isMain == true
@@ -315,7 +326,8 @@ final class EmbeddedWindow: NSView {
                     let requested = old?.requested ?? (pane.source.hasPrefix("app:") ? String(pane.source.dropFirst(4)) : nil)
                     let name = requested ?? old?.application ?? pane.display
                     show("Opening \(name)…", canRetry: false)
-                    let installed = route == nil ? BrowserEngine.matching(name) : engine
+                    let nativeOnly = pane.launch?.targeted == true || pane.launch?.new == true
+                    let installed = nativeOnly ? nil : (route == nil ? BrowserEngine.matching(name) : engine)
                     if installed == .chrome || old?.tabID != nil {
                         let address = route != nil ? pane.source : old?.page ?? pane.launch?.url ?? (old == nil ? "" : nil)
                         var current = try await chrome.open(address, in: self)
@@ -420,6 +432,7 @@ final class EmbeddedWindow: NSView {
                     recover(vanished ? "The previous window closed." : "Waiting for the first live frame.")
                 } else {
                     suspend()
+                    if pane.launch != nil && source == nil { updateCaption(error.localizedDescription) }
                     show(error.localizedDescription, canRetry: true)
                 }
             }
@@ -442,12 +455,18 @@ final class EmbeddedWindow: NSView {
     private func updateCaption(_ title: String) {
         guard !title.isEmpty, title != lastCaption else { return }
         lastCaption = title
-        workspace?.send(["--from", pane.id, "caption", String(title.prefix(160))])
+        workspace?.send(["--from", pane.id, "caption", "--", String(title.prefix(160))])
     }
 
     private func updateDocument() {
         guard var source, source.tabID == nil, let placement else { return }
-        if let title = placement.title { updateCaption(title) }
+        if let title = placement.title, !title.isEmpty {
+            updateCaption(title)
+            if title != source.title {
+                source.title = title
+                persist(source)
+            }
+        }
         if BrowserEngine.matching(source.bundle) != nil {
             guard let page = placement.page else { return }
             if let route {
@@ -520,7 +539,8 @@ final class EmbeddedWindow: NSView {
                         return
                     }
                 }
-                let delay = failures == 0 && window.occlusionState.contains(.visible) ? 100 : 650
+                let interacting = ContinuousClock.now < interactiveUntil && workspace?.directView !== self
+                let delay = failures == 0 && window.occlusionState.contains(.visible) ? (interacting ? 16 : 100) : 650
                 do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
             }
         }
@@ -544,6 +564,7 @@ final class EmbeddedWindow: NSView {
                     return
                 }
                 _ = updateSheet(for: source)
+                if workspace?.directView === self, !canPresentInPlace(source) { workspace?.cover(source.pid) }
                 updateDocument()
                 do { try checkTab() } catch {
                     recover(error.localizedDescription)
@@ -600,6 +621,7 @@ final class EmbeddedWindow: NSView {
     }
 
     private func suspend() {
+        if workspace?.directView === self { workspace?.cover() }
         orderCheck?.cancel()
         gesture = WindowGesture()
         sheet = nil
@@ -673,12 +695,15 @@ final class EmbeddedWindow: NSView {
         }
     }
 
+    private var interactiveUntil = ContinuousClock.now
+
     private func pointer(_ event: NSEvent) {
         guard let source, stream != nil, !display.isHidden, event.cgEvent != nil,
               sourceRect.width > 0, sourceRect.height > 0 else { return }
         let local = convert(event.locationInWindow, from: nil)
         let button = event.type == .scrollWheel || event.type == .mouseMoved ? 0 : event.buttonNumber
         let down = [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type)
+        if event.type != .mouseMoved { interactiveUntil = .now + .milliseconds(400) }
         if down && !updateSheet(for: source) { return }
         guard let point = projection.point(local) else { return }
         let target = sheet ?? WindowTarget(id: source.window, frame: sourceRect)
@@ -710,6 +735,9 @@ final class EmbeddedWindow: NSView {
                 return
             }
             if destination.id == source.window { beginInput(source) }
+        }
+        if event.type == .scrollWheel, workspace?.directView !== self, canPresentInPlace(source) {
+            beginInput(source)
         }
         input.pointer(event, at: point, in: destination.frame, window: destination.id) { forward($0, to: source) }
         if down || [.leftMouseUp, .rightMouseUp, .otherMouseUp].contains(event.type) {
@@ -743,11 +771,15 @@ final class EmbeddedWindow: NSView {
         } else {
             guard workspace.settings.needsFocus(source) else { return }
         }
-        guard !owner.isActive || !placement.isMain else { return }
+        if !editing { workspace.interactInPlace(self, source: source) }
+        if owner.isActive && placement.isMain {
+            if workspace.directView === self { placement.focus(source) }
+            return
+        }
         routing = true
         let token = generation
         placement.focus(source)
-        window.orderFrontRegardless()
+        if workspace.directView !== self { window.orderFrontRegardless() }
         Task { [weak self, weak window] in
             // focus() often completes synchronously. Don't hold an already
             // focused app's mouse-down for another display refresh.
@@ -757,8 +789,11 @@ final class EmbeddedWindow: NSView {
                 try? await Task.sleep(for: .milliseconds(5))
                 guard self?.generation == token else { return }
             }
-            if owner.isActive { window?.orderFrontRegardless() }
             guard let self, self.generation == token else { return }
+            if workspace.directView === self && (!owner.isActive || !placement.isMain || !canPresentInPlace(source)) {
+                workspace.cover()
+            }
+            if owner.isActive && workspace.directView !== self { window?.orderFrontRegardless() }
             routing = false
             defer { queued.removeAll() }
             guard !stopped, self.window != nil else { return }

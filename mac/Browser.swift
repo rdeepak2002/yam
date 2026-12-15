@@ -56,7 +56,7 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, NSTextField
         titleObserver = web.observe(\.title, options: [.new]) { [weak self] _, _ in
             DispatchQueue.main.async {
                 guard let self, let title = self.web.title, !title.isEmpty else { return }
-                self.workspace?.send(["--from", self.pane.id, "title", String(title.prefix(160))])
+                self.workspace?.send(["--from", self.pane.id, "title", "--", String(title.prefix(160))])
             }
         }
         web.underPageBackgroundColor = NSColor(white: 0.12, alpha: 1)

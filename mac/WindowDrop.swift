@@ -80,17 +80,36 @@ final class WindowDrop {
     private var drag: (pid: pid_t, id: CGWindowID, move: WindowMove, target: String)?
     private var badge: NSPanel?
     private var tracker: Timer?
+    private var buttonWatch: Timer?
+    private var pressed = false
     private var armed: String?
 
     func start(_ workspace: Workspace) {
         self.workspace = workspace
         monitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) {
-            [weak self] _ in self?.handle(starting: true)
+            [weak self] _ in
+            guard let self else { return }
+            pressed = true
+            handle(starting: true)
         }
+        // A native title-bar press may be swallowed by WindowServer. Sample
+        // the button cheaply, only enumerating windows on a rising edge.
+        let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let down = NSEvent.pressedMouseButtons & 1 != 0
+                if down && !self.pressed && self.drag == nil && !NSApp.isActive { self.handle(starting: true) }
+                self.pressed = down
+            }
+        }
+        buttonWatch = timer
+        RunLoop.main.add(timer, forMode: .common)
     }
 
     func stop() {
         if let monitor { NSEvent.removeMonitor(monitor) }
+        buttonWatch?.invalidate()
+        buttonWatch = nil
         monitor = nil
         reset()
     }
@@ -155,7 +174,11 @@ final class WindowDrop {
                 guard let view = workspace.dropRegions.object(forKey: space.id as NSString), view.window === host,
                       !view.isHiddenOrHasHiddenAncestor else { continue }
                 let rect = host.convertToScreen(view.convert(view.visibleRect, to: nil))
-                if rect.height >= 24 && rect.contains(mouse) { hovered = (space, rect); break }
+                guard rect.height >= 24 else { continue }
+                if rect.contains(mouse) { hovered = (space, rect); break }
+                // Advertise the destination on the active row immediately,
+                // even when the moving window obscures the sidebar.
+                if space.id == state.active { hovered = (space, rect) }
             }
         }
         // Keep a small in-canvas target for a collapsed sidebar. Ordinary
@@ -202,7 +225,7 @@ final class WindowDrop {
             view.layer?.borderWidth = 2
             view.layer?.borderColor = color.cgColor
             label.textColor = inside ? (light ? .black : .white) : NSColor(Ink.text)
-            label.stringValue = "Drop into \(space.name)"
+            label.stringValue = inside ? "Drop into \(space.name)" : "Drag here to attach"
             label.frame = NSRect(x: 7, y: (area.height - 17) / 2, width: area.width - 14, height: 17)
             badge.orderFrontRegardless()
         }

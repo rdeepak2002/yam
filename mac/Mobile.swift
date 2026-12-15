@@ -141,24 +141,31 @@ final class MobileSharing {
 
     private func answer(_ request: MobileRequest, _ workspace: Workspace) async -> MobileReply {
         let panes = (workspace.state?.spaces ?? []).flatMap { space in
-            space.tabs.flatMap { $0.root.leaves }.compactMap { node -> SharedPane? in
-                let placeholder = node.type == "selector" && access.allowInput && access.all && request.nativeText == true
-                guard access.contains(node.id), node.shareable || placeholder else { return nil }
-                let kinds = access.allowInput && access.all ? workspace.panelOptions(for: node.machine)
-                    .compactMap { PanelKind(rawValue: $0.rawValue) } : nil
-                let phase = node.isTerminal ? (workspace.connections[node.id]?.phase ?? "connecting") : "ready"
-                return SharedPane(id: node.id, space: space.name, name: node.display,
-                    machine: node.machine, phase: phase == "controls" ? "Reconnecting agent controls" : phase,
-                    agent: workspace.agents[node.id],
-                    alert: node.message.isEmpty ? nil : node.message, input: node.isTerminal && access.allowInput && phase == "ready",
-                    spaceID: space.id, symbol: node.symbol, content: node.mobileContent,
-                    focusAllowed: access.allowInput,
-                    activity: workspace.agents[node.id] == nil ? nil :
-                        AgentActivity(message: node.message, category: workspace.agentTasks[node.id]).rawValue,
-                    extendedKeys: node.isTerminal, panelKinds: kinds,
-                    closeAllowed: access.allowInput && !placeholder,
-                    filesAllowed: node.isTerminal && access.allowInput,
-                    scrollback: node.isTerminal, placeholder: placeholder)
+            space.tabs.flatMap { tab -> [SharedPane] in
+                let leaves = tab.root.leaves
+                // A tab title can incorporate the names of unshared siblings.
+                let complete = access.all && leaves.allSatisfy { $0.shareable && access.contains($0.id) }
+                let label = complete ? tab.display : (tab.name.isEmpty ? "Tab" : tab.name)
+                return leaves.compactMap { node -> SharedPane? in
+                    let placeholder = node.type == "selector" && access.allowInput && access.all && request.nativeText == true
+                    guard access.contains(node.id), node.shareable || placeholder else { return nil }
+                    let kinds = access.allowInput && access.all ? workspace.panelOptions(for: node.machine)
+                        .compactMap { PanelKind(rawValue: $0.rawValue) } : nil
+                    let phase = node.isTerminal ? (workspace.connections[node.id]?.phase ?? "connecting") : "ready"
+                    return SharedPane(id: node.id, space: space.name, name: node.display,
+                        machine: node.machine, phase: phase == "controls" ? "Reconnecting agent controls" : phase,
+                        agent: workspace.agents[node.id],
+                        alert: node.message.isEmpty ? nil : node.message, input: node.isTerminal && access.allowInput && phase == "ready",
+                        spaceID: space.id, symbol: node.symbol, content: node.mobileContent,
+                        focusAllowed: access.allowInput,
+                        activity: workspace.agents[node.id] == nil ? nil :
+                            AgentActivity(message: node.message, category: workspace.agentTasks[node.id]).rawValue,
+                        extendedKeys: node.isTerminal, panelKinds: kinds,
+                        closeAllowed: access.allowInput && !placeholder,
+                        filesAllowed: node.isTerminal && access.allowInput,
+                        scrollback: node.isTerminal, placeholder: placeholder,
+                        tabID: tab.id, tabName: label, tabCloseAllowed: complete && access.allowInput)
+                }
             }
         }
         let theme = ThemeStore.shared
@@ -171,6 +178,20 @@ final class MobileSharing {
             return result
         }
         result.pane = id
+        if request.action == .closeTab {
+            guard access.allowInput, access.all, pane.tabCloseAllowed == true, let tabID = request.tabID,
+                  pane.tabID == tabID,
+                  let tab = workspace.state?.spaces.flatMap(\.tabs).first(where: { $0.id == tabID }),
+                  request.tabMembers == tab.root.leaves.map(\.id),
+                  tab.root.leaves.allSatisfy({ !typing.contains($0.id) && workspace.editors[$0.id]?.saving != true &&
+                      workspace.editors[$0.id]?.dirty != true }),
+                  workspace.settings.confirmClose != true else {
+                result.error = "The tab changed or needs confirmation. Review it on the Mac before closing."
+                return result
+            }
+            workspace.close(tabID)
+            return result
+        }
         if request.action == .open || request.action == .close {
             guard let node = workspace.state?.panes.first(where: { $0.id == id }),
                   access.allowInput, !typing.contains(id) else {
@@ -282,7 +303,7 @@ final class MobileSharing {
             return result
         }
         switch request.action {
-        case .refresh, .focus, .open, .close: break
+        case .refresh, .focus, .open, .close, .closeTab: break
         case .attach:
             guard let file = request.file, let data = file.bytes, data.count == file.size,
                   (1...MobileFile.limit).contains(file.size), pane.filesAllowed == true else {

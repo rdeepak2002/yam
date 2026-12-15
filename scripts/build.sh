@@ -35,7 +35,12 @@ if [[ ! -e .build/YAM.icns || docs/yam.svg -nt .build/YAM.icns || scripts/icon.s
     xcrun swift scripts/icon.swift
     iconutil --convert icns .build/YAM.iconset -o .build/YAM.icns
 fi
-cp .build/YAM.icns "$app/Resources/"
+if [[ ! -e .build/YAM-dark.icns || docs/yam-dark.svg -nt .build/YAM-dark.icns || scripts/icon.swift -nt .build/YAM-dark.icns ]]; then
+    xcrun swift scripts/icon.swift --dark
+    iconutil --convert icns .build/YAM-dark.iconset -o .build/YAM-dark.icns
+fi
+cp .build/YAM.icns "$app/Resources/ShellSprout.icns"
+cp .build/YAM-dark.icns "$app/Resources/ShellSprout-dark.icns"
 cp docs/gallery/blender-{light,dark}.png "$app/Resources/"
 source scripts/fetch.sh
 sounds=.build/sounds
@@ -62,6 +67,7 @@ cp "target/$mode/yam" "$app/Helpers/yam"
 cp docs/migrate-herdr.md mac/terminal.conf runtime/editor.lua "$app/Resources/"
 theme=$(bash scripts/theme.sh)
 cp "$theme" "$app/Resources/whisker-quest.yam"
+bash scripts/quest.sh > "$app/Resources/quest.js"
 cp assets/fonts/{Galmuri9.ttf,LICENSE-Galmuri-OFL.txt} "$app/Resources/"
 cp runtime/AGENTS.md runtime/theme_host.py runtime/theme_language.py "$app/Resources/"
 cp -R "$ghostty"/zig-out/share/{terminfo,ghostty} "$app/Resources/"

@@ -29,6 +29,7 @@ struct YAMMobile: App {
 private struct MobileRoot: View {
     @AppStorage("completedIntroduction") private var introduced = false
     @Environment(\.colorScheme) private var system
+    @AppStorage("systemNotifications") private var notices = false
     @State private var session = MobileSession()
     @Environment(\.scenePhase) private var phase
 
@@ -47,6 +48,24 @@ private struct MobileRoot: View {
                                                   set: { if !$0 { session.warning = nil } })) {
             Button("OK") { session.warning = nil }
         } message: { Text(session.warning ?? "") }
+        .onChange(of: notices, initial: true) { _, enabled in
+            PanelNotices.shared.select = { session.select($0) }
+            PanelNotices.shared.configure(enabled) {
+                notices = false
+                session.warning = "To get alerts while YAM is connected, allow notifications for YAM in iOS Settings."
+            }
+        }
+        .onChange(of: session.panes) { old, new in
+            guard notices, !session.demonstrating else { return }
+            let before = Dictionary(old.compactMap { p in p.alert.map { (p.id, $0) } }, uniquingKeysWith: { _, last in last })
+            let remaining = Set(new.filter { $0.alert != nil }.map(\.id))
+            PanelNotices.shared.clear(before.keys.filter { !remaining.contains($0) })
+            guard !old.isEmpty else { return }
+            for pane in new where pane.id != session.selected {
+                guard let alert = pane.alert, before[pane.id] != alert else { continue }
+                PanelNotices.shared.post(pane.id, finished: pane.activity == "Done" || alert.hasSuffix("finished its turn"), sound: true)
+            }
+        }
         .onChange(of: phase, initial: true) { _, value in
             if value == .active { session.reconnect() }
             else { session.suspend() }
@@ -61,9 +80,9 @@ private struct MobileRoot: View {
 
 enum Guide {
     static let tailscale = URL(string: "https://apps.apple.com/app/id1470499037")!
-    static let home = URL(string: "https://rdeepak2002.github.io/yam/")!
-    static let setup = URL(string: "https://rdeepak2002.github.io/yam/mobile.html#mobile-setup")!
-    static let privacy = URL(string: "https://rdeepak2002.github.io/yam/mobile.html#mobile-privacy")!
+    static let home = URL(string: "https://rdeepak2002.github.io/yam-site/")!
+    static let setup = URL(string: "https://rdeepak2002.github.io/yam-site/mobile.html#mobile-setup")!
+    static let privacy = URL(string: "https://rdeepak2002.github.io/yam-site/mobile.html#mobile-privacy")!
 }
 
 struct PairDevice: View {
