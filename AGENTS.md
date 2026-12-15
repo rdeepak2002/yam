@@ -8,6 +8,8 @@ The user has renamed the repository to `yam`. Keep the AI-generated disclosure f
 
 ### Current requests and verification
 
+- [x] Public revision 16d077c replaced both stale video thumbnails and refreshed the link preview. Verified the public image bytes and player in Light, Dark and back to Light. The README preview matches the light poster. After a new cut, run `bash scripts/film-posters.sh` with a clean timestamp, check both images, and bump the initial poster and Open Graph cache keys in index.html. The player uses the poster key for both videos and posters.
+
 - [x] Back up both Orbit 5 masters and captions outside the site and verify every byte before editing.
 - [x] Restored full recorded Codex banners, including the earlier browser preview and theme handoff, and removed a partial Claude banner during Blender in the dark edit. Both versions have the original 3,525 frames, timestamps, captions and bit-identical audio. Verified decoded frames outside the edited groups of pictures against Orbit 5.
 - [x] Public revision 9c0fe75. Verified both Orbit 6 public videos by downloading them, checking against the local exports, then reading and comparing HTTP 206 byte ranges. Confirmed the public page and script request the new files.

@@ -4,6 +4,8 @@ const modes = document.querySelectorAll("[data-mode]");
 const zoom = document.querySelector("#zoom");
 const player = document.querySelector("#film");
 const watch = document.querySelector("#watch");
+// Use the initial poster's cache key for both themes and their videos.
+const filmVersion = new URL(player.poster, document.baseURI).search;
 let mode = "light";
 let pending;
 let enlarged;
@@ -15,7 +17,8 @@ try {
 // Keep one player and a single audio stream. A second theme change while
 // metadata loads should continue from the original position.
 function changeFilm(theme) {
-  const url = theme === "dark" ? "gallery/yam-dark.mp4?v=orbit6" : "gallery/yam.mp4?v=orbit6";
+  const suffix = theme === "dark" ? "-dark" : "";
+  const url = `gallery/yam${suffix}.mp4${filmVersion}`;
   if (player.getAttribute("src") === url) return;
   const state = pending ?? {
     time: player.ended ? 0 : player.currentTime,
@@ -24,7 +27,7 @@ function changeFilm(theme) {
     captions: player.textTracks[0]?.mode
   };
   pending = state;
-  player.poster = theme === "dark" ? "gallery/film-still-dark.png?v=orbit5" : "gallery/film-still.png?v=orbit5";
+  player.poster = `gallery/film-still${suffix}.png${filmVersion}`;
   player.onloadedmetadata = () => {
     player.onloadedmetadata = null;
     pending = null;
