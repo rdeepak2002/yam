@@ -33,7 +33,10 @@ enum MobilePreview {
         let longest = max(image.extent.width, image.extent.height)
         guard longest.isFinite, longest > 0, let rgb = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
         // Leave space in the framed reply for Base64 overhead and pane metadata.
-        for edge in (terminal ? [2048, 1536, 1280, 960, 640] : [1280, 960, 640]) {
+        // Detailed previews (e.g. Blender's splash screen during a split)
+        // can still exceed the transport limit at 640 px.
+        let edges = terminal ? [2048, 1536, 1280, 960, 640, 512, 384, 256] : [1280, 960, 640, 512, 384, 256]
+        for edge in edges {
             let scale = min(1, CGFloat(edge) / longest)
             let small = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
             if let data = context.jpegRepresentation(of: small, colorSpace: rgb,

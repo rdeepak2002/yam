@@ -116,6 +116,7 @@ final class TerminalView: NSView {
     private var selecting = false
     private var mobileRefresh: Task<Void, Never>?
     private var transferring = false
+    private var deliveredDrag: Int?
 
     init(_ pane: Node, workspace: Workspace) {
         self.id = pane.id
@@ -317,6 +318,10 @@ final class TerminalView: NSView {
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         let board = sender.draggingPasteboard
+        if board.name == .drag {
+            if deliveredDrag == board.changeCount { return true }
+            deliveredDrag = board.changeCount
+        }
         if !acceptAttachments(board) {
             guard !ended, let surface, let text = board.string(forType: .string), !text.isEmpty else { return false }
             ghostty_surface_paste_text(surface, text, UInt(text.utf8.count))
@@ -325,7 +330,29 @@ final class TerminalView: NSView {
         return true
     }
 
-    private func acceptAttachments(_ board: NSPasteboard) -> Bool {
+    func acceptChromeDrag(since initial: Int) {
+        // Chrome receives the forwarded drag asynchronously. During quick
+        // gestures its pasteboard may not exist until just after mouse-up.
+        guard let window else { return }
+        Task { [weak self, weak window] in
+            let board = NSPasteboard(name: .drag)
+            for _ in 0..<16 {
+                guard let self, let window, self.window === window, !isHiddenOrHasHiddenAncestor,
+                      !ended, !transferring, NSEvent.pressedMouseButtons == 0 else { return }
+                let count = board.changeCount
+                if count != initial {
+                    guard deliveredDrag != count,
+                          let bytes = TerminalImages.chromeImage(board, since: initial) else { return }
+                    deliveredDrag = count
+                    if acceptAttachments(board, image: bytes) { window.makeFirstResponder(self) }
+                    return
+                }
+                do { try await Task.sleep(for: .milliseconds(15)) } catch { return }
+            }
+        }
+    }
+
+    private func acceptAttachments(_ board: NSPasteboard, image: Data? = nil) -> Bool {
         guard let workspace, let pane = workspace.state?.panes.first(where: { $0.id == id }),
               !ended, surface != nil, let connection = workspace.connections[id],
               ["ready", "controls"].contains(connection.phase) else {
@@ -337,7 +364,7 @@ final class TerminalView: NSView {
             return true
         }
         do {
-            let sources = try TerminalImages.sources(board)
+            let sources = try image.map { [TerminalImages.Source.bytes($0)] } ?? TerminalImages.sources(board)
             if !sources.isEmpty {
                 deliver(sources, to: pane.machine, started: connection.started)
                 return true

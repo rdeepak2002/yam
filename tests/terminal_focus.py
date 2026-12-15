@@ -16,8 +16,9 @@ def desktop(app, root, **settings):
     for key in ("YAM_PANE", "YAM_PRINT_WINDOW"):
         env.pop(key, None)
     root.mkdir(mode=0o700)
+    settings.setdefault("disabledPermissions", ["chrome", "screen", "accessibility"])
     (root / "settings.json").write_text(json.dumps(dict(
-        onboardingComplete=True, disabledPermissions=["chrome", "screen", "accessibility"],
+        onboardingComplete=True,
         defaultPanel="selector", appShortcuts=True, fitApps=True, overrides={}, **settings)))
     # Accept the current OS for this isolated process only, including on CI
     # runners with a different patch release. No persistent defaults change.
@@ -26,9 +27,9 @@ def desktop(app, root, **settings):
     process = subprocess.Popen([app / "Contents/MacOS/YAM", "-acknowledgedMacOSVersion", version,
                                 "-SUEnableAutomaticChecks", "NO"], env=env)
 
-    def yam(*args):
+    def yam(*args, timeout=5):
         return subprocess.check_output([app / "Contents/Helpers/yam", *args],
-                                       env=env, text=True, timeout=5).strip()
+                                       env=env, text=True, timeout=timeout).strip()
 
     def frontmost():
         front = subprocess.check_output(["lsappinfo", "front"], text=True, timeout=3).strip()

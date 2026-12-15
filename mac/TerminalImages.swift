@@ -23,6 +23,17 @@ enum TerminalImages {
         [.fileURL, .string] + formats + NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) }
     }
 
+    // Only the image payload from this gesture. Never treat a URL or a
+    // promised filename from a web page as permission to read a local file.
+    @MainActor static func chromeImage(_ board: NSPasteboard, since initial: Int) -> Data? {
+        let count = board.changeCount
+        guard count != initial, let items = board.pasteboardItems, items.count == 1,
+              let item = items.first, item.types.contains(.init("org.chromium.chromium-initiated-drag")),
+              let type = item.availableType(from: formats), let data = item.data(forType: type),
+              !data.isEmpty, data.count <= maxBytes, count == board.changeCount else { return nil }
+        return data
+    }
+
     @MainActor static func sources(_ board: NSPasteboard) throws -> [Source] {
         var result: [Source] = []
         var remaining = maxBytes

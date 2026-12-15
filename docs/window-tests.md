@@ -2,6 +2,18 @@
 
 Use expendable documents in an isolated YAM_HOME. Record macOS and app versions and check results inside the source application. A visible cursor or moving capture alone does not establish successful input. Retest both live attachment and agent launch after changes to routing or placement.
 
+## Two Blender windows in a single space
+
+On a Mac with Blender and Codex installed, grant the test build Screen Recording and Accessibility access. Run the following opt-in check with the installed application path.
+
+```sh
+python3 tests/blender_windows.py "$HOME/Applications/YAM.app"
+```
+
+The test uses a temporary workspace. It opens two fresh Blender processes through one Codex panel, checks their real titles, process IDs and window IDs, targets both panels again and captures both. It closes one panel and immediately captures the survivor while the split resizes. A failed first capture fails the test. Do not dismiss startup screens or edit the test documents.
+
+The original startup failure selected an offscreen window. A separate resize failure left the renderer without a readable frame. The latter repeated in three consecutive tests before the fix. YAM 0.1.3 passed three consecutive checks and a separate run against the Desktop installation with Blender 5.3.0.
+
 ## Sources and privacy
 
 - [x] Window picker shows app icons and identifies each document. Exclude AutoFill, YAM and transient helpers. Filter by app and document. Test an empty result and Refresh.

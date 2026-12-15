@@ -8,12 +8,15 @@ The user has renamed the repository to `yam`. Keep the AI-generated disclosure f
 
 ### Current requests and verification
 
-- [x] Two real Blender 5.3 instances from the same Codex pane. Initial failure was the offscreen startup window. With visible-only discovery for fresh launches, two separate PIDs and window IDs, both captures, repeat targeting, and capture after closing the first passed. Repeat on final bundle.
-- [ ] Use only a few held closeups for typed prompts. No repeated zooms for each follow-up. Refresh both films and check prompt readability.
-- [x] Public 8532682 has separate editor, Git review and SSH cards and no shared mobile comparison. Verified the read-only Threads file preview in Herdr docs. Whisker Quest release 8 now follows light and dark appearance and passed theme tests. Captured the real light variant.
-- [x] Signed build 19 from private CI 49475572155 and verified SDK 27.1, signature, installer and checksum. Device offline. Mobile 19 removes the synthetic unread mixer alert on entry and revisit. The question and its controls stay in the transcript. Keep real approval requests actionable.
-- [ ] Build 18 removes the connected row. Recheck reconnect, refresh mobile screenshots and both film inserts. Remove the duplicated handoff title, show the beam change on Duo and fix gameplay cadence.
-- [ ] Record a real Chrome image drag into Claude, ask Claude to close the browser panel and open Blender, and add a line comment in the Git review. Update both films, captions, accessible transcript and seek checks.
+- [x] Published the two 117.47 s, 30 fps films at yam-site dcb651e. Use the orbit4 cache key. Opened the updated showcase in Chrome. Verified both public downloads, 206 byte ranges, rewind from 86 to 26.75 seconds, and playback position across theme changes. Compared the gallery, captions and posters byte for byte.
+- [x] Real keystrokes build each Claude and Codex prompt before submission. Keep two held desktop closeups and keep the follow-ups steady. The mobile request also types in. Both edits include a real Chrome image drag, app handoff, project tree, Git comment, theme changes, folded to unfolded Duo and pink beams before returning to the Mac. Checked preview frames and full decodes. Music only. The transcript records the editing choices.
+- [x] The Mac and phone follow the chosen appearance, except while showcasing themes. The light site uses the light Whisker Quest capture. The refreshed mobile screenshots use the folded and unfolded Duo without the redundant connection row. Mobile link tests passed. Mobile 19 removes the synthetic unread mixer alert on entry and revisit while leaving the question accessible.
+- [x] Reproduced a second issue after the visible-window startup fix. During a split resize the renderer can show a window but supply no readable frame. A one-shot fallback captures the same attached window for agent requests. Three isolated releases passed both Blender 5.3 process captures, exact targeting and close-one checks without retries. The permanent test passed again against the installed app.
+- [x] Installed Apple Development signed YAM 0.1.3 behind the Desktop shortcut including Whisker Quest 8. Left existing user sessions running. Verified the separate ad hoc public image, mounted app, download and SHA-256. Updates remain manual until a Developer ID and notarization are available. The source repository is private.
+- [x] Verified a real focused Chrome image drag to Claude Code. Chromium can deliver image data after the mouse-up event. Test that only a new image from that gesture is accepted. Never open a file path supplied as a string by a page.
+- [ ] Check the very first image drag from an unfocused embedded Chrome panel on hardware. The recorded successful pass focused Chrome first.
+- [x] Verified the SDK 27.1 development IPA from private CI 49475572155, build 19, personal signature, installer and checksum. No release credentials or device files in the public repository.
+- [x] Separate editor, Git review and SSH cards are live. The Herdr comparison excludes shared mobile capabilities. Verified the read-only Threads file preview and expandable diff in Herdr docs.
 - [x] Published SSH preview and animated theme rows in 4a963b5. Claude checked the local socket distinction and mod permissions against the project documentation.
 - [x] Verified YAM 0.1.2 behind the Desktop shortcut and published the separate ad hoc preview. Mounted and checked the image and compared the downloaded DMG and checksum to the originals. Public site 621787e verified. Full check.sh passed including 26 Rust tests.
 
@@ -22,7 +25,7 @@ The user has renamed the repository to `yam`. Keep the AI-generated disclosure f
 - [x] Published the Herdr-only comparison and both galleries in yam-site 3a966bb. Checked the mobile layout and the live Chrome tab. Public assets matched both local styles, posters, captions, movies and screenshots byte for byte. The editor shows its file tree. The startup cube is gone from the ship.
 - [x] Both films are 1:57 at 30 fps. Music only. Real YAM recordings with animated pointer, prompt closeups, Chrome copy and paste, prepared Blender stages, file tree, Git diff, refreshed battle, game footage and the Mac to folded Duo to unfolded Duo transition. Both decoded fully. Checked rounded corners and gameplay motion. Public servers returned HTTP 206 on both files. Verified seeking from 86 to 27 seconds and switching both ways at 27 seconds.
 
-- [ ] Physical Duo build 17 installation. Retried the verified development installer. No wired device was available and Xcode could not mount the wireless developer image. Build 15 was the last confirmed USB install. Use dist/Install-YAM-Mobile.command on USB. Keep SDK 27.1 for Duo builds.
+- [ ] Physical Duo build 19 installation. Retried the verified development installer. No wired device was available and Xcode 26.6 could not mount the wireless developer image. The alternate wireless installer returned a mux error. Build 15 was the last confirmed USB install. Use dist/Install-YAM-Mobile.command on USB. Keep SDK 27.1 for Duo builds.
 
 - [x] Compared Herdr Desktop at 3b155aa71d89 (layout.rs, model.rs, defaults/AGENTS.md) and cmux at 31a9d927c3bb (Panel.swift, window companion and issues 13984 and 7521). The native-window row now gives direct answers. Checked inline link wrapping in light and dark at 320 and 390 pixels. Verified the live HTML and CSS match the deployment 90a6537.
 #### Earlier verification, superseded by the current requests above where applicable
@@ -40,7 +43,7 @@ The user has renamed the repository to `yam`. Keep the AI-generated disclosure f
 - [x] The two demo cuts combine real Mac and iOS simulator recordings, Chrome → clipboard → Claude, scripted Blender stages, Codex, editor, Git diff, phone and iPad, live battle with boss, short gameplay and current URL. Accelerated waits and matched takes. Synthetic spoken prompts with licensed Midnight Rider music.
 - [x] Tested byte ranges with GET on local and public light and dark films. Removed both links under the player and added J/L seeking.
 
-- [ ] Keep YAM in front after choosing it in Mission Control. Check unrelated apps keep focus after switching away.
+- [ ] Physically verify the existing window-level fix with the three-finger Mission Control gesture. Check that another app retains focus after switching away.
 - [x] Two independent processes with identical titles passed --targeting against both dist and the installed 0.1.2 app. Verified PID, window ID, exact title, reuse, fresh launch, first-frame capture, and independent close. The extra Window observed on the test app was a 66 × 20 accessory. Keep the conservative close policy.
 - [x] Removed repeated cast names and wrapped the current message. Verified the camp and battle display in an isolated release window with a 300 pt log.
 - [x] Used feature-specific headings in the films and removed the awake reminder from the demo. Setup help retains connection requirements.
@@ -56,7 +59,7 @@ Keep this list across handoffs. Mark a check complete only with evidence. Record
 
 - [x] Ran the Herdr planner at the pinned revision with 12 groups and widths, two waves, a boss, camp, victory and interrupted work. Reviewed attack frames and health bars in a real recorded session.
 - [x] Verified Whisker Quest release 7 and confirmed the installed theme matches the published DMG. New game stages use the signed atlas and pinned JavaScript.
-- [ ] Reproduce sustained Blender lag when live capture fails. Test interaction, resizing, switching tabs, theme backing and restore with a disposable window. Build and verify the local installer.
+- [ ] Verify sustained Blender trackpad panning and interrupted live streams on hardware. Divider and tab stress runs passed, but polling screenshots cannot measure input-to-display latency.
 - [x] Verified all four icon pairs in Chrome. Shell Sprout selected.
 - [x] Checked small icon artwork in Finder and the signed Mac app. Both leaves join the yam.
 - [x] Confirmed light by default, per-theme assets, working rewind and switching, table layout on 320, 375 and 1,280 pt screens. Chrome shows the 1:50 demo, comparison and version 0.1.1.

@@ -24,8 +24,8 @@
     />
     <meta property="og:image" content="https://rdeepak2002.github.io/yam-site/gallery/film-still.png" />
     <link rel="icon" href="yam.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="site.css?v=flight6" />
-    <script src="site.js?v=sun8" defer></script>
+    <link rel="stylesheet" href="site.css?v=orbit4" />
+    <script src="site.js?v=orbit4" defer></script>
   </head>
   <body>
     <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -75,17 +75,17 @@
           <div class="player">
             <video
               id="film"
-              aria-label="Orbit. Build a 3D game with Codex and Claude Code in YAM"
+              aria-label="Watch Codex and Claude Code work across two YAM spaces"
               controls
               playsinline
               preload="metadata"
               width="1920"
               height="1080"
-              poster="gallery/film-still.png?v=orbit3"
+              poster="gallery/film-still.png?v=orbit4"
             >
-              <track kind="captions" srclang="en" label="English" src="gallery/yam.vtt?v=orbit3" />
+              <track kind="captions" srclang="en" label="English" src="gallery/yam.vtt?v=orbit4" />
             </video>
-            <button id="watch" aria-label="Play the YAM film, 110 seconds" aria-controls="film" hidden>
+            <button id="watch" aria-label="Play the YAM film, 117 seconds" aria-controls="film" hidden>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path fill="currentColor" d="M6 4 20 12 6 20Z" />
               </svg>
@@ -94,12 +94,12 @@
         </div>
         <details class="tour">
           <summary>Read the film transcript</summary>
-          <p>“Open Orbit beside me, and check the flight controls.” Codex opens a live preview of the game next to its terminal.</p>
-          <p>In a second workspace, the user copies a NASA space shuttle photo in Chrome, closes the Chrome panel and pastes the image into Claude Code. “Open Blender in this space, then create a rocket ship.”</p>
-          <p>“Start with the hull.” The shape appears in Blender. “Give it swept wings and two fins.” The silhouette changes. “Add red racing stripes and blue engine lights.”</p>
-          <p>Back in Orbit, the user asks Codex to “Use the Kestrel model as the player ship.” The preview updates. The user opens flight.js beside the file tree, reviews the Git diff and switches from Light to Dark to Whisker Quest, where a cat battles as the agent works.</p>
-          <p>Back in Light, the workspace moves from a Mac to a folded iPhone Duo. The phone unfolds to show Codex and the game side by side. “Make the beams hot pink.” On the Mac, the user expands the live preview.</p>
-          <p>We edited recordings of YAM on macOS and in the iOS simulator. We used a starter project, prepared Blender models and a separate real-time game capture for the theme changes. We shortened agent waits and animated the pointer and device frames.</p>
+          <p>“Open Orbit beside me. Check the flight controls.” Codex opens a live game preview beside its terminal.</p>
+          <p>In another space, the user drags a NASA shuttle photo from Chrome into Claude Code and types “Close Chrome, open Blender and make a rocket like this.” Chrome closes and Blender opens in the same space.</p>
+          <p>“Start with the hull.” A fuselage appears in Blender. “Give it swept wings and two fins.” The silhouette changes. “Add red racing stripes and blue engine lights.”</p>
+          <p>Back in Orbit, the user asks Codex to “Use the Kestrel model as the player ship.” The user opens flight.js in the editor, leaves a line comment on the Git diff and switches through Light, Dark and Whisker Quest. A cat battles as the agent works.</p>
+          <p>The Mac moves aside for a folded iPhone Duo. The phone unfolds to show Codex and Orbit side by side. “Make the beams hot pink.” The beams change color on the phone. Back on the Mac, the user expands the game to fill the workspace.</p>
+          <p>We recorded YAM on macOS and in the iOS simulator using a starter project and prepared Blender models. We shortened waits, replayed some actions for the second theme, animated the pointer and devices, and layered real-time game footage into the previews.</p>
         </details>
       </figure>
       <section class="block" id="features">
@@ -111,7 +111,7 @@
               <img src="gallery/blender-light.png" data-shot="blender" loading="lazy" alt="Claude Code and a finished spacecraft in a live Blender window" />
             </button>
             <h3>Turn any Mac app into a panel.</h3>
-            <p>Ask an agent to open Blender beside its terminal, or drag a window into a space yourself. Resize it or pop it back out whenever you like.</p>
+            <p>Bring any shareable Mac window into a space. Ask an agent to open Blender beside its terminal, or drag the window in yourself. Resize it or pop it back out whenever you like.</p>
           </article>
           <article>
             <button class="expand" aria-label="Enlarge Codex and the live browser preview" aria-haspopup="dialog">
@@ -159,7 +159,7 @@
         </div>
         <figure>
           <button class="expand" aria-label="Enlarge the folded and unfolded iPhone Duo layouts" aria-haspopup="dialog">
-            <img src="gallery/duo-light.png?v=duo5" data-shot="duo" loading="lazy" width="1920" height="1080" alt="Claude Code on a folded iPhone Duo, then Claude Code beside the live Blender panel on the unfolded screen"/>
+            <img src="gallery/duo-light.png?v=orbit4" data-shot="duo" loading="lazy" width="1920" height="1080" alt="Claude Code on a folded iPhone Duo, then Claude Code beside the live Blender panel on the unfolded screen"/>
           </button>
           <figcaption>iPhone Duo, folded and unfolded</figcaption>
         </figure>
@@ -207,11 +207,11 @@
       <section id="start" class="block">
         <div class="eyebrow">04 &nbsp; / &nbsp; Public preview</div>
         <h2>YAM for Mac.</h2>
-        <p class="lede">Version 0.1.2 for Apple silicon · macOS 15 or later</p>
-        <p>Apple hasn’t notarized this preview, so macOS may block it from opening. Automatic updates are off. To install, open the disk image and drag YAM to Applications.</p>
+        <p class="lede">Version 0.1.3 for Apple silicon · macOS 15 or later</p>
+        <p>Apple hasn’t notarized this preview, so macOS may block it from opening. This preview uses manual updates until signed, notarized releases are available. To install, open the disk image and drag YAM to Applications.</p>
         <div class="download-links">
-          <a class="installer" href="https://github.com/rdeepak2002/yam-site/releases/download/v0.1.2/YAM-0.1.2-arm64.dmg">Download for Mac · 34 MB ↓</a>
-          <a href="https://github.com/rdeepak2002/yam-site/releases/download/v0.1.2/YAM-0.1.2-arm64.dmg.sha256">SHA-256 checksum</a>
+          <a class="installer" href="https://github.com/rdeepak2002/yam-site/releases/download/v0.1.3/YAM-0.1.3-arm64.dmg">Download for Mac · 35 MB ↓</a>
+          <a href="https://github.com/rdeepak2002/yam-site/releases/download/v0.1.3/YAM-0.1.3-arm64.dmg.sha256">SHA-256 checksum</a>
         </div>
       </section>
     </main>

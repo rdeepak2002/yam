@@ -13,10 +13,10 @@ Manage multiple workspaces
 Embed Chrome beside Claude Code
 
 00:00:18.500 --> 00:00:22.100
-Copy an image between panels
+Drag images from Chrome into Claude Code
 
 00:00:22.100 --> 00:00:29.500
-“Open Blender in this space, then create a rocket ship.”
+“Close Chrome, open Blender and make a rocket like this.”
 
 00:00:29.500 --> 00:00:33.900
 “Start with the hull.”
@@ -36,11 +36,14 @@ Switch between active projects
 00:00:55.100 --> 00:01:00.500
 See changes in the live preview
 
-00:01:00.500 --> 00:01:05.200
+00:01:00.500 --> 00:01:04.000
 Browse files in the built-in editor
 
-00:01:05.200 --> 00:01:09.300
-Review Git changes line by line
+00:01:04.000 --> 00:01:05.033
+Comment on a Git diff
+
+00:01:05.033 --> 00:01:09.300
+Add a line comment for your agent.
 
 00:01:09.300 --> 00:01:13.000
 Multiple themes available   /   Light
@@ -48,11 +51,8 @@ Multiple themes available   /   Light
 00:01:13.000 --> 00:01:16.700
 Dark
 
-00:01:16.700 --> 00:01:22.800
+00:01:16.700 --> 00:01:25.600
 Whisker Quest
-
-00:01:22.800 --> 00:01:25.600
-Take your workspace with you
 
 00:01:25.600 --> 00:01:29.900
 YAM moves from the Mac to a folded iPhone Duo.
@@ -61,7 +61,7 @@ YAM moves from the Mac to a folded iPhone Duo.
 Unfold the phone to see both panels. “Make the beams hot pink.”
 
 00:01:45.300 --> 00:01:49.600
-Codex updates the live preview back on the Mac.
+See the new beam color on the phone and the Mac.
 
 00:01:49.600 --> 00:01:54.867
 Expand the live preview

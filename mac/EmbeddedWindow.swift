@@ -20,10 +20,30 @@ final class EmbeddedWindow: NSView {
     // its first frame. Wait only on this attachment, never on a replacement.
     func screenshotFrame() async -> CIImage? {
         let token = generation
-        let deadline = ContinuousClock.now + .seconds(5)
+        let start = ContinuousClock.now
+        let deadline = start + .seconds(5)
+        var triedSnapshot = false
         while !stopped, window != nil, token == generation, !Task.isCancelled {
             if let frame = mobileFrame() { return frame }
             guard retry.isHidden, ContinuousClock.now < deadline else { break }
+            // When a second split resizes this window, the renderer can have
+            // no readable buffer even while the preview is visible. Use the
+            // live stream's exact target once, without starting a new stream.
+            if !triedSnapshot, ContinuousClock.now >= start + .milliseconds(400),
+               let source, let target = lastTarget, let active = stream,
+               target.windowID == source.window, target.owningApplication?.processID == source.pid,
+               source.owner != nil, source.frame != nil, window?.isMiniaturized == false,
+               !NSApp.isHidden, !isHiddenOrHasHiddenAncestor {
+                triedSnapshot = true
+                let filter = SCContentFilter(desktopIndependentWindow: target)
+                let sample = try? await SCScreenshotManager.captureSampleBuffer(
+                    contentFilter: filter, configuration: configuration(capturePixels))
+                guard token == generation, active === stream, window?.isMiniaturized == false,
+                      !NSApp.isHidden, !isHiddenOrHasHiddenAncestor, !stopped, !Task.isCancelled,
+                      source.owner != nil, source.frame != nil else { return nil }
+                if let frame = mobileFrame() { return frame }
+                if let buffer = sample?.imageBuffer { return CIImage(cvPixelBuffer: buffer) }
+            }
             do { try await Task.sleep(for: .milliseconds(40)) } catch { break }
         }
         return nil
@@ -50,6 +70,7 @@ final class EmbeddedWindow: NSView {
     private var placement: WindowPlacement?
     private let input = WindowInput()
     private var gesture = WindowGesture()
+    private var chromeDragStart: Int?
     private var sheet: WindowTarget?
     private var sheetBlocked = false
     private var checkingMenu = false
@@ -638,6 +659,7 @@ final class EmbeddedWindow: NSView {
         if workspace?.directView === self { workspace?.cover() }
         orderCheck?.cancel()
         gesture = WindowGesture()
+        chromeDragStart = nil
         sheet = nil
         sheetBlocked = false
         checkingMenu = false
@@ -714,6 +736,22 @@ final class EmbeddedWindow: NSView {
     private func pointer(_ event: NSEvent) {
         guard let source, stream != nil, !display.isHidden, event.cgEvent != nil,
               sourceRect.width > 0, sourceRect.height > 0 else { return }
+        if source.bundle == Permission.chromeID {
+            if event.type == .leftMouseDown {
+                chromeDragStart = NSPasteboard(name: .drag).changeCount
+            } else if event.type == .leftMouseUp {
+                defer { chromeDragStart = nil }
+                // A mirrored Chrome window can start a native drag without
+                // AppKit delivering a drop to the panel under the pointer.
+                if gesture.dragging, let start = chromeDragStart, let window,
+                   let terminal = workspace?.views.values.compactMap({ $0 as? TerminalView }).first(where: {
+                       $0.window === window && !$0.isHiddenOrHasHiddenAncestor &&
+                       $0.visibleRect.contains($0.convert(event.locationInWindow, from: nil))
+                   }) {
+                    terminal.acceptChromeDrag(since: start)
+                }
+            }
+        }
         let local = convert(event.locationInWindow, from: nil)
         let button = event.type == .scrollWheel || event.type == .mouseMoved ? 0 : event.buttonNumber
         let down = [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type)

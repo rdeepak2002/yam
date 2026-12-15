@@ -15,6 +15,19 @@ struct TerminalImagesTests {
         precondition(copied.count == 1)
         let (metadata, png) = try TerminalImages.prepare(copied[0], limit: 8192)
         precondition(metadata.ext == "png" && png.starts(with: [137, 80, 78, 71]))
+        let drag = NSPasteboard.withUniqueName()
+        defer { drag.releaseGlobally() }
+        let original = drag.changeCount
+        let marker = NSPasteboard.PasteboardType("org.chromium.chromium-initiated-drag")
+        drag.declareTypes([marker, .png], owner: nil)
+        drag.setData(Data(), forType: marker)
+        drag.setData(png, forType: .png)
+        precondition(TerminalImages.chromeImage(drag, since: original) == png)
+        precondition(TerminalImages.chromeImage(drag, since: drag.changeCount) == nil)
+        precondition(TerminalImages.chromeImage(board, since: -1) == nil)
+        drag.declareTypes([marker, .fileURL], owner: nil)
+        drag.setString("file:///example.png", forType: .fileURL)
+        precondition(TerminalImages.chromeImage(drag, since: original) == nil)
         let (document, _) = try TerminalImages.prepare(.document(png, "swift"), limit: 8192)
         precondition(document.ext == "swift" && document.sha256 == metadata.sha256)
         for invalid in ["../file", "x/y", "a;whoami", "png\n", "\\", ""] {
