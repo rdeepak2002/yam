@@ -10,6 +10,7 @@ The user has renamed the repository to `yam`. Keep the AI-generated disclosure f
 
 - [ ] Physical Duo build 16 installation. Retried the verified development installer. No wired device was available and Xcode could not mount the wireless developer image. Build 15 was the last confirmed USB install. Use dist/Install-YAM-Mobile.command on USB. Keep SDK 27.1 for Duo builds.
 
+- [x] Compared Herdr Desktop at 3b155aa71d89 (layout.rs, model.rs, defaults/AGENTS.md) and cmux at 31a9d927c3bb (Panel.swift, window companion and issues 13984 and 7521). The native-window row now gives direct answers. Checked inline link wrapping in light and dark at 320 and 390 pixels. Verified the live HTML and CSS match the deployment 90a6537.
 - [x] Added a dated comparison of YAM, Herdr Desktop and cmux with inline primary sources. Two independent Claude research passes cross-checked the claims. The public comparison is live at /yam-site/#compare. Recheck versions before revising.
 - [x] Updated the intro to mention embedding Mac apps. The mobile section shows Blender and Claude in native iPad captures in both themes.
 - [x] Published and verified the public Apple silicon preview DMG on the separate site repo. Ad hoc signing only. Obtain Developer ID and notarize before a general release.
