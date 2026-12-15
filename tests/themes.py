@@ -31,7 +31,10 @@ with tempfile.TemporaryDirectory() as temp:
     digest = hashlib.sha256(bundle.read_bytes()).hexdigest()
     with subprocess.Popen([*host, bundle, digest], text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
         before = render(process)
-        assert before == render(process, dark=False, turn=50)
+        light = render(process, dark=False, turn=50)
+        assert light["appearance"] == "light" and light["colors"] != before["colors"]
+        assert light["wallpaper"] == before["wallpaper"]
+        assert before == render(process, dark=True, turn=50)
         assert not before["label"] and not before["buttons"]
         assert before["appearance"] == "dark"
         scenes = [render(process, space=str(i), spaceSlot=i) for i in range(7)]

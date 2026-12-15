@@ -46,7 +46,7 @@ function display() {
   document.querySelector('meta[name="theme-color"]').content = theme === "dark" ? "#111033" : "#ffede0";
   modes.forEach(button => button.setAttribute("aria-pressed", button.dataset.mode === mode));
   for (const img of document.querySelectorAll("[data-shot]")) {
-    img.src = "gallery/" + img.dataset.shot + "-" + theme + ".png?v=flight6";
+    img.src = "gallery/" + img.dataset.shot + "-" + theme + ".png?v=sun8";
   }
   if (zoom.open) zoom.querySelector("img").src = enlarged.src;
   changeFilm(theme);

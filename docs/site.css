@@ -251,6 +251,8 @@ article { min-width: 0; }
   box-shadow: 0 1px 0 1px var(--line), 0 15px 40px -18px #38143c55;
 }
 .expand { cursor: zoom-in; }
+.expand.machines { overflow: hidden; }
+.expand.machines img { transform: scale(1.49); }
 .expand:hover { transform: translateY(-3px); box-shadow: 0 0 0 2px var(--link); }
 .expand img { display: block; width: 100%; height: auto; border-radius: inherit; }
 .block a { margin-top: 14px; font-size: 15px; color: var(--link); font-weight: 600; }

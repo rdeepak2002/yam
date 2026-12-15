@@ -25,7 +25,7 @@
     <meta property="og:image" content="https://rdeepak2002.github.io/yam-site/gallery/film-still.png" />
     <link rel="icon" href="yam.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="site.css?v=flight6" />
-    <script src="site.js?v=orbit3" defer></script>
+    <script src="site.js?v=sun8" defer></script>
   </head>
   <body>
     <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -104,14 +104,14 @@
       </figure>
       <section class="block" id="features">
         <div class="eyebrow">01 &nbsp; / &nbsp; Features</div>
-        <h2>Inside a YAM workspace.</h2>
+        <h2>Your tools, side by side.</h2>
         <div class="features">
           <article>
             <button class="expand" aria-label="Enlarge blender screenshot" aria-haspopup="dialog">
               <img src="gallery/blender-light.png" data-shot="blender" loading="lazy" alt="Claude Code and a finished spacecraft in a live Blender window" />
             </button>
-            <h3>Bring your apps together.</h3>
-            <p>Drag a Mac window onto a space. Keep Blender beside a terminal, resize either panel, or detach the window when you’re done.</p>
+            <h3>Turn any Mac app into a panel.</h3>
+            <p>Ask an agent to open Blender beside its terminal, or drag a window into a space yourself. Resize it or pop it back out whenever you like.</p>
           </article>
           <article>
             <button class="expand" aria-label="Enlarge Codex and the live browser preview" aria-haspopup="dialog">
@@ -124,8 +124,22 @@
             <button class="expand" aria-label="Enlarge editor screenshot" aria-haspopup="dialog">
               <img src="gallery/editor-light.png" data-shot="editor" loading="lazy" alt="Project files and the editor open together" />
             </button>
-            <h3>Follow a change into the code.</h3>
-            <p>Jump from a project file to a definition. Open Changes for a side-by-side diff and leave a comment on a line.</p>
+            <h3>Edit code without switching apps.</h3>
+            <p>Browse the file tree, search for a symbol and jump to its definition. Make a quick edit while your agent keeps working.</p>
+          </article>
+          <article>
+            <button class="expand" aria-label="Enlarge Git review screenshot" aria-haspopup="dialog">
+              <img src="gallery/review-light.png" data-shot="review" loading="lazy" alt="Two versions of flight.js side by side with a comment about the scoring bonus" />
+            </button>
+            <h3>Review Git changes line by line.</h3>
+            <p>Compare files side by side or read a unified diff. Leave a comment on the exact line you want your agent to revisit.</p>
+          </article>
+          <article>
+            <button class="expand machines" aria-label="Enlarge SSH settings screenshot" aria-haspopup="dialog">
+              <img src="gallery/machines-light.png" data-shot="machines" loading="lazy" alt="Machines settings with the SSH alias and project folder for a build server" />
+            </button>
+            <h3>Reconnect after a restart.</h3>
+            <p>Work on a server over SSH. When your Mac comes back, YAM restores your layout and reconnects to running sessions. If the server restarts, supported agents can resume saved conversations.</p>
           </article>
           <article id="themes">
             <button class="expand" aria-label="Enlarge quest screenshot" aria-haspopup="dialog">
@@ -153,7 +167,7 @@
       <section id="compare" class="block" aria-labelledby="compare-heading">
         <div class="eyebrow">03 &nbsp; / &nbsp; Why YAM</div>
         <h2 id="compare-heading">YAM vs. Herdr Desktop</h2>
-        <p class="lede">YAM is the better fit when you use Mac apps and remote agents together. Keep Blender beside an agent running on a server. Ask it to open a preview on your Mac and test it while you watch.</p>
+        <p class="lede">Keep Mac apps, local terminals and remote agents in one tab. An agent running over SSH can even open a browser on your Mac and test your app while you watch.</p>
         <div class="comparison">
           <table aria-labelledby="compare-heading">
             <thead>
@@ -161,8 +175,8 @@
             </thead>
             <tbody>
               <tr>
-                <th scope="row">Embed a running Mac app</th>
-                <td><span><strong>Yes.</strong> Attach a window by title or process ID, then use it in a split.</span></td>
+                <th scope="row">Embed any Mac app</th>
+                <td><span><strong>Yes.</strong> You or your agent can open an app or attach any window macOS lets you share.</span></td>
                 <td><span><strong>No.</strong> Panes hold <a href="https://github.com/herdrdev/herdr-app/blob/3b155aa71d8945d8fc3c5fbeb2be9ac711ce7885/defaults/AGENTS.md#L135-L139">terminals or mods</a>.</span></td>
               </tr>
               <tr>
@@ -176,19 +190,14 @@
                 <td><span>Desktop commands use a <a href="https://github.com/herdrdev/herdr-app/blob/3b155aa71d8945d8fc3c5fbeb2be9ac711ce7885/docs/security.md#L26-L28">local connection</a>. An agent on a server needs extra setup to reach it.</span></td>
               </tr>
               <tr>
-                <th scope="row">Review changes</th>
-                <td><span>Edit files, switch between unified and split diffs, and leave line comments for an agent.</span></td>
-                <td><span><a href="https://herdr.dev/layouts/herdrdev/threads/">Threads</a> includes file previews and expandable diffs.</span></td>
+                <th scope="row">Built-in editor and Git review</th>
+                <td><span><strong>Edit and review.</strong> Jump to definitions, compare changes in a split or unified diff, and leave comments for an agent.</span></td>
+                <td><span><a href="https://herdr.dev/layouts/herdrdev/threads/">Threads</a> shows read-only file previews and expandable diffs.</span></td>
               </tr>
               <tr>
                 <th scope="row">Add an animated theme</th>
                 <td><span><strong>Signed theme packages.</strong> Whisker Quest reacts to your agents without giving the theme access to your files, network or shell.</span></td>
                 <td><span>Layouts can use <a href="https://github.com/herdrdev/herdr-app/blob/3b155aa71d8945d8fc3c5fbeb2be9ac711ce7885/docs/security.md#mods-have-your-access">JavaScript mods</a> that can read files, run commands and access the network.</span></td>
-              </tr>
-              <tr>
-                <th scope="row">Continue on mobile</th>
-                <td><span><a href="mobile.html#mobile-setup">Pair with your Mac</a> to use terminals and see live app previews on iPhone or iPad. Mobile is in testing.</span></td>
-                <td><span><a href="https://herdr.dev/mobile/">Herdr Mobile</a> connects directly to each machine over SSH on iOS and Android.</span></td>
               </tr>
             </tbody>
           </table>

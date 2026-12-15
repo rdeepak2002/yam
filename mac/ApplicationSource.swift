@@ -129,7 +129,10 @@ enum ApplicationSource {
         for _ in 0..<48 {
             try await Task.sleep(for: .milliseconds(250))
             if app.isTerminated { break }
-            let list = try await WindowSource.windows().filter {
+            // A launching app can publish a titled CGWindow before it has
+            // ordered it on screen or exposed an accessibility window. Do
+            // not commit that placeholder as a new panel's capture source.
+            let list = try await WindowSource.windows(visibleOnly: fresh).filter {
                 $0.pid == app.processIdentifier && $0.bundle == bundle && !occupied.contains($0.window)
             }
             let created = list.filter { item in !windows.contains { $0.window == item.window } }

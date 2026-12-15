@@ -4,8 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p .build
 source scripts/fetch.sh
-theme_revision=96f2d0ec3e61a2fe6c6885707d42bf08b5a50918
+theme_revision=0d6d0dcfc13cc3f5dc76f49179011ada24ba18b7
 theme=".build/whisker-quest-$theme_revision.yam"
 fetch "$theme" "https://raw.githubusercontent.com/rdeepak2002/yam-whisker-quest/$theme_revision/theme.yam" \
-    531b80f9c8a2da9c1fc89b8efe7d211189478ea1e92100ae623ba9293b48a986 >&2
+    dafa1383a836edba489ca4e61a12d2c90e316b7c8c85645212ea89cd90693062 >&2
 echo "$theme"
