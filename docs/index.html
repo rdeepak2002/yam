@@ -24,8 +24,8 @@
     />
     <meta property="og:image" content="https://rdeepak2002.github.io/yam-site/gallery/film-still.png" />
     <link rel="icon" href="yam.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="site.css?v=compare3" />
-    <script src="site.js?v=orbit2" defer></script>
+    <link rel="stylesheet" href="site.css?v=herdr4" />
+    <script src="site.js?v=duo5" defer></script>
   </head>
   <body>
     <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -144,47 +144,41 @@
           <a href="mobile.html#mobile-setup">Pair your device <svg><use href="#arrow" /></svg></a>
         </div>
         <figure>
-          <button class="expand" aria-label="Enlarge Claude Code and Blender on iPad">
-            <img src="gallery/tablet-light.png" data-shot="tablet" loading="lazy" width="2420" height="1668" alt="Claude Code and a live Blender model side by side in YAM Mobile on iPad"/>
+          <button class="expand" aria-label="Enlarge the folded and unfolded iPhone Duo layouts" aria-haspopup="dialog">
+            <img src="gallery/duo-light.png?v=duo5" data-shot="duo" loading="lazy" width="1920" height="1080" alt="Claude Code on a folded iPhone Duo, then Claude Code beside the live Blender panel on the unfolded screen"/>
           </button>
-          <figcaption>See the layouts on
-            <button class="layout-preview" data-layout="phone" aria-label="View an agent request on iPhone" aria-haspopup="dialog">iPhone</button>
-            <button class="layout-preview" data-layout="duo" aria-label="View compact and expanded layouts on iPhone Duo" aria-haspopup="dialog">iPhone Duo</button></figcaption>
+          <figcaption>iPhone Duo, folded and unfolded</figcaption>
         </figure>
       </section>
       <section id="compare" class="block" aria-labelledby="compare-heading">
-        <div class="eyebrow">03 &nbsp; / &nbsp; Compare</div>
-        <h2 id="compare-heading">What fits in one workspace?</h2>
-        <p class="lede">In YAM, you can run Claude Code over SSH and put a live Blender window from your Mac right beside it. Both panels share one tab.</p>
+        <div class="eyebrow">03 &nbsp; / &nbsp; Why YAM</div>
+        <h2 id="compare-heading">YAM vs. Herdr Desktop</h2>
+        <p class="lede">Choose YAM to run an agent over SSH beside a live Mac app. Rotate a model in Blender, ask Claude to change it and see the result without leaving the tab.</p>
         <div class="comparison">
           <table aria-labelledby="compare-heading">
             <thead>
-              <tr><th scope="col">Workflow</th><th scope="col">YAM</th><th scope="col">Herdr Desktop</th><th scope="col">cmux</th></tr>
+              <tr><th scope="col">Workflow</th><th scope="col">YAM</th><th scope="col">Herdr Desktop</th></tr>
             </thead>
             <tbody>
               <tr>
                 <th scope="row">Embed a running Mac app</th>
                 <td><span><strong>Yes.</strong> Attach a window by title or process ID, then use it in a split.</span></td>
                 <td><span><strong>No.</strong> Panes hold <a href="https://github.com/herdrdev/herdr-app/blob/3b155aa71d8945d8fc3c5fbeb2be9ac711ce7885/defaults/AGENTS.md#L135-L139">terminals or mods</a>.</span></td>
-                <td><span><strong>No.</strong> <a href="https://github.com/manaflow-ai/cmux/issues/13984">External app panels</a> are still a proposal.</span></td>
               </tr>
               <tr>
                 <th scope="row">Work across machines</th>
-                <td><span>Choose a host for each terminal. Mix local and SSH sessions in the same split.</span></td>
-                <td><span><a href="https://github.com/herdrdev/herdr-app#work-on-another-machine">Each space belongs to one machine.</a> Agents from different machines share a sidebar.</span></td>
-                <td><span><a href="https://cmux.com/docs/ssh">cmux ssh</a> creates a remote workspace. <a href="https://github.com/manaflow-ai/cmux/issues/7521">Choosing a host per pane</a> is an open request.</span></td>
+                <td><span><strong>One host per terminal.</strong> Mix local and SSH sessions in the same tab.</span></td>
+                <td><span><a href="https://github.com/herdrdev/herdr-app#work-on-another-machine">One host per space.</a> Agents from different machines share a sidebar.</span></td>
               </tr>
               <tr>
                 <th scope="row">Review changes</th>
                 <td><span>Edit files, switch between unified and split diffs, and leave line comments for an agent.</span></td>
                 <td><span>The <a href="https://herdr.dev/layouts/herdrdev/threads/">Threads layout</a> includes file previews and expandable diffs.</span></td>
-                <td><span>Navigate files and hunks in the <a href="https://cmux.com/docs/keyboard-shortcuts#diff-viewer">diff viewer</a> and mark files as viewed.</span></td>
               </tr>
               <tr>
                 <th scope="row">Continue on mobile</th>
                 <td><span><a href="mobile.html#mobile-setup">Pair with your Mac</a> to use terminals and see live app previews on iPhone or iPad. Mobile is in testing.</span></td>
                 <td><span>The <a href="https://herdr.dev/mobile/">iOS and Android apps</a> connect directly to each machine over SSH.</span></td>
-                <td><span><a href="https://cmux.com/ios">Mirror Mac terminals</a> on iPhone or iPad. The iOS beta also offers <a href="https://cmux.com/docs/changelog/0.65.0">direct SSH</a>.</span></td>
               </tr>
             </tbody>
           </table>

@@ -80,6 +80,8 @@ struct TerminalTranscript: UIViewRepresentable {
         var last: String?
         var palette: Palette?
         var width: Int?
+        var height: CGFloat?
+        var revision = 0
         var fontSize: CGFloat?
         var claude = false
     }
@@ -104,13 +106,15 @@ struct TerminalTranscript: UIViewRepresentable {
         guard self.size.width > 26 && self.size.height > 0 else { return }
         let size = UIFontMetrics(forTextStyle: .footnote).scaledValue(for: self.size.width > 570 ? 15 : 13, compatibleWith: view.traitCollection)
         let width = Int(self.size.width)
-        guard cache.last != text || cache.palette != palette || cache.width != width ||
+        guard cache.last != text || cache.palette != palette || cache.width != width || cache.height != self.size.height ||
               cache.fontSize != size || cache.claude != claude else { return }
-        let bottom = max(0, view.contentSize.height - view.bounds.height)
+        let bottom = max(0, view.contentSize.height - (cache.height ?? view.bounds.height))
         let offset = view.contentOffset
-        let follow = cache.last == nil || (offset.y >= bottom - 24 && !view.isDragging && !view.isDecelerating)
+        let follow = (cache.last?.isEmpty != false || offset.y >= bottom - 24) &&
+            !view.isDragging && !view.isDecelerating && view.selectedRange.length == 0
         let selection = view.selectedRange
         cache.last = text
+        cache.height = self.size.height
         cache.width = width
         cache.palette = palette
         cache.fontSize = size
@@ -122,6 +126,20 @@ struct TerminalTranscript: UIViewRepresentable {
         view.layoutIfNeeded()
         let end = max(0, view.contentSize.height - self.size.height)
         view.setContentOffset(CGPoint(x: 0, y: follow ? end : min(offset.y, end)), animated: false)
+        // SwiftUI can assign the final bounds after updateUIView returns.
+        // Recheck the bottom once after TextKit has laid out the actual width.
+        cache.revision += 1
+        let revision = cache.revision
+        guard follow else { return }
+        DispatchQueue.main.async { [weak view, weak cache] in
+            guard let view, cache?.revision == revision, view.bounds.height > 0,
+                  !view.isDragging, !view.isTracking, !view.isDecelerating,
+                  view.selectedRange.length == 0 else { return }
+            view.layoutManager.ensureLayout(for: view.textContainer)
+            view.layoutIfNeeded()
+            let end = max(0, view.contentSize.height - view.bounds.height)
+            view.setContentOffset(CGPoint(x: 0, y: end), animated: false)
+        }
     }
 
     @MainActor func render(size: CGFloat, width: CGFloat) -> NSAttributedString {
@@ -132,7 +150,14 @@ struct TerminalTranscript: UIViewRepresentable {
         func append(_ end: Int) {
             guard end > pos else { return }
             let part = content.substring(with: NSRange(location: pos, length: end - pos))
-            result.append(NSAttributedString(string: part, attributes: style.attributes(palette, size: size)))
+            var attributes = style.attributes(palette, size: size)
+            // Claude can send the Mac’s neutral prompt stripe as truecolor.
+            // Adapt it to the phone while retaining colored diff highlights.
+            if claude, palette.isPromptFill(style.inverse ? style.fg ?? palette.text : style.bg) {
+                attributes[.backgroundColor] = UIColor(Color(hex: palette.hover))
+                attributes[.foregroundColor] = UIColor(Color(hex: palette.text))
+            }
+            result.append(NSAttributedString(string: part, attributes: attributes))
         }
         for match in controls.matches(in: content as String, range: NSRange(location: 0, length: content.length)) {
             append(match.range.location)

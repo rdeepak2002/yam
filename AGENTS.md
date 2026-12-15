@@ -8,7 +8,12 @@ The user has renamed the repository to `yam`. Keep the AI-generated disclosure f
 
 ### Current requests and verification
 
-- [ ] Physical Duo build 16 installation. Retried the verified development installer. No wired device was available and Xcode could not mount the wireless developer image. Build 15 was the last confirmed USB install. Use dist/Install-YAM-Mobile.command on USB. Keep SDK 27.1 for Duo builds.
+- [x] Herdr Desktop only on the site. Lead with the case for YAM when mixing local Mac app windows and remote agents. Prior cmux notes below are historical.
+- [x] Replaced the mobile gallery with paired folded and unfolded Duo views of the real client in a simulator, including Claude and the corrected Blender scene. Mobile build 17 adapts terminal backgrounds and bottom scrolling. MobileLink tests passed locally.
+- [ ] Recheck the live comparison on narrow screens. Refresh desktop gallery shots in both modes with the file tree and the corrected ship. Verify the public image URLs.
+- [ ] Replace both demo movies. Use music only, explain features, guide the eye to prompts, animate pointer movement and clicks, and retain the Chrome copy and paste flow. Show real Blender without the startup cube, editor tree and diff. Keep game motion smooth at normal speed through the themes, expansion and the animated Mac to folded Duo to open Duo and back. Check rounded corners in both modes, seeking, updated captions, public video bytes and end URL.
+
+- [ ] Physical Duo build 17 installation. Retried the verified development installer. No wired device was available and Xcode could not mount the wireless developer image. Build 15 was the last confirmed USB install. Use dist/Install-YAM-Mobile.command on USB. Keep SDK 27.1 for Duo builds.
 
 - [x] Compared Herdr Desktop at 3b155aa71d89 (layout.rs, model.rs, defaults/AGENTS.md) and cmux at 31a9d927c3bb (Panel.swift, window companion and issues 13984 and 7521). The native-window row now gives direct answers. Checked inline link wrapping in light and dark at 320 and 390 pixels. Verified the live HTML and CSS match the deployment 90a6537.
 - [x] Added a dated comparison of YAM, Herdr Desktop and cmux with inline primary sources. Two independent Claude research passes cross-checked the claims. The public comparison is live at /yam-site/#compare. Recheck versions before revising.

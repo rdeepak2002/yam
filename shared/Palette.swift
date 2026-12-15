@@ -12,6 +12,13 @@ struct Palette: Sendable, Equatable {
     var syntax: [Int]
     var ansi: [Int]
 
+    func isPromptFill(_ fill: Int?) -> Bool {
+        guard let fill else { return false }
+        let r = fill >> 16, g = (fill >> 8) & 255, b = fill & 255
+        guard max(r, g, b) - min(r, g, b) <= 12 else { return false }
+        return base >> 16 >= 128 ? max(r, g, b) < 110 : min(r, g, b) > 160
+    }
+
     static func builtIn(_ style: Style, dark: Bool) -> Palette {
         switch (style, dark) {
         case (.intellij, true):

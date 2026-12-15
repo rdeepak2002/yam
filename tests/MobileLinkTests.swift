@@ -85,6 +85,13 @@ struct LinkTests {
         precondition(SharedSpace.sections(sidebarPair).first?.tabs.count == 2)
         precondition(SharedSpace.sections(sidebarPair, matching: "Hangar").first?.panes.count == 1)
         precondition(PanelSelection(sidebarPair, selected: finished.id).siblings.count == 1)
+        for style in Style.allCases {
+            let light = Palette.builtIn(style, dark: false)
+            let dark = Palette.builtIn(style, dark: true)
+            precondition(light.isPromptFill(0x3C3C3C) && !dark.isPromptFill(0x3C3C3C))
+            precondition(dark.isPromptFill(0xEFEFEF) && !light.isPromptFill(0xEFEFEF))
+            precondition(!light.isPromptFill(0x730022) && !light.isPromptFill(nil))
+        }
         var inbox = CompletionInbox()
         let read = inbox.update(sidebarPair, viewing: finished.id)
         precondition(read[0].alert == nil && read[1].alert != nil)

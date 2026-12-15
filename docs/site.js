@@ -46,7 +46,7 @@ function display() {
   document.querySelector('meta[name="theme-color"]').content = theme === "dark" ? "#111033" : "#ffede0";
   modes.forEach(button => button.setAttribute("aria-pressed", button.dataset.mode === mode));
   for (const img of document.querySelectorAll("[data-shot]")) {
-    img.src = "gallery/" + img.dataset.shot + "-" + theme + ".png";
+    img.src = "gallery/" + img.dataset.shot + "-" + theme + ".png?v=duo5";
   }
   if (zoom.open) zoom.querySelector("img").src = previewImage();
   changeFilm(theme);
@@ -60,10 +60,9 @@ for (const button of modes) {
 }
 
 function previewImage() {
-  if (enlarged.dataset.layout) return "gallery/" + enlarged.dataset.layout + "-" + page.dataset.color + ".png";
   return enlarged.src;
 }
-for (const button of document.querySelectorAll(".expand, [data-layout]")) {
+for (const button of document.querySelectorAll(".expand")) {
   button.onclick = () => {
     enlarged = button.querySelector("img") ?? button;
     const img = zoom.querySelector("img");

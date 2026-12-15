@@ -310,7 +310,6 @@ article { min-width: 0; }
   .comparison td::before { color: var(--text); font-weight: 700; font-size: 14px; }
   .comparison td:nth-child(2)::before { content: "YAM"; color: var(--link); }
   .comparison td:nth-child(3)::before { content: "Herdr Desktop"; }
-  .comparison td:nth-child(4)::before { content: "cmux"; }
 }
 #start {
   padding: clamp(22px, 5vw, 64px);
