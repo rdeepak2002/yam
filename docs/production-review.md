@@ -32,6 +32,19 @@ December 15, 2026 · macOS and iOS
 - The TLS loopback test delivered twelve changing 104 KiB preview replies alongside a terminal in 1.19 s. This is a transport measurement with synthetic images. It excludes capture, network distance, decoding and display.
 - The Mac mixed-host test ran a remote Linux command in /tmp, selected the local Mac for a second panel, verified separate output and checked remote session cleanup. The WebKit checks also ran from the remote adapter. The iPad Simulator UI test verified the actual request fields received by its synthetic Mac host. It did not control the remote Linux machine.
 
+## Sustained use
+
+| Test | Result | Limits |
+| --- | --- | --- |
+| Desktop, 2 hours | 180 rounds and 3,240 successful CLI calls. Every round split a new terminal, checked input and refocused the original. The test also opened and closed 45 editor tabs and 36 browser tabs. The same base terminal remained responsive through the final round. | This was an isolated development build. The final 0.1.5 development-signed and public binaries each passed a separate ten-round check with input isolation. |
+| Mobile, 1 hour | 360 connection cycles and 2,880 preview requests, including 360 unchanged responses. The test host received 360 panel opens and 360 submissions. The client rejected an unshared host in every round and cleared the session state when suspended. | This used the mobile transport and session code with synthetic 104 KiB payloads over loopback. Test physical Wi-Fi, device rendering and battery separately. |
+
+For the desktop run the median of the per-round CLI medians was 16.07 ms. The slowest successful call took 590.67 ms. There were also 384 unsuccessful readiness polls while terminal clients attached. All recovered within the polling window. These measurements include launching the CLI and exclude failed polls. They do not measure typing or viewport latency.
+
+The desktop app's resident memory peaked at 151.3 MiB among the round samples. The median over the final hour was 80.4 MiB. At shutdown of the test panels it was 71.8 MiB. These are process snapshots, excluding child processes. A duplicate test launch correctly left the original workspace locked but showed a technical lock error. Directing users to the existing window would improve recovery.
+
+The [test instructions](../README.md) include commands for repeating both runs. The released website at revision `9e35691` passed Pages deployment. Its HTML, 22 linked resources and byte-range responses for both films were verified against the local copies.
+
 ## Regression coverage and follow-up
 
 | Subsystem | Automated evidence | Next verification |
