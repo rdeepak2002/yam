@@ -12,6 +12,43 @@ enum TranscriptPatterns {
     static let blanks = try! NSRegularExpression(pattern: "\\n{3,}|\\n+\\z")
 }
 
+// Agents often send hardcoded colors for the host's appearance. Only adjust
+// plain foreground runs on the phone's own background. Preserve colored cells,
+// inverse video, selections and diff highlights exactly as supplied.
+enum TranscriptContrast {
+    private static let linear = (0...255).map { byte -> Double in
+        let value = Double(byte) / 255
+        return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+    }
+
+    private static func luminance(_ rgb: Int) -> Double {
+        linear[(rgb >> 16) & 255] * 0.2126 + linear[(rgb >> 8) & 255] * 0.7152 + linear[rgb & 255] * 0.0722
+    }
+
+    static func ratio(_ a: Int, _ b: Int) -> Double {
+        let x = luminance(a), y = luminance(b)
+        return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+    }
+
+    private static func blend(_ from: Int, _ to: Int, percent: Int) -> Int {
+        func channel(_ shift: Int) -> Int {
+            let a = (from >> shift) & 255, b = (to >> shift) & 255
+            return ((a * (100 - percent) + b * percent + 50) / 100) << shift
+        }
+        return channel(16) | channel(8) | channel(0)
+    }
+
+    static func readable(_ rgb: Int, on background: Int, toward text: Int, dim: Bool) -> Int {
+        let start = dim ? blend(rgb, background, percent: 35) : rgb
+        if ratio(start, background) >= 4.5 { return start }
+        for percent in stride(from: 10, to: 100, by: 10) {
+            let candidate = blend(start, text, percent: percent)
+            if ratio(candidate, background) >= 4.5 { return candidate }
+        }
+        return text
+    }
+}
+
 #if canImport(UIKit)
 import SwiftUI
 import UIKit
@@ -68,7 +105,7 @@ private struct TerminalStyle {
         }
     }
 
-    @MainActor func attributes(_ palette: Palette, size: CGFloat) -> [NSAttributedString.Key: Any] {
+    @MainActor func attributes(_ palette: Palette, size: CGFloat, agent: Bool) -> [NSAttributedString.Key: Any] {
         func color(_ rgb: Int) -> UIColor { UIColor(Color(hex: rgb)) }
         var font = UIFont.monospacedSystemFont(ofSize: size, weight: bold ? .bold : .regular)
         if italic, let descriptor = font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(.traitItalic)) {
@@ -78,7 +115,11 @@ private struct TerminalStyle {
             .font: font,
             .foregroundColor: color(inverse ? bg ?? palette.base : fg ?? palette.text).withAlphaComponent(dim ? 0.65 : 1)
         ]
-        if inverse || bg != nil { attrs[.backgroundColor] = color(inverse ? fg ?? palette.text : bg ?? palette.base) }
+        if inverse || bg != nil {
+            attrs[.backgroundColor] = color(inverse ? fg ?? palette.text : bg ?? palette.base)
+        } else if agent, let fg {
+            attrs[.foregroundColor] = color(TranscriptContrast.readable(fg, on: palette.base, toward: palette.text, dim: dim))
+        }
         if underline { attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue }
         if strike { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
         return attrs
@@ -171,7 +212,7 @@ struct TerminalTranscript: UIViewRepresentable {
         func append(_ end: Int) {
             guard end > pos else { return }
             let part = content.substring(with: NSRange(location: pos, length: end - pos))
-            var attributes = style.attributes(palette, size: size)
+            var attributes = style.attributes(palette, size: size, agent: agent != nil)
             // Claude can send the Mac’s neutral prompt stripe as truecolor.
             // Adapt it to the phone while retaining colored diff highlights.
             if claude, palette.isPromptFill(style.inverse ? style.fg ?? palette.text : style.bg) {

@@ -8,6 +8,9 @@ The user has renamed the repository to `yam`. Keep the AI-generated disclosure f
 
 ### Current requests and verification
 
+- [x] Found low-contrast gray hints when the phone and host had opposite appearances. Preview build 22 adjusts explicit agent text on the default background while retaining colored cells. Checked foreground ratios on light and dark surfaces. Installed over Preview 21 and verified both Preview 22 and full-screen YAM Mobile 19 by USB.
+- [x] Repeated both two-window Blender tests on the installed 0.1.8 binaries. Existing Blender processes stayed open. Ran scripts/check.sh again after moving the formatter into shared.
+
 - [x] Build 21 passed the iPad simulator UI test for both an older Mac sending a raw Claude welcome box and a current Mac sending formatted history. Inspected both screenshots. The LAN-only Store build passed metadata and feature checks. The Duo confirmed YAM Preview 21 and full-screen YAM Mobile 19 over USB. The preview needs its own pairing.
 
 - [x] Reproduced the Duo welcome screen with Claude Code 2.0.72 in a disposable profile. Checked all words and numbers before and after mobile formatting for six terminal widths from 48 to 240 columns, plus Codex 0.177.4 and Pi. Preserve raw captures and mirrored frames. See docs/architecture/10-mobile.md.

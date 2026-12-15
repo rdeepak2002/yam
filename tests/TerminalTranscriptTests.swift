@@ -24,6 +24,20 @@ struct TranscriptTests {
         let matches = TranscriptPatterns.recaps.matches(in: recap, range: NSRange(location: 0, length: recap.utf16.count))
         precondition(matches.count == 1)
         precondition((recap as NSString).substring(with: matches[0].range).hasSuffix("/config"))
+        precondition(TranscriptContrast.ratio(0, 0xFFFFFF) == 21)
+        precondition(TranscriptContrast.ratio(0x777777, 0xFFFFFF) < 4.5)
+        for (background, text) in [(0xFFFFFF, 0x1E1F22), (0x1E1F22, 0xDFE1E5), (0x1E1E1E, 0xCCCCCC)] {
+            for rgb in [0x666666, 0xFFEA49, 0x966C1E, 0xFF0000, 0x808080, 0xFFFFFF, 0, text] {
+                for dim in [true, false] {
+                    let adjusted = TranscriptContrast.readable(rgb, on: background, toward: text, dim: dim)
+                    precondition(TranscriptContrast.ratio(adjusted, background) >= 4.5)
+                    if !dim && TranscriptContrast.ratio(rgb, background) >= 4.5 {
+                        precondition(rgb == adjusted)
+                    }
+                }
+            }
+        }
+        print("Agent hint contrast on light and dark backgrounds passed")
         print("Long whitespace, standalone dividers, Unicode, recap and table boundaries passed")
     }
 }
