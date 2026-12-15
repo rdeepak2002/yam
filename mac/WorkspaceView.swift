@@ -206,15 +206,19 @@ struct WorkspaceView: View {
                     else { workspace.create("space") }
                 }
             }.frame(height: 35).padding(.leading, 8).padding(.trailing, 3)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 3) {
-                    ForEach(Array(state.spaces.enumerated()), id: \.element.id) { index, space in
-                        SpaceRow(space: space, index: index, workspace: workspace, order: sidebarOrder)
-                            .reorderSlot(space.id, order: sidebarOrder)
-                    }
-                }.padding(.horizontal, 3).padding(.top, 4)
-            }.reorderViewport(sidebarOrder)
-            ActivityList(workspace: workspace, state: state)
+            GeometryReader { area in
+                VStack(spacing: 0) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 3) {
+                            ForEach(Array(state.spaces.enumerated()), id: \.element.id) { index, space in
+                                SpaceRow(space: space, index: index, workspace: workspace, order: sidebarOrder)
+                                    .reorderSlot(space.id, order: sidebarOrder)
+                            }
+                        }.padding(.horizontal, 3).padding(.top, 4)
+                    }.reorderViewport(sidebarOrder)
+                    ActivityList(workspace: workspace, state: state, available: area.size.height)
+                }
+            }
         }.frame(maxHeight: .infinity)
     }
 

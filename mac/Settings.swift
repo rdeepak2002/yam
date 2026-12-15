@@ -9,6 +9,7 @@ struct WorkspaceLayout: Codable, Equatable {
     let frame: String
     let sidebar: String?
     let width: CGFloat
+    let agentListHeight: CGFloat?
     let collapsed: Set<String>
     let zoom: String?
 }

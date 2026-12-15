@@ -8,6 +8,10 @@ The user has renamed the repository to `yam`. Keep the AI-generated disclosure f
 
 ### Current requests and verification
 
+- [x] Resizable Mac Agents list. The grip above Agents adjusts the list and double-click restores automatic fit. Whisker Quest fits two cards at 122 points and Light at 98. Preserved older layouts, a compact empty state and space for navigation. Added Swift geometry tests and `tests/agent_sidebar.py`. Verified both builds with mouse events, accessibility adjustments, long-list scrolling, a lost mouse-up, a short window, collapse and a second launch.
+- [x] Installed development-signed Mac 0.1.9 build 10. Verified the Desktop shortcut against both binaries and kept the running workspace open. Earlier signed copy saved in .build/review9/previous-018.app. All local checks passed. Mobile 22 simulator checks and the three terminal captures passed. The previous hosted build 49672333446 did not execute any test steps.
+- [x] Both two-Blender tests passed on signed 0.1.9. The resize test needed a relaunch because the disposable app did not become frontmost on the first attempt. Original Blender PIDs unchanged. The public installer passed agent recovery and the Mac release checks. Release workflow 49674680819 and deployment 49674707060 succeeded. Verified the live HTML, JS, fourteen gallery assets, checksum, downloaded DMG contents, build number and Claude socket regression. No edit to the approved Orbit 6 film.
+
 - [x] Found low-contrast gray hints when the phone and host had opposite appearances. Preview build 22 adjusts explicit agent text on the default background while retaining colored cells. Checked foreground ratios on light and dark surfaces. Installed over Preview 21 and verified both Preview 22 and full-screen YAM Mobile 19 by USB.
 - [x] Repeated both two-window Blender tests on the installed 0.1.8 binaries. Existing Blender processes stayed open. Ran scripts/check.sh again after moving the formatter into shared.
 

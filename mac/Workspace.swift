@@ -150,6 +150,7 @@ final class Workspace: ObservableObject {
         if let layout = settings.layout {
             sidebar = layout.sidebar == nil ? nil : "Spaces"
             sidebarWidth = min(440, max(160, layout.width))
+            agentListHeight = layout.agentListHeight
             collapsed = layout.collapsed
             zoom = layout.zoom
         }
@@ -168,7 +169,7 @@ final class Workspace: ObservableObject {
         guard state != nil, let window else { return }
         let frame = window.styleMask.contains(.fullScreen) ? settings.layout?.frame ?? "" : window.frameDescriptor
         let layout = WorkspaceLayout(frame: frame, sidebar: sidebar, width: sidebarWidth,
-                                     collapsed: collapsed, zoom: zoom)
+                                     agentListHeight: agentListHeight, collapsed: collapsed, zoom: zoom)
         if layout != settings.layout { settings.layout = layout }
     }
 
@@ -372,6 +373,7 @@ final class Workspace: ObservableObject {
     @Published var state: WorkspaceSnapshot?
     @Published var error: String?
     @Published var sidebar: String? = "Spaces" { didSet { scheduleLayoutSave() } }
+    @Published var agentListHeight: CGFloat? { didSet { scheduleLayoutSave() } }
     @Published var sidebarWidth: CGFloat = 222 { didSet { scheduleLayoutSave() } }
     @Published var collapsed = Set<String>() { didSet { scheduleLayoutSave() } }
     @Published var zoom: String? { didSet { scheduleLayoutSave() } }

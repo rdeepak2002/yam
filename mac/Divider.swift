@@ -5,10 +5,12 @@ struct SplitDivider: NSViewRepresentable {
     let verticalStack: Bool
     let onDrag: (CGFloat, Bool) -> Void
     let reset: () -> Void
+    var sidebar = false
 
     func makeNSView(context: Context) -> DividerHandle { DividerHandle() }
     func updateNSView(_ view: DividerHandle, context: Context) {
         view.verticalStack = verticalStack
+        view.sidebar = sidebar
         view.onDrag = onDrag
         view.reset = reset
     }
@@ -19,6 +21,7 @@ struct SplitDivider: NSViewRepresentable {
 
 final class DividerHandle: NSView {
     var verticalStack = false
+    var sidebar = false
     var onDrag: ((CGFloat, Bool) -> Void)?
     var reset: (() -> Void)?
     private var startPoint: CGPoint?
@@ -43,8 +46,13 @@ final class DividerHandle: NSView {
     override func mouseExited(with event: NSEvent) { hovered = false; needsDisplay = true }
     override func draw(_ dirtyRect: NSRect) {
         let active = startPoint != nil
-        NSColor(active ? Ink.blue : hovered ? Ink.hover : Ink.chrome).setFill()
-        bounds.fill()
+        if sidebar && !active && !hovered {
+            NSColor.separatorColor.setFill()
+            CGRect(x: 0, y: bounds.midY - 0.5, width: bounds.width, height: 1).fill()
+        } else {
+            NSColor(active ? Ink.blue : hovered ? Ink.hover : Ink.chrome).setFill()
+            bounds.fill()
+        }
         NSColor(active ? .white : Ink.muted.opacity(hovered ? 1 : 0.7)).setFill()
         let handle = verticalStack
             ? CGRect(x: bounds.midX - 15, y: bounds.midY - 1, width: 30, height: 2)

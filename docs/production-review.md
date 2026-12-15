@@ -4,6 +4,16 @@ December 15, 2026 · macOS and iOS
 
 **Recommendation** · Keep the public download labeled as a preview. The local builds have useful regression coverage. Distribution, live window capture on some Macs and physical-device accessibility still need work. This is an automated engineering review. The human review checklist in README remains independent.
 
+## Preview 0.1.9
+
+The Agents list used to allocate 105 points to two cards. In Whisker Quest two 60-point rows and their gap require 122. The same two rows in Light use 98. Automatic sizing now fits up to four complete rows. A manual height is stored with the workspace and temporarily constrained in short windows.
+
+- The geometry tests in `scripts/check.sh` cover available heights from 0 to 1,200 points, mixed rows and invalid preferences.
+- `python3 tests/agent_sidebar.py dist/YAM.app` drives a disposable Mac window using AppKit mouse events and Accessibility. It checks the actual card boundaries, an interrupted drag, both limits, double-click, accessible adjustment, collapsing Agents, hiding Spaces, window resizing, a sixth card reached by scrolling, and restoring a layout in a second process. It uses inert processes to trigger agent detection. The separate agent recovery suite uses the real CLIs.
+- Both the development-signed app and the public build passed the sidebar regression. The signed build also passed all nine panel choices, editor and review actions, ten desktop soak rounds, machine selection, panel permissions and focus.
+- Both two-window Blender scenarios passed. The second test needed a retry because the test app missed foreground activation before the test began. The original Blender processes were unchanged.
+- Downloaded build 10 from the live website and compared the installer and mounted contents to the public build. Rechecked Claude startup with an unrelated temporary socket present. The site deployment and release workflows passed.
+
 ## Preview 0.1.8
 
 Mac build 9 includes mobile terminal formatting for earlier clients. Mobile build 21 applies the same rules when paired with an older Mac. The available iOS 26.5 SDK produces a compatibility window on the unfolded Duo, so build 21 was signed as **YAM Preview** and installed alongside **YAM Mobile** build 19. The preview was updated to build 22 for contrast fixes. USB inspection confirmed both bundle IDs, both builds and both SDKs. The installations have separate app data and pairing. Hardware UI behavior still needs an on-device check.
