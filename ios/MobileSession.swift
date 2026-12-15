@@ -3,6 +3,37 @@ import Observation
 import Network
 import Security
 
+// Give changing app previews more turns without polling terminal history
+// at video rates. Keep only the current pair and one request in flight.
+struct PreviewCadence {
+    private var moving = [String: ContinuousClock.Instant]()
+    private var lastPoll = [String: ContinuousClock.Instant]()
+
+    mutating func received(_ id: String, changed: Bool, now: ContinuousClock.Instant) {
+        lastPoll[id] = now
+        if changed { moving[id] = now }
+    }
+
+    mutating func next(_ primary: String?, _ secondary: String?, now: ContinuousClock.Instant,
+                       lowPower: Bool) -> (id: String?, delay: Duration) {
+        let visible = [primary, secondary].compactMap { $0 }
+        lastPoll = lastPoll.filter { visible.contains($0.key) }
+        moving = moving.filter { visible.contains($0.key) && now - $0.value < .milliseconds(600) }
+        guard let primary else { return (nil, .milliseconds(1600)) }
+        if let missing = visible.first(where: { lastPoll[$0] == nil }) {
+            return (missing, .zero)
+        }
+        // Limit total capture bandwidth even when both panes are animated.
+        let frame: Duration = lowPower ? .milliseconds(200) : .milliseconds(75)
+        func deadline(_ id: String) -> ContinuousClock.Instant {
+            let period: Duration = moving[id] == nil ? .milliseconds(500) : frame
+            return (lastPoll[id] ?? now) + period
+        }
+        let first = visible.min { deadline($0) < deadline($1) } ?? primary
+        return (first, max(moving.isEmpty ? .milliseconds(40) : frame, deadline(first) - now))
+    }
+}
+
 // Read state is local to this device. Never focus a Mac panel or grant
 // input access just to clear a badge on a view-only phone.
 struct CompletionInbox {
@@ -140,7 +171,10 @@ final class MobileSession {
     @ObservationIgnored private var refreshDelay: Task<Void, Never>?
     private(set) var appearance = MobileAppearance.initial
     private var inbox = CompletionInbox()
-    private(set) var panes = [SharedPane]()
+    private(set) var panes = [SharedPane]() {
+        didSet { if panes.isEmpty { localKinds = nil } }
+    }
+    private(set) var localKinds: [PanelKind]?
     private(set) var connected = false
     private(set) var sending = false
     private(set) var status = "Connecting…"
@@ -303,10 +337,14 @@ final class MobileSession {
     @discardableResult
     func send(_ action: MobileRequest.Action, to id: String, text: String? = nil, key: TerminalKey? = nil,
               kind: PanelKind? = nil, placement: PanelPlacement? = nil, file: MobileFile? = nil,
-              tabMembers: [String]? = nil, onAccepted: (@MainActor () -> Void)? = nil) -> Bool {
+              tabMembers: [String]? = nil, destination: String? = nil, onAccepted: (@MainActor () -> Void)? = nil) -> Bool {
         guard connected, !sending, selected == id, let pane = panes.first(where: { $0.id == id }) else { return false }
         switch action {
-        case .open: guard let kind, pane.panelKinds?.contains(kind) == true else { return false }
+        case .open:
+            guard let kind, pane.allows(kind, on: destination, in: panes, local: localKinds) else {
+                warning = "That panel or machine is no longer available."
+                return false
+            }
         case .close: guard pane.closeAllowed == true else { return false }
         case .closeTab:
             guard pane.tabCloseAllowed == true, let tabMembers,
@@ -324,7 +362,7 @@ final class MobileSession {
             onAccepted?()
             return true
         }
-        pending = MobileRequest(action: action, pane: id, text: text, key: key, kind: kind, placement: placement, nativeText: true, file: file, tabMembers: tabMembers, tabID: pane.tabID)
+        pending = MobileRequest(action: action, pane: id, text: text, key: key, kind: kind, placement: placement, nativeText: true, file: file, tabMembers: tabMembers, tabID: pane.tabID, destination: destination)
         accepted = onAccepted
         sending = true
         refreshDelay?.cancel()
@@ -403,17 +441,19 @@ final class MobileSession {
     }
 
     private func listen(_ current: MobileLink) async throws {
-        var last: String?
+        var cadence = PreviewCadence()
         var opened: String?
+        func nextPoll() -> (id: String?, delay: Duration) {
+            cadence.next(selected, companion, now: .now, lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled)
+        }
         while !Task.isCancelled {
             let focus = selected
             let second = companion
-            let refresh = (last == focus ? second : nil) ?? focus
+            let refresh = nextPoll().id
             let oldMac = panes.first(where: { $0.id == refresh })?.scrollback != true
             let request = pending ?? MobileRequest(action: .refresh, pane: refresh,
                                                    renderTerminal: renderTerminal || oldMac,
                                                    knownPreview: refresh.flatMap { digests[$0] }, nativeText: true)
-            last = request.pane
             pending = nil
             let timeout = current.deadline()
             defer { timeout.cancel() }
@@ -431,6 +471,7 @@ final class MobileSession {
             let visible = selected ?? answer.panes.first(where: { $0.alert != nil })?.id
             let updated = inbox.update(answer.panes, viewing: visible)
             if panes != updated { panes = updated }
+            if localKinds != answer.localKinds { localKinds = answer.localKinds }
             if let id = answer.opened { opened = id }
             if let id = opened, panes.contains(where: { $0.id == id }) {
                 select(id)
@@ -462,7 +503,7 @@ final class MobileSession {
                 if answer.error == nil { accepted?() }
                 accepted = nil
                 sending = false
-                last = nil
+                cadence = PreviewCadence()
                 try await Task.sleep(for: .milliseconds(65))
                 continue
             }
@@ -470,8 +511,14 @@ final class MobileSession {
             // this delay, even when the Mac has no panels open.
             guard pending == nil, focus == selected, second == companion,
                   (renderTerminal || oldMac) == request.renderTerminal else { continue }
-            let interval = selected == nil ? 1600 : companion == nil ? 500 : 300
-            let delay = Task<Void, Never> { try? await Task.sleep(for: .milliseconds(interval)) }
+            if let refresh {
+                let changed = answer.pane == refresh && answer.preview != nil &&
+                    answer.previewDigest != nil && answer.previewDigest != request.knownPreview &&
+                    panes.first(where: { $0.id == refresh })?.content == .preview
+                cadence.received(refresh, changed: changed, now: .now)
+            }
+            let interval = nextPoll().delay
+            let delay = Task<Void, Never> { try? await Task.sleep(for: interval) }
             refreshDelay = delay
             await delay.value
             try Task.checkCancellation()

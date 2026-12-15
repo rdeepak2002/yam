@@ -12,7 +12,7 @@ from window_lifecycle import wait_for
 
 @contextmanager
 def desktop(app, root, **settings):
-    env = dict(os.environ, YAM_HOME=str(root), YAM_CWD=str(root), YAM_TRACE_FOCUS="1")
+    env = dict(os.environ, YAM_HOME=str(root), YAM_CWD=str(root), YAM_TRACE_FOCUS="1", YAM_TRACE_CAPTURE="1")
     for key in ("YAM_PANE", "YAM_PRINT_WINDOW"):
         env.pop(key, None)
     root.mkdir(mode=0o700)

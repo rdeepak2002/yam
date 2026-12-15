@@ -71,6 +71,7 @@ final class EmbeddedWindow: NSView {
     private let input = WindowInput()
     private var gesture = WindowGesture()
     private var chromeDragStart: Int?
+    private var chromeRelease: (event: CGEvent, task: Task<Void, Never>)?
     private var sheet: WindowTarget?
     private var sheetBlocked = false
     private var checkingMenu = false
@@ -659,6 +660,8 @@ final class EmbeddedWindow: NSView {
         if workspace?.directView === self { workspace?.cover() }
         orderCheck?.cancel()
         gesture = WindowGesture()
+        chromeRelease?.task.cancel()
+        chromeRelease = nil
         chromeDragStart = nil
         sheet = nil
         sheetBlocked = false
@@ -736,8 +739,10 @@ final class EmbeddedWindow: NSView {
     private func pointer(_ event: NSEvent) {
         guard let source, stream != nil, !display.isHidden, event.cgEvent != nil,
               sourceRect.width > 0, sourceRect.height > 0 else { return }
+        var drop: (TerminalView, Int)?
         if source.bundle == Permission.chromeID {
             if event.type == .leftMouseDown {
+                finishChromeRelease(source)
                 chromeDragStart = NSPasteboard(name: .drag).changeCount
             } else if event.type == .leftMouseUp {
                 defer { chromeDragStart = nil }
@@ -748,7 +753,7 @@ final class EmbeddedWindow: NSView {
                        $0.window === window && !$0.isHiddenOrHasHiddenAncestor &&
                        $0.visibleRect.contains($0.convert(event.locationInWindow, from: nil))
                    }) {
-                    terminal.acceptChromeDrag(since: start)
+                    drop = (terminal, start)
                 }
             }
         }
@@ -791,7 +796,26 @@ final class EmbeddedWindow: NSView {
         if event.type == .scrollWheel, workspace?.directView !== self, canPresentInPlace(source) {
             beginInput(source)
         }
-        input.pointer(event, at: point, in: destination.frame, window: destination.id) { forward($0, to: source) }
+        input.pointer(event, at: point, in: destination.frame, window: destination.id) { copy in
+            guard let (terminal, start) = drop, copy.type == .leftMouseUp else {
+                forward(copy, to: source)
+                return
+            }
+            // Chromium starts its native drag asynchronously. If a fast
+            // release outruns that drag, Chrome can consume the *next*
+            // gesture instead. Hold only the original cross-panel release.
+            let task = Task { [weak self, weak terminal] in
+                let board = NSPasteboard(name: .drag)
+                for _ in 0..<12 {
+                    if board.changeCount != start { break }
+                    do { try await Task.sleep(for: .milliseconds(8)) } catch { return }
+                }
+                guard !Task.isCancelled, let self else { return }
+                finishChromeRelease(source)
+                terminal?.acceptChromeDrag(since: start)
+            }
+            chromeRelease = (copy, task)
+        }
         if down || [.leftMouseUp, .rightMouseUp, .otherMouseUp].contains(event.type) {
             // A background source can order itself forward on mouse-up.
             // Restore only the relative order, never activate either app.
@@ -802,6 +826,13 @@ final class EmbeddedWindow: NSView {
                 workspace?.keepSourceBehind(source, sheet: sheet?.id)
             }
         }
+    }
+
+    private func finishChromeRelease(_ source: WindowSource) {
+        guard let pending = chromeRelease else { return }
+        chromeRelease = nil
+        pending.task.cancel()
+        forward(pending.event, to: source)
     }
 
     // Some toolkits reject the first click while inactive. Give those apps

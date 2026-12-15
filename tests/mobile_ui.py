@@ -74,7 +74,9 @@ def exercise(device, build):
         # cleared draft alone doesn't prove it reached the correct terminal.
         if receipt.read_text() != "terminal\nMake the beams hot pink.\n":
             raise RuntimeError("Mac host did not receive the expected terminal submission.")
-        print("Panels, full alert, terminal submission, reconnect and reset passed on iPad Simulator.")
+        if receipt.with_suffix(".txt.open").read_text() != "terminal\nbuilder\nshell\ntab":
+            raise RuntimeError("Mac host did not receive the selected machine, panel or placement.")
+        print("Panels, machine selection, full alert, input, reconnect and reset passed on iPad Simulator.")
     finally:
         server.terminate()
         server.wait(timeout=5)

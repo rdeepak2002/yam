@@ -26,7 +26,7 @@ struct MobileUIHost {
         let title = String(repeating: "Background task ", count: 180)
         let background = (0..<99).map {
             SharedPane(id: "p\($0)", space: "Lesson", name: "Test \($0) \(title)",
-                       machine: "local", phase: "ready", agent: nil, alert: nil, input: false)
+                       machine: $0 == 0 ? "builder" : "local", phase: "ready", agent: nil, alert: nil, input: false)
         }
         let message = (1...40).map {
             "Check \($0) of 40. Verify both peaks before changing the limiter threshold.\n"
@@ -43,12 +43,20 @@ struct MobileUIHost {
         server.start(address: "127.0.0.1") { request in
             var rows = panes
             if native {
+                rows[0].panelKinds = [.shell, .editor]
                 rows[99].scrollback = true
                 rows[99].filesAllowed = true
                 rows[99].panelKinds = [.shell, .browser, .editor]
                 rows[99].closeAllowed = true
             }
             var reply = MobileReply(panes: rows, pane: request.pane)
+            if native { reply.localKinds = rows[99].panelKinds }
+            if request.action == .open {
+                let record = [request.pane, request.destination, request.kind?.rawValue, request.placement?.rawValue]
+                let data = Data(record.map { $0 ?? "-" }.joined(separator: "\n").utf8)
+                try? data.write(to: receipt.appendingPathExtension("open"), options: .atomic)
+                return reply
+            }
             if plain && !native && request.pane == "terminal" && request.action == .refresh {
                 // A pre-scrollback Mac falls back to visible text if the
                 // terminal image is unavailable. Exercise the same split pane.

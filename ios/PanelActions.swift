@@ -23,13 +23,49 @@ struct NewPanel: View {
     @State private var kind = PanelKind.shell
     @State private var placement = PanelPlacement.tab
     @State private var value = ""
+    @State private var machine: String?
+
+    private var targets: [String: [PanelKind]] {
+        pane.destinations(in: session.panes, local: session.localKinds)
+    }
+    private var host: String { machine ?? pane.machine }
+    private var choices: [PanelKind] {
+        if session.localKinds == nil && machine == nil { return pane.panelKinds ?? [] }
+        // A browser always opens locally, even from a remote terminal.
+        guard var kinds = targets[host] else { return [] }
+        if host != "local", targets["local"]?.contains(.browser) == true { kinds.append(.browser) }
+        return kinds
+    }
+    private var destination: String? {
+        guard session.localKinds != nil else { return nil }
+        return kind == .browser ? "local" : host
+    }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section(pane.space) {
-                    Picker("Panel", selection: $kind) {
-                        ForEach(pane.panelKinds ?? [], id: \.self) { item in Text(item.label).tag(item) }
+                    if kind != .browser, !targets.isEmpty, targets.count > 1 || host != "local" {
+                        Picker("Machine", selection: Binding(get: { host }, set: {
+                            machine = $0
+                            value = ""
+                            if !choices.contains(kind) { kind = .shell }
+                        })) {
+                            Text("Local").tag("local")
+                            ForEach(targets.keys.filter { $0 != "local" }.sorted(), id: \.self) {
+                                Text($0).tag($0)
+                            }
+                            if targets[host] == nil { Text("Unavailable").tag(host) }
+                        }.accessibilityIdentifier("panelMachine")
+                    }
+                    if choices.isEmpty {
+                        Text("This machine is no longer shared. Choose another machine or reopen this sheet.")
+                    } else {
+                        Picker("Panel", selection: $kind) {
+                            ForEach(choices, id: \.self) { item in
+                                Text(item == .browser && host != "local" ? "Browser on Mac" : item.label).tag(item)
+                            }
+                        }
                     }
                     if kind == .browser || kind == .editor {
                         TextField(kind == .browser ? "https://example.com" : "src/main.swift", text: $value)
@@ -37,7 +73,7 @@ struct NewPanel: View {
                             .keyboardType(kind == .browser ? .URL : .default)
                     }
                     if pane.placeholder != true {
-                        Picker("Open on Mac", selection: $placement) {
+                        Picker("Layout", selection: $placement) {
                             Text("New tab").tag(PanelPlacement.tab)
                             Text("Split right").tag(PanelPlacement.split)
                             Text("Split below").tag(PanelPlacement.down)
@@ -45,14 +81,17 @@ struct NewPanel: View {
                     }
                 }
                 Button("Open " + kind.label) {
-                    if session.send(.open, to: pane.id, text: value, kind: kind, placement: placement) { dismiss() }
+                    if session.send(.open, to: pane.id, text: value, kind: kind, placement: placement, destination: destination) { dismiss() }
                 }
-                .disabled(!session.connected || session.sending || session.selected != pane.id ||
+                .disabled(!session.connected || session.sending || session.selected != pane.id || !choices.contains(kind) ||
                           (kind == .editor && value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
             }
             .navigationTitle("New panel").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .onChange(of: kind) { value = "" }
+            .onChange(of: choices) { _, available in
+                if !available.contains(kind), let first = available.first { kind = first }
+            }
         }.presentationDetents([.medium, .large])
     }
 }

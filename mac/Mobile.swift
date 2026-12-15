@@ -140,6 +140,16 @@ final class MobileSharing {
     }
 
     private func answer(_ request: MobileRequest, _ workspace: Workspace) async -> MobileReply {
+        // Agent discovery and panel order are per host. Avoid rebuilding
+        // the same list for every leaf on every video refresh.
+        var options = [String: [PanelKind]]()
+        func kinds(for host: String) -> [PanelKind]? {
+            guard access.allowInput, access.all else { return nil }
+            if let cached = options[host] { return cached }
+            let kinds = workspace.panelOptions(for: host).compactMap { PanelKind(rawValue: $0.rawValue) }
+            options[host] = kinds
+            return kinds
+        }
         let panes = (workspace.state?.spaces ?? []).flatMap { space in
             space.tabs.flatMap { tab -> [SharedPane] in
                 let leaves = tab.root.leaves
@@ -149,8 +159,6 @@ final class MobileSharing {
                 return leaves.compactMap { node -> SharedPane? in
                     let placeholder = node.type == "selector" && access.allowInput && access.all && request.nativeText == true
                     guard access.contains(node.id), node.shareable || placeholder else { return nil }
-                    let kinds = access.allowInput && access.all ? workspace.panelOptions(for: node.machine)
-                        .compactMap { PanelKind(rawValue: $0.rawValue) } : nil
                     let phase = node.isTerminal ? (workspace.connections[node.id]?.phase ?? "connecting") : "ready"
                     return SharedPane(id: node.id, space: space.name, name: node.display,
                         machine: node.machine, phase: phase == "controls" ? "Reconnecting agent controls" : phase,
@@ -160,7 +168,7 @@ final class MobileSharing {
                         focusAllowed: access.allowInput,
                         activity: workspace.agents[node.id] == nil ? nil :
                             AgentActivity(message: node.message, category: workspace.agentTasks[node.id]).rawValue,
-                        extendedKeys: node.isTerminal, panelKinds: kinds,
+                        extendedKeys: node.isTerminal, panelKinds: kinds(for: node.machine),
                         closeAllowed: access.allowInput && !placeholder,
                         filesAllowed: node.isTerminal && access.allowInput,
                         scrollback: node.isTerminal, placeholder: placeholder,
@@ -172,6 +180,7 @@ final class MobileSharing {
         var result = MobileReply(panes: panes, appearance: MobileAppearance(
             style: theme.style, dark: theme.dark
         ))
+        if request.nativeText == true { result.localKinds = kinds(for: "local") }
         guard let id = request.pane else { return result }
         guard let pane = panes.first(where: { $0.id == id }) else {
             if request.action != .refresh { result.error = "This panel is no longer shared." }
@@ -211,11 +220,15 @@ final class MobileSharing {
                 workspace.close(id)
                 return result
             }
-            guard let kind = request.kind, pane.panelKinds?.contains(kind) == true, access.all else {
-                result.error = "Allow input and share all panels to open a panel from mobile."
+            guard access.all, let kind = request.kind,
+                  pane.allows(kind, on: request.destination, in: panes, local: result.localKinds) else {
+                result.error = "That panel or machine is no longer available. Check sharing on the Mac."
                 return result
             }
             var args = [kind.rawValue]
+            if let target = request.destination {
+                args += target == "local" ? ["--local"] : ["--ssh", target]
+            }
             let value = (request.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard value.utf8.count <= 4096, value.rangeOfCharacter(from: .controlCharacters) == nil else {
                 result.error = "Check the address or file name."

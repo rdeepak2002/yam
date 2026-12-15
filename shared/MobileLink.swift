@@ -135,6 +135,25 @@ struct SharedPane: Codable, Identifiable, Sendable, Equatable {
     var tabID: String?
     var tabName: String?
     var tabCloseAllowed: Bool?
+    // The Mac rebuilds this allowlist from the current share on every open.
+    // A saved profile alone never authorizes access from a paired phone.
+    func destinations(in panes: [SharedPane], local: [PanelKind]?) -> [String: [PanelKind]] {
+        guard panelKinds != nil, let local else { return [:] }
+        var choices = ["local": local]
+        for pane in panes where pane.machine != "local" {
+            if let kinds = pane.panelKinds {
+                choices[pane.machine] = kinds.filter { $0 != .browser }
+            }
+        }
+        return choices
+    }
+
+    func allows(_ kind: PanelKind, on target: String?, in panes: [SharedPane], local: [PanelKind]?) -> Bool {
+        // An older client omits the destination and inherits this panel.
+        guard let target else { return panelKinds?.contains(kind) == true }
+        return destinations(in: panes, local: local)[target]?.contains(kind) == true
+    }
+
     var sameTabID: String { tabID ?? group }
     var canFocus: Bool { focusAllowed ?? input }
     var group: String { spaceID ?? space }
@@ -212,6 +231,7 @@ struct MobileRequest: Codable, Sendable {
     var file: MobileFile?
     var tabMembers: [String]?
     var tabID: String?
+    var destination: String?
 }
 
 struct MobileReply: Codable, Sendable {
@@ -224,6 +244,8 @@ struct MobileReply: Codable, Sendable {
     var previewDigest: Data?
     var previewUnchanged: Bool?
     var opened: String?
+    // Only a Mac supporting per-panel selection sends this field.
+    var localKinds: [PanelKind]?
 
     // Older clients never send a digest and continue to receive full images.
     // Only reuse pixels for this exact pane and this authenticated refresh.

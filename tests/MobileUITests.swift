@@ -107,7 +107,12 @@ final class MobileUITests: XCTestCase {
         transcript.swipeDown()
         app.buttons["New panel"].tap()
         XCTAssertTrue(app.buttons["Open Terminal"].waitForExistence(timeout: 5))
-        app.buttons["Cancel"].tap()
+        let machine = app.buttons["panelMachine"]
+        XCTAssertTrue(machine.waitForExistence(timeout: 5))
+        machine.tap()
+        app.buttons["builder"].firstMatch.tap()
+        app.buttons["Open Terminal"].tap()
+        XCTAssertTrue(app.buttons["Settings and help"].waitForExistence(timeout: 5))
         app.buttons["Settings and help"].tap()
         app.buttons["Unpair Mac…"].tap()
         app.buttons["Unpair and Reset App"].tap()

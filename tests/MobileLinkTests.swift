@@ -25,6 +25,27 @@ struct LinkTests {
     }
 
     static func main() async throws {
+        var pacing = PreviewCadence()
+        let start = ContinuousClock.now
+        precondition(pacing.next(nil, nil, now: start, lowPower: false).delay == .milliseconds(1600))
+        pacing.received("game", changed: true, now: start)
+        precondition(pacing.next("game", nil, now: start, lowPower: false).delay == .milliseconds(75))
+        precondition(pacing.next("game", nil, now: start, lowPower: true).delay == .milliseconds(200))
+        precondition(pacing.next("game", "shell", now: start, lowPower: false).id == "shell")
+        pacing.received("shell", changed: false, now: start)
+        var gamePolls = 0, shellPolls = 0
+        var time = start
+        for _ in 0..<20 {
+            let poll = pacing.next("shell", "game", now: time, lowPower: false)
+            time += poll.delay
+            if poll.id == "game" { gamePolls += 1 } else { shellPolls += 1 }
+            pacing.received(poll.id!, changed: poll.id == "game", now: time)
+        }
+        precondition(gamePolls >= 16 && shellPolls >= 2)
+        let stillTime = time + .seconds(1)
+        pacing.received("game", changed: false, now: stillTime)
+        precondition(pacing.next("game", nil, now: stillTime, lowPower: false).delay == .milliseconds(500))
+        precondition(pacing.next("editor", nil, now: stillTime, lowPower: false).delay == .zero)
         let testVPN = Pairing(address: "100.64.0.1", port: 443, secret: Pairing.newSecret())
         precondition(testVPN.isVPN && !Pairing(address: "100.128.0.1", port: 443, secret: testVPN.secret).isVPN)
         precondition(MobileSession.hint(for: LinkError.timedOut, vpn: true).contains("Tailscale"))
@@ -167,6 +188,24 @@ struct LinkTests {
                                 phase: "ready", agent: nil, alert: nil, input: false,
                                 content: .preview, focusAllowed: true)
         let frame = Data(repeating: 255, count: 104 * 1024)
+        var source = browser
+        source.panelKinds = [.shell, .editor, .browser]
+        let remote = SharedPane(id: "r1", space: "Lab", name: "SSH", machine: "builder",
+                                phase: "ready", agent: nil, alert: nil, input: true,
+                                panelKinds: [.shell, .codex, .browser])
+        let shared = [source, remote]
+        let local = source.panelKinds
+        precondition(source.allows(.codex, on: "builder", in: shared, local: local))
+        precondition(remote.allows(.editor, on: "local", in: [remote], local: local))
+        precondition(!remote.allows(.browser, on: "builder", in: shared, local: local))
+        precondition(!source.allows(.codex, on: "local", in: shared, local: local))
+        precondition(!source.allows(.shell, on: "builder", in: [source], local: local))
+        precondition(!browser.allows(.shell, on: "builder", in: shared, local: local))
+        for invalid in ["", "other", "-oProxyCommand", "builder ", "LOCAL"] {
+            precondition(!source.allows(.shell, on: invalid, in: shared, local: local))
+        }
+        precondition(source.allows(.shell, on: nil, in: shared, local: nil))
+        precondition(!source.allows(.shell, on: "builder", in: shared, local: nil))
         let layout = PanelArrangement.automatic
         precondition(layout.stack(width: 594, height: 428, ratios: [3.22, 3.69]))
         precondition(!layout.stack(width: 594, height: 428, ratios: [0.75, 0.9]))
@@ -349,6 +388,7 @@ struct LinkTests {
         phone.warning = nil
         var inputs = 0
         var reused = 0
+        var motion = 0
         let shell = SharedPane(id: "shell", space: "Audio", name: "Shell", machine: "local",
                                phase: "ready", agent: nil, alert: nil, input: true)
         server.start(address: "127.0.0.1") { request in
@@ -359,7 +399,9 @@ struct LinkTests {
             var reply = MobileReply(panes: [pane, browser, shell], pane: request.pane)
             if request.action == .paste { reply.error = "Input is unavailable." }
             if request.pane == "web" {
-                reply.setPreview(frame, for: request)
+                var image = frame
+                if motion > 0 { image[0] = UInt8(truncatingIfNeeded: motion); motion += 1 }
+                reply.setPreview(image, for: request)
                 if reply.previewUnchanged == true { reused += 1 }
             } else {
                 reply.output = "New connection"
@@ -374,6 +416,12 @@ struct LinkTests {
         phone.watch("web")
         try await wait { reused > 0 }
         precondition(phone.previews["web"] == frame)
+        motion = 1
+        try await wait { motion > 1 }
+        let motionStart = ContinuousClock.now
+        try await wait { motion >= 14 }
+        print("12 changing 104 KiB preview replies beside a terminal over loopback in", ContinuousClock.now - motionStart)
+        motion = 0
         phone.watch(nil)
         precondition(phone.previews.isEmpty)
         phone.watch("web")
