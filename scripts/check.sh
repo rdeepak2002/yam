@@ -19,7 +19,11 @@ swift_test() {
 for module in ChromeGroup WindowProjection Access Vim Patch AgentActivity CodeNavigation TerminalImages; do
     swift_test "$module" "mac/$module.swift"
 done
-swift_test MobileLink shared/Palette.swift shared/MobileLink.swift mac/MobileServer.swift ios/MobileSession.swift ios/DemoWorkspace.swift
+swift_test TerminalTranscript ios/TerminalTranscript.swift
+mobile=(shared/Palette.swift shared/MobileLink.swift mac/MobileServer.swift ios/MobileSession.swift ios/DemoWorkspace.swift)
+swift_test MobileLink "${mobile[@]}"
+xcrun swiftc -swift-version 6 "${mobile[@]}" tests/MobileSoak.swift -o .build/MobileSoak
+.build/MobileSoak "${YAM_MOBILE_ROUNDS:-1}"
 bash scripts/quest.sh > .build/quest.js
 xcrun swiftc -swift-version 6 mac/QuestStage.swift tests/QuestStageTests.swift -o .build/QuestStage-tests
 .build/QuestStage-tests .build/quest.js "$(bash scripts/theme.sh)"

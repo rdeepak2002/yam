@@ -8,6 +8,10 @@ The user has renamed the repository to `yam`. Keep the AI-generated disclosure f
 
 ### Current requests and verification
 
+- [x] Logged an automated [production review](docs/production-review.md) with blockers and measured limits. The snapshot observer was slow on the stalled stream. Confirmed exact native Blender window presentation with YAM active, two new Blender instances, captures, and lifecycle cases. Untouched original sessions.
+- [x] Improved mobile transcript rendering and added tests. 16 Ki spaces took 3.846 s before and 2.34 ms after. Verified agent recovery for Codex, Claude Code and Pi using isolated local response fixtures.
+- [ ] Monitor desktop 180 rounds and mobile 360 rounds. Both run outside personal sessions. Continue with official build and CI checks.
+
 - [x] Re-recorded both films with a fully fitted Chrome preview of Kestrel, direct game prompt, one ship request and a livery follow-up. Verified the click targets, built-in browser title, separate theme labels, typed text, Duo transition, beam color and music-only audio. Both 117.5 s tracks decode at 1080p30. The model and game are prepared assets. Keep the staging disclosure in the transcript.
 - [x] Public site 3285c56 matches orbit5 local releases. Verified 206 ranges, rewind from 86 to 26.75 and theme changes without losing position. Opened the showcase in Chrome.
 - [x] Updated public SSH copy. Used the Mac picker on real Hermes and Local in a split, checked remote /tmp and local Darwin, keyboard, failed agent lookup, retry and narrow labels. Verified cleanup.

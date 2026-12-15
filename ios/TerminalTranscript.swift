@@ -1,3 +1,18 @@
+import Foundation
+
+// Reuse ICU patterns across terminal updates and window resizes.
+// The trailing-space match must start at the beginning of a run.
+// Otherwise a long indented line causes a retry for every space.
+enum TranscriptPatterns {
+    static let controls = try! NSRegularExpression(pattern: "\u{1b}\\[([0-9;:]*)[ -/]*([@-~])")
+    static let trims = try! NSRegularExpression(pattern: #"(?m)^[ \t]*([─━═])\1{7,}[ \t]*$|(?<![ \t])[ \t]+$"#)
+    static let recaps = try! NSRegularExpression(pattern: #"(?im)^※ +recap: .+(?:\n  [\p{L}\p{N}/].*)+"#)
+    static let indent = try! NSRegularExpression(pattern: #"\n  "#)
+    static let wraps = try! NSRegularExpression(pattern: #"(?m)^ {0,2}[^ \n][^\n]{53,}[\p{L}\p{N},](\n {2})(?=[\p{Ll}])"#)
+    static let blanks = try! NSRegularExpression(pattern: "\\n{3,}|\\n+\\z")
+}
+
+#if canImport(UIKit)
 import SwiftUI
 import UIKit
 
@@ -106,8 +121,9 @@ struct TerminalTranscript: UIViewRepresentable {
         guard self.size.width > 26 && self.size.height > 0 else { return }
         let size = UIFontMetrics(forTextStyle: .footnote).scaledValue(for: self.size.width > 570 ? 15 : 13, compatibleWith: view.traitCollection)
         let width = Int(self.size.width)
-        guard cache.last != text || cache.palette != palette || cache.width != width || cache.height != self.size.height ||
-              cache.fontSize != size || cache.claude != claude else { return }
+        let redraw = cache.last != text || cache.palette != palette || cache.width != width ||
+            cache.fontSize != size || cache.claude != claude
+        guard redraw || cache.height != self.size.height else { return }
         let bottom = max(0, view.contentSize.height - (cache.height ?? view.bounds.height))
         let offset = view.contentOffset
         let follow = (cache.last?.isEmpty != false || offset.y >= bottom - 24) &&
@@ -119,9 +135,11 @@ struct TerminalTranscript: UIViewRepresentable {
         cache.palette = palette
         cache.fontSize = size
         cache.claude = claude
-        view.attributedText = render(size: size, width: max(1, self.size.width - 22))
-        if selection.length > 0, NSMaxRange(selection) <= view.textStorage.length { view.selectedRange = selection }
-        view.textContainer.size = CGSize(width: self.size.width - 22, height: .greatestFiniteMagnitude)
+        if redraw {
+            view.attributedText = render(size: size, width: max(1, self.size.width - 22))
+            if selection.length > 0, NSMaxRange(selection) <= view.textStorage.length { view.selectedRange = selection }
+            view.textContainer.size = CGSize(width: self.size.width - 22, height: .greatestFiniteMagnitude)
+        }
         view.layoutManager.ensureLayout(for: view.textContainer)
         view.layoutIfNeeded()
         let end = max(0, view.contentSize.height - self.size.height)
@@ -145,7 +163,6 @@ struct TerminalTranscript: UIViewRepresentable {
     @MainActor func render(size: CGFloat, width: CGFloat) -> NSAttributedString {
         let result = NSMutableAttributedString()
         let content = (text.isEmpty ? "Waiting for terminal…" : text.replacingOccurrences(of: "\r\n", with: "\n")) as NSString
-        let controls = try! NSRegularExpression(pattern: "\u{1b}\\[([0-9;:]*)[ -/]*([@-~])")
         var style = TerminalStyle(), pos = 0
         func append(_ end: Int) {
             guard end > pos else { return }
@@ -159,7 +176,7 @@ struct TerminalTranscript: UIViewRepresentable {
             }
             result.append(NSAttributedString(string: part, attributes: attributes))
         }
-        for match in controls.matches(in: content as String, range: NSRange(location: 0, length: content.length)) {
+        for match in TranscriptPatterns.controls.matches(in: content as String, range: NSRange(location: 0, length: content.length)) {
             append(match.range.location)
             if content.substring(with: match.range(at: 2)) == "m" {
                 let codes = content.substring(with: match.range(at: 1)).components(separatedBy: ";").map { Int($0) ?? 0 }
@@ -171,8 +188,7 @@ struct TerminalTranscript: UIViewRepresentable {
         // Measure standalone dividers after stripping ANSI. Their Mac-side
         // indentation and padding don't belong in the phone's column budget.
         // Keep borders inside tables and lines in diffs intact.
-        let trims = try! NSRegularExpression(pattern: #"(?m)^[ \t]*([─━═])\1{7,}[ \t]*$|[ \t]+$"#)
-        for match in trims.matches(in: result.string, range: NSRange(location: 0, length: result.length)).reversed() {
+        for match in TranscriptPatterns.trims.matches(in: result.string, range: NSRange(location: 0, length: result.length)).reversed() {
             let first = match.range(at: 1)
             guard first.location != NSNotFound else {
                 result.deleteCharacters(in: match.range)
@@ -191,20 +207,16 @@ struct TerminalTranscript: UIViewRepresentable {
             // the host width. Keep blank lines, lists and code boundaries.
             // A recap is one paragraph, even when the next host row starts
             // with a capital, a keyboard shortcut or a slash command.
-            let recaps = try! NSRegularExpression(pattern: #"(?im)^※ +recap: .+(?:\n  [\p{L}\p{N}/].*)+"#)
-            let indent = try! NSRegularExpression(pattern: #"\n  "#)
-            for block in recaps.matches(in: result.string, range: NSRange(location: 0, length: result.length)).reversed() {
-                for join in indent.matches(in: result.string, range: block.range).reversed() {
+            for block in TranscriptPatterns.recaps.matches(in: result.string, range: NSRange(location: 0, length: result.length)).reversed() {
+                for join in TranscriptPatterns.indent.matches(in: result.string, range: block.range).reversed() {
                     result.replaceCharacters(in: join.range, with: " ")
                 }
             }
-            let wraps = try! NSRegularExpression(pattern: #"(?m)^ {0,2}[^ \n][^\n]{53,}[\p{L}\p{N},](\n {2})(?=[\p{Ll}])"#)
-            for match in wraps.matches(in: result.string, range: NSRange(location: 0, length: result.length)).reversed() {
+            for match in TranscriptPatterns.wraps.matches(in: result.string, range: NSRange(location: 0, length: result.length)).reversed() {
                 result.replaceCharacters(in: match.range(at: 1), with: " ")
             }
         }
-        let blanks = try! NSRegularExpression(pattern: "\\n{3,}|\\n+\\z")
-        for match in blanks.matches(in: result.string, range: NSRange(location: 0, length: result.length)).reversed() {
+        for match in TranscriptPatterns.blanks.matches(in: result.string, range: NSRange(location: 0, length: result.length)).reversed() {
             result.replaceCharacters(in: match.range, with: NSMaxRange(match.range) == result.length ? "" : "\n\n")
         }
         let paragraph = NSMutableParagraphStyle()
@@ -214,3 +226,4 @@ struct TerminalTranscript: UIViewRepresentable {
         return result
     }
 }
+#endif

@@ -1,0 +1,38 @@
+# YAM release review
+
+December 15, 2026 · macOS and iOS
+
+**Recommendation** · Keep the public download labeled as a preview. The local builds have useful regression coverage. Distribution, live window capture on some Macs and physical-device accessibility still need work. This is an automated engineering review. The human review checklist in README remains independent.
+
+## Findings by priority
+
+| Priority | Area | Finding and outcome |
+| --- | --- | --- |
+| High | Mac distribution | The public build uses an ad hoc signature. Gatekeeper can block downloaded copies. Keep automatic updates disabled until Developer ID signing, notarization and a verified signed update feed are in place. The development signature on the owner's copy is for internal use. |
+| High | Mobile distribution | Personal provisioning is time limited. The App Store configuration and offline demo cover only part of review. Use the [submission checklist](mobile-review.md) for the remaining real-device and distribution checks. No submission or review approval is implied. |
+| High | Window performance | On this Mac, the independent continuous capture observer timed out before its first sample. The snapshot observer did see changes, but was slow. In an active YAM window a Blender 5.3 viewport received native foreground focus and matched its panel at 525 × 692 points. A background workspace did not take focus. Check mixed displays, fullscreen, sheets, Mission Control and a physical trackpad before promising native performance everywhere. |
+| High | Mobile control | Opening a panel requires input and full sharing. Only Local and hosts on currently shared panels are eligible. Mac and mobile both reject unknown destinations, hidden profiles and unsupported tools. A browser stays local. Old clients can omit the host. The Mac rechecks permissions when it receives a request. Keep real remote tests opt-in. |
+| Medium | Chrome drag | A quick mouse-up reached Chrome before its native drag started, losing later drops. YAM now waits up to about 96 ms before forwarding that release when the pointer lands over a terminal. Seven consecutive drops from an isolated Chrome profile yielded seven matching SHA-256 digests. The fallback accepts fresh Chromium image bytes and ignores file paths. |
+| Medium | Mac split selection | The previous agent lookup could probe a different directory and fail even when the host worked. The picker and lookup now use the selected panel's host and folder. Retargeting a live terminal fails. A split can use another machine without disturbing the parent. |
+| Medium | Mobile rendering | Rebuilding attributed text on keyboard height changes and scanning each suffix of an indented line caused unnecessary main-thread work. Cached expressions, run-boundary matching and reuse of the existing text on height-only changes remove those costs. |
+| Medium | Mobile preview | A fixed polling delay limited a split preview to roughly 1.7 requests a second. The scheduler now prioritizes changing images while keeping terminal updates, one in-flight request and a slower low-power interval. Check bandwidth, thermal behavior and frame presentation on physical devices and slower networks. |
+| Medium | Browser tests | A hosted Mac produced no WebKit frame even with the app in front. Desktop fixtures now disable unrelated permissions, check focus and report which stage failed. YAM lays out the web view first and can encode on the CPU if the standard Core Image encoder fails. Tests still require actual JPEG bytes, interaction and a changed image. |
+
+## What the measurements cover
+
+- The synthetic app changed a color marker 24 times. The independent screenshot observer measured median 1,152 ms and p95 1,443 ms until it saw the change. Thirty returns to the app tab had median 2,239 ms and p95 2,897 ms. These figures include a second screen capture and polling overhead. They cannot measure direct Blender input latency. File descriptors stayed at nine and attached resident memory moved from 121.5 to 121.8 MiB.
+- An optimized Foundation benchmark ran three repetitions of trimming an indented line. With 16,384 leading spaces and three trailing spaces, mean time fell from 3.846 s to 2.34 ms. The test checks identical text. It excludes UIKit layout time.
+- The TLS loopback test delivered twelve changing 104 KiB preview replies alongside a terminal in 1.19 s. This is a transport measurement with synthetic images. It excludes capture, network distance, decoding and display.
+- The Mac mixed-host test ran a remote Linux command in /tmp, selected the local Mac for a second panel, verified separate output and checked remote session cleanup. The WebKit checks also ran from the remote adapter. The iPad Simulator UI test verified the actual request fields received by its synthetic Mac host. It did not control the remote Linux machine.
+
+## Regression coverage and follow-up
+
+| Subsystem | Automated evidence | Next verification |
+| --- | --- | --- |
+| Workspace and session service | Rust tests, Bash and Zsh recovery, saved editor state, terminal isolation, Codex, Claude Code and Pi conversation recovery using local model fixtures | Test power loss and a remote restart against a dedicated host. Never reboot a user's server for routine tests. |
+| App panels | Two new Blender instances in one space, PID and window selection, independent immediate captures, resize, borrowed windows, relaunch, quit cancellation and close during launch | Record real input-to-presentation latency on multiple Mac models and investigate stalled ScreenCaptureKit streams. |
+| Editors, review and tools | UTF-16 navigation, diagnostics, conflict protection, comment resolution, MCP capability checks and SSH browser control | Continue measuring large repositories and live rename operations. |
+| Mobile | Pairing, rejection of wrong keys, revocation, reconnect, idle frames, long alerts, completion badges, transcript wrapping and hot-plugged destinations | Test the camera, folding, VoiceOver, large text, notification delivery and background transitions on hardware. |
+| Themes and website | Signed Whisker Quest 8, isolated theme processes, combat checks, both film exports, theme switching, public byte ranges and rewind | Repeat public media checks whenever the site or screenshots change. |
+
+The largest modules combine responsibilities. Separate command validation from layout mutations in the Rust workspace as new actions land. In the Mac app keep focus, capture lifetime and input ownership independently testable. In iOS keep the transport and refresh policy separate from the view hierarchy. Prefer targeted extractions backed by tests over a wholesale rewrite of the session and window code.
