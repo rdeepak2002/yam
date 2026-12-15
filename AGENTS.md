@@ -8,6 +8,7 @@ The user has renamed the repository to `yam`. Keep the AI-generated disclosure f
 
 ### Current requests and verification
 
+- [x] Removed the dated footnote below the Herdr comparison and its unused CSS in public revision 57a18f9. Kept the comparison rows and links unchanged.
 - [x] Installed Mac 0.1.5 build 6 in ~/Applications and verified the Desktop shortcut matches both new binaries. Left the previous process running for the owner. The public ad hoc installer and checksum were downloaded and compared byte for byte. Website 9e35691 points to v0.1.5.
 - [x] Reproduced a native frame request interrupted by a split remount twice and fixed it without following another window. A hidden native tab was returning a frame while the view was still mounted. The service and Mac now check the active tab. Repeated the two Blender tests three times each on the signed release and also verified background WebKit, focus, panel restrictions, SSH on Hermes and the public build. All 28 Rust tests, Clippy and the local check suite passed.
 
