@@ -610,6 +610,11 @@ final class Workspace: ObservableObject {
         views = views.filter { ids.contains($0.key) }
         retireLanguageWorkers(keeping: ids)
         editors = editors.filter { ids.contains($0.key) }
+        for pane in panes where pane.type == "editor" && pane.source.isEmpty {
+            if let model = editors[pane.id], !model.pane.source.isEmpty {
+                model.finishClosingFile(pane)
+            }
+        }
         if !codeHistory.isEmpty {
             let spaces = Set(next.spaces.map(\.id))
             codeHistory = codeHistory.filter { spaces.contains($0.key) }

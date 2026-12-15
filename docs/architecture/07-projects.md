@@ -85,7 +85,7 @@ For plugins, shell commands or full Vim configuration choose the terminal editor
 
 ## Inline feedback
 
-Comments belong to the space. Closing a review preserves them. Closing the space removes them. The review window rechecks the canonical patch before submitting a note. During a concurrent edit the author can copy the draft and refresh. The original digest stays on each comment, so a later edit can only move a note into history. A new patch never inherits the old line's feedback. The speech bubbles include resolved comments and comments on files that disappeared. Resolve and reopen are scoped to the host and project.
+Comments belong to the space. Closing a review preserves them. Closing the space removes them. The review window rechecks the canonical patch before submitting a note. During a concurrent edit the author can copy the draft and refresh. The original digest stays on each comment, so a later edit can only move a note into history. A new patch never inherits the old line's feedback. The speech bubbles include resolved comments and comments on files that disappeared. Replies share the original line and patch. Resolving hides the entire thread from open feedback. Replying to a resolved thread reopens it. Edits and deletes target a unique comment or reply ID in the current space, host and project. Deleting a reply leaves its siblings intact. Deleting the opening comment removes the whole thread. Old workspaces load with empty reply lists.
 
 ```mermaid
 flowchart LR

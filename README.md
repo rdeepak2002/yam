@@ -7,11 +7,11 @@
 
 YAM lets agents build a persistent workspace around you. Ask an agent over SSH to run your app and show you a preview. The server runs remotely, the browser opens on your Mac, and you can keep a native app like Blender alongside both. Each space holds tabs with resizable panels.
 
-**[Explore YAM](https://rdeepak2002.github.io/yam-site/)** · [Watch the 1:57 demo](https://rdeepak2002.github.io/yam-site/gallery/yam.mp4?v=orbit5) · [Download the Mac preview](https://rdeepak2002.github.io/yam-site/#start) · [Build for macOS](#run-on-macos) · [Architecture decisions](docs/architecture/)
+**[Explore YAM](https://rdeepak2002.github.io/yam-site/)** · [Watch the 1:57 demo](https://rdeepak2002.github.io/yam-site/gallery/yam.mp4?v=orbit6) · [Download the Mac preview](https://rdeepak2002.github.io/yam-site/#start) · [Build for macOS](#run-on-macos) · [Architecture decisions](docs/architecture/)
 
-[![Watch Codex and Claude Code build Orbit together in YAM](docs/gallery/film-preview.png)](https://rdeepak2002.github.io/yam-site/gallery/yam.mp4?v=orbit5)
+[![Watch Codex and Claude Code build Orbit together in YAM](docs/gallery/film-preview.png)](https://rdeepak2002.github.io/yam-site/gallery/yam.mp4?v=orbit6)
 
-[Watch in dark mode](https://rdeepak2002.github.io/yam-site/gallery/yam-dark.mp4?v=orbit5). Watch Codex open a game in the built-in browser. Drag a ship reference from Chrome into Claude Code and see the model change in Blender. Browse the file tree, comment on a Git diff and switch themes. Unfold an iPhone Duo to change the beam color and see it on both devices. The films use real Mac and iOS simulator recordings, a staged project, prepared Blender models, shortened waits, animated device frames and pointer, and separately captured real-time gameplay. Some interactions are replayed for the second theme. The soundtrack is music only.
+[Watch in dark mode](https://rdeepak2002.github.io/yam-site/gallery/yam-dark.mp4?v=orbit6). Watch Codex open a game in the built-in browser. Drag a ship reference from Chrome into Claude Code and see the model change in Blender. Browse the file tree, comment on a Git diff and switch themes. Unfold an iPhone Duo to change the beam color and see it on both devices. The films use real Mac and iOS simulator recordings, a staged project, prepared Blender models, shortened waits, animated device frames and pointer, and separately captured real-time gameplay. Some interactions are replayed for the second theme. The soundtrack is music only.
 
 <img src="docs/gallery/lesson-light.png" alt="An interactive causal attention lesson alongside its Python implementation in the same space">
 
@@ -194,7 +194,7 @@ Open **Code Intelligence** in the editor to enable the installed language server
 
 YAM checks unsaved edits in the background. Choose **Check for Problems** to request a fresh report. ⌥⌘B toggles Spaces. See [supported language servers and limits](docs/architecture/09-language-tools.md).
 
-In **Settings → General**, choose **Built-in editor** and enable **Use Vim key bindings**. Press ⌃N to focus the file tree, `5j` to go down five rows, `3G` to jump to row three and Return to open a file. Use `i` to insert and Escape to return to the block cursor. Scroll with ⌃D and ⌃U, then use `:wq` to save and close. Installed Neovim handles motions and text objects. Without it YAM supports a smaller set of keys. [Custom mappings](docs/architecture/07-projects.md#vim-keys) support a subset of vimrc syntax.
+In **Settings → General**, choose **Built-in editor** and enable **Use Vim key bindings**. Press ⌃N to focus the file tree, `5j` to go down five rows, `3G` to jump to row three and Return to open a file. Use `i` to insert and Escape to return to the block cursor. Scroll with ⌃D and ⌃U. Use `:q` to close just the file or `:wq` to save it first. The editor keeps its place and file tree. With the tree hidden, choose **Show Files** or **Open Folder**. Installed Neovim handles motions and text objects. Without it YAM supports a smaller set of keys. [Custom mappings](docs/architecture/07-projects.md#vim-keys) support a subset of vimrc syntax.
 
 Choose **Settings → General → Editor → Terminal command** for an external editor. Set the executable to `nvim` and arguments to `.` for a directory. Selecting a file substitutes its relative path for `.` or appends it to the argument list. The editor runs in Ghostty on the same host as the project.
 
@@ -205,7 +205,7 @@ Choose **Settings → General → Editor → Terminal command** for an external 
 
 **Changes** (⌘⇧G) goes directly to the review for the current Git worktree. Press it again to refresh. Reopening Changes in the same space returns to the review for that project and machine. Review the index, working tree and untracked files separately. Filter by path, switch between **Unified** and **Split**, or expand context with the blue gutter control. Use the gear to hide whitespace changes or read the original patch. **Viewed** belongs to a specific patch. Refresh rechecks those patches. [How projects work](docs/architecture/07-projects.md)
 
-Click a line number or the blue **+** to comment on either side. Submit with ⌘Return. The speech bubbles open the review history, including resolved and outdated comments. YAM stores comments with the space. Its agents can read open comments with `yam inspect`, including over SSH. Nothing is posted to GitHub.
+Click a line number or the blue **+** to comment on either side. Submit with ⌘Return. Choose **Reply** to continue a thread or **Resolve** to mark it complete. The **…** menu edits or deletes a comment or reply. Deleting the first comment removes the thread after confirmation. The speech bubbles open the review history, where you can reopen resolved threads and revisit outdated lines. YAM stores comments with the space. Its agents can read open comments with `yam inspect`, including over SSH. Nothing is posted to GitHub.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/gallery/review-dark.png">
@@ -255,6 +255,8 @@ Use an Apple Silicon Mac on macOS 15+ with Xcode, rustup, pkgconf and Python 3.9
 
 Install Neovim for the Vim integration test and cold recovery under both Bash and Zsh, and run `bash scripts/check.sh`. The [GitHub Actions workflow](https://github.com/rdeepak2002/yam/actions/workflows/ci.yml) runs these checks on pull requests and pushes to main. Separate jobs build YAM Mobile for the simulator and iOS devices, verify the Mac installer and exercise a signed Sparkle update on loopback. The main branch keeps each tested, ad hoc Mac disk image for seven days. [Build and signing details](docs/architecture/11-delivery.md).
 
+Run `python3 tests/editor_review.py dist/YAM.app` on a Mac with PyObjC and Accessibility access to exercise Vim file closing and the diff comment controls in an isolated workspace.
+
 The [release review](docs/production-review.md) records open risks and measurements. Run `python3 tests/desktop_soak.py dist/YAM.app --rounds 180 --interval 40` for a two-hour test of split terminals, editor and browser tabs in a disposable workspace. Omit the flags for a six-round smoke test. For extended mobile testing, run `YAM_MOBILE_ROUNDS=360 bash scripts/check.sh`. This exercises an hour of TLS reconnects, previews, host selection, input and suspension over loopback. To test a real Linux SSH profile on a Mac, run `python3 tests/machine_selection.py dist/YAM.app --ssh builder` with your configured alias.
 
 Run `python3 tests/mobile_ui.py` with an installed iOS Simulator runtime that supports an 11-inch iPad Pro. This GitHub Actions check creates a temporary iPad, connects it to a test Mac host on loopback and removes the device afterward. It checks two visible previews in a 101-panel workspace, scrolling a long alert, reconnecting after relaunch and resetting the pairing.
@@ -279,10 +281,10 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 ### Project root
 
 - [ ] [`.gitignore`](.gitignore) · AI-generated <!-- 984779415fcfcc31b04475794cf6778852408c47 -->
-- [ ] [`AGENTS.md`](AGENTS.md) · AI-generated <!-- dda9a03d03ffd60bf8693f940ec634f0b22e0bfc -->
+- [ ] [`AGENTS.md`](AGENTS.md) · AI-generated <!-- 03f760d9206f481a3033e91a99e6bbdd606e0d52 -->
 - [ ] [`Cargo.lock`](Cargo.lock) · Generated by Cargo <!-- 157486351fbe5fe91b2fc37ae46ab4726190d999 -->
 - [ ] [`Cargo.toml`](Cargo.toml) · AI-generated <!-- 925628c7a33e9a666e26fe5a838f907ac04f5d74 -->
-- [ ] [`README.md`](README.md) · AI-generated <!-- 7294950745c397effa9002cf7f4d3153104535ea0622c33eaa19e2c8cc669309 -->
+- [ ] [`README.md`](README.md) · AI-generated <!-- 24b6ffa0b47095ca01a8e6b8ad4bf35953193adc5fc0419a288a6e2b84be553e -->
 - [ ] [`rust-toolchain.toml`](rust-toolchain.toml) · AI-generated <!-- 773014d59100149157dabbdd4d90a492701edebe -->
 
 ### .github/workflows/
@@ -301,7 +303,7 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`docs/baseline.svg`](docs/baseline.svg) · AI-generated <!-- 6fcf955957f7e71f168b388e8a05b10453cae256 -->
 - [ ] [`docs/chrome-ssh.png`](docs/chrome-ssh.png) · Demo capture <!-- 5bf13296123f2a68105401f402802e7f713f7739 -->
 - [ ] [`docs/chrome-tab.png`](docs/chrome-tab.png) · Demo capture <!-- a8a25ed05925fc90db5f08179140ec136265b64f -->
-- [ ] [`docs/index.html`](docs/index.html) · AI-generated <!-- 8a45bbf7cbcd962167aa0536b1b67d9557fe6104 -->
+- [ ] [`docs/index.html`](docs/index.html) · AI-generated <!-- 88b86c878dace095bcdce5a449537ba007c1333d -->
 - [ ] [`docs/live-reload.png`](docs/live-reload.png) · Demo capture <!-- e28e0ada2c3a16118a3ed824e0e3adea133345f2 -->
 - [ ] [`docs/migrate-herdr.md`](docs/migrate-herdr.md) · AI-generated <!-- 1942967ec554e6c7b282254856c12a293c941e0b -->
 - [ ] [`docs/mobile-review.md`](docs/mobile-review.md) · AI-generated <!-- b4d50af98656db033c56b7add5421e2d7c3700e6 -->
@@ -314,7 +316,7 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`docs/remote-editor.png`](docs/remote-editor.png) · Demo capture <!-- ee4593dcd800fc66125e8e368336e453b14b93a4 -->
 - [ ] [`docs/safari-firefox.png`](docs/safari-firefox.png) · Demo capture <!-- d6b3daacc853257e018d68eb9b2cb2d242e8c7db -->
 - [ ] [`docs/site.css`](docs/site.css) · AI-generated <!-- ccf91a63dc1983eb64459c6decf2dee406c93292 -->
-- [ ] [`docs/site.js`](docs/site.js) · AI-generated <!-- 3cace4e7c4a4c5344e30f03a2900f7d8e855423a -->
+- [ ] [`docs/site.js`](docs/site.js) · AI-generated <!-- e9e3b37f0f6f163c81b911ad3486639ff897feb4 -->
 - [ ] [`docs/ssh-preview.png`](docs/ssh-preview.png) · Demo capture <!-- e16d3ffb5a2a79625a6b75883b8a1dcc3f4dfb04 -->
 - [ ] [`docs/startup.png`](docs/startup.png) · Demo capture <!-- 34067a9cc477155732b25e0a58fd0b398471cb52 -->
 - [ ] [`docs/themes.md`](docs/themes.md) · AI-generated <!-- 6ed2a46f03f8669825274d8b3b36b59d22fd8f7e -->
@@ -330,7 +332,7 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`docs/architecture/04-agent-control.md`](docs/architecture/04-agent-control.md) · AI-generated <!-- dc7035bb5b897cdc62742d59f5541ec5867c03a5 -->
 - [ ] [`docs/architecture/05-permissions.md`](docs/architecture/05-permissions.md) · AI-generated <!-- db047ef7c31bec892ab5f404f6efdfd530f8fb82 -->
 - [ ] [`docs/architecture/06-terminal-recovery.md`](docs/architecture/06-terminal-recovery.md) · AI-generated <!-- afc2cd85a12b5c9f614ccbbd037f05339ee94936 -->
-- [ ] [`docs/architecture/07-projects.md`](docs/architecture/07-projects.md) · AI-generated <!-- f2e6a5ae448f4e18b8c33a99cbc10ff93a69b09b -->
+- [ ] [`docs/architecture/07-projects.md`](docs/architecture/07-projects.md) · AI-generated <!-- 02efc0456092e6495bcb640a7ba9c671329f6737 -->
 - [ ] [`docs/architecture/08-appearance.md`](docs/architecture/08-appearance.md) · AI-generated <!-- 6ea2c6225001e009c82e41146d56c801b9c793ad -->
 - [ ] [`docs/architecture/09-language-tools.md`](docs/architecture/09-language-tools.md) · AI-generated <!-- 87a180e0ae6c865b9f5d924274b7a0e8d2a4fa83 -->
 - [ ] [`docs/architecture/10-mobile.md`](docs/architecture/10-mobile.md) · AI-generated <!-- 370fbc225e6cd72928f0d02b09bd3633500abb47 -->
@@ -386,8 +388,8 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`docs/gallery/tablet-light.png`](docs/gallery/tablet-light.png) · Demo capture <!-- a8f7bbb1587741e341db4b7a19f3a39fe747ee69 -->
 - [ ] [`docs/gallery/whisker-quest.gif`](docs/gallery/whisker-quest.gif) · Demo capture <!-- 86e0a2405e5844aaf3c0fdb0f2b71778e1217d79 -->
 - [ ] [`docs/gallery/whisker-quest.png`](docs/gallery/whisker-quest.png) · Demo capture <!-- 768bbe76bfd2b1870b0d98edaee2585187698041 -->
-- [ ] [`docs/gallery/yam-dark.mp4`](docs/gallery/yam-dark.mp4) · AI-produced film with demo captures, rendered devices and music by BeaTraxx <!-- 999f143f02b517822dead5a98fd6abc95f4a7f30 -->
-- [ ] [`docs/gallery/yam.mp4`](docs/gallery/yam.mp4) · AI-produced film with demo captures, rendered devices and music by BeaTraxx <!-- 8842f778454c08c09649f1f280045719d24abaa1 -->
+- [ ] [`docs/gallery/yam-dark.mp4`](docs/gallery/yam-dark.mp4) · AI-produced film with demo captures, rendered devices and music by BeaTraxx <!-- e85eb22343e48efce138ee1df0cae639fa32ec74 -->
+- [ ] [`docs/gallery/yam.mp4`](docs/gallery/yam.mp4) · AI-produced film with demo captures, rendered devices and music by BeaTraxx <!-- fa6d3f3aded85a14d342f4dec5f2dccff3eb48c0 -->
 - [ ] [`docs/gallery/yam.vtt`](docs/gallery/yam.vtt) · AI-generated <!-- 2a6cca217ba2b387f5a7cdb552bfce9c9451e2a8 -->
 
 ### ios/
@@ -436,7 +438,7 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`mac/ConnectionBanner.swift`](mac/ConnectionBanner.swift) · AI-generated <!-- 451118d5a67625f4f7516a5714afa8bc9c57cb5c -->
 - [ ] [`mac/Design.swift`](mac/Design.swift) · AI-generated <!-- db28e06fc761d07be63c2743036fa59e44dbec5b -->
 - [ ] [`mac/Divider.swift`](mac/Divider.swift) · AI-generated <!-- 5e73bae5f079aa8289213d210aca3c94b4840eca -->
-- [ ] [`mac/Editor.swift`](mac/Editor.swift) · AI-generated <!-- 1844f8f591dc8082ff92bc48c14dc40e0777391b -->
+- [ ] [`mac/Editor.swift`](mac/Editor.swift) · AI-generated <!-- fc5c239150f02f796b5445cb7ae71ef9926f4e74 -->
 - [ ] [`mac/EmbeddedWindow.swift`](mac/EmbeddedWindow.swift) · AI-generated <!-- e207a4260370147e11fc325550946586d11e16a0 -->
 - [ ] [`mac/Info.plist`](mac/Info.plist) · AI-generated <!-- 004fa93c856d7208943b7c97c9f6dcd015ee3992 -->
 - [ ] [`mac/Machines.swift`](mac/Machines.swift) · AI-generated <!-- da0a268347e41c794a41f95222d660e2f4e24fed -->
@@ -444,12 +446,12 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`mac/MobileBookmark.swift`](mac/MobileBookmark.swift) · AI-generated <!-- 843e7e197e300435eed0041f8d1b0844df7b5de2 -->
 - [ ] [`mac/MobilePreview.swift`](mac/MobilePreview.swift) · AI-generated <!-- 6024a5ea58bca3fe4262333ebd755fbb1e39b2cc -->
 - [ ] [`mac/MobileServer.swift`](mac/MobileServer.swift) · AI-generated <!-- 2efe33d850422c5c252a973a9fabd4e89ce6c52a -->
-- [ ] [`mac/Neovim.swift`](mac/Neovim.swift) · AI-generated <!-- 8492128be28004c770a25ecd496ec26b77b78e80 -->
+- [ ] [`mac/Neovim.swift`](mac/Neovim.swift) · AI-generated <!-- e20ab2958591fcc7982da687bf556b93760f6553 -->
 - [ ] [`mac/Onboarding.swift`](mac/Onboarding.swift) · AI-generated <!-- 58f0d4f4b4ca49a235ca5b9e685d80feb5fed9b9 -->
 - [ ] [`mac/PanelSelector.swift`](mac/PanelSelector.swift) · AI-generated <!-- b764c4d2387fce9e25f4848f7bc732b97abf21da -->
 - [ ] [`mac/Panes.swift`](mac/Panes.swift) · AI-generated <!-- 8346369639f03799f1afb9ddb2334d4d2de5bc05 -->
 - [ ] [`mac/Patch.swift`](mac/Patch.swift) · AI-generated <!-- 042c8a6ec25adede898918dca42d4fc6af0e0801 -->
-- [ ] [`mac/PatchView.swift`](mac/PatchView.swift) · AI-generated <!-- 22a498d1ab928a2d180bd6f6111a62bb6781cfd8 -->
+- [ ] [`mac/PatchView.swift`](mac/PatchView.swift) · AI-generated <!-- 75c960baa7ff5a3b6367df6719448d2d06f19016 -->
 - [ ] [`mac/Permissions.swift`](mac/Permissions.swift) · AI-generated <!-- 3eeb23b37c86dff01dd2f0c9ded7a8770040e4d4 -->
 - [ ] [`mac/Presets.swift`](mac/Presets.swift) · AI-generated <!-- 3375476d5496ca84c743a333f77f08f8251d7e53 -->
 - [ ] [`mac/PreviewRoute.swift`](mac/PreviewRoute.swift) · AI-generated <!-- 9d6870b43cfc1b9f58c845cf0becae4cb776ec6d -->
@@ -459,12 +461,12 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`mac/QuestStage.swift`](mac/QuestStage.swift) · AI-generated <!-- db1c3d40fea600baccdc8e5efb2d08f2be941772 -->
 - [ ] [`mac/QuestView.swift`](mac/QuestView.swift) · AI-generated <!-- 9b7af039f5d24b07ec1f5a5c74f279e54e56de8c -->
 - [ ] [`mac/Reordering.swift`](mac/Reordering.swift) · AI-generated <!-- 68e348fac0bf0018aa9c405e7eef80327fb55508 -->
-- [ ] [`mac/Review.swift`](mac/Review.swift) · AI-generated <!-- e5df2bb1651cc2fb08972993c909fb4fbc3ab617 -->
-- [ ] [`mac/ReviewComments.swift`](mac/ReviewComments.swift) · AI-generated <!-- 6825c6ce0a175811e36cbc6432820eb847c15d97 -->
+- [ ] [`mac/Review.swift`](mac/Review.swift) · AI-generated <!-- 1a9bfa1384378b4ac4b19e24248b8b8c1c4916e9 -->
+- [ ] [`mac/ReviewComments.swift`](mac/ReviewComments.swift) · AI-generated <!-- 575337416696a7470808e6ef95c1276738d852fb -->
 - [ ] [`mac/Scene.swift`](mac/Scene.swift) · AI-generated <!-- f2ed9b01f4da3af5775ec5dc7c92cee5c6b3196c -->
 - [ ] [`mac/Settings.swift`](mac/Settings.swift) · AI-generated <!-- d1d4ec55bf293e0be186d3ad4c89bb685a25671f -->
 - [ ] [`mac/SourceLease.swift`](mac/SourceLease.swift) · AI-generated <!-- ea45e0b825f33243ee6d5585adec84cc9ec929c2 -->
-- [ ] [`mac/SourceView.swift`](mac/SourceView.swift) · AI-generated <!-- 4a80a5d6dda2615b597a7e25389272b94f3a8ffb -->
+- [ ] [`mac/SourceView.swift`](mac/SourceView.swift) · AI-generated <!-- b27af1f4be1e30daecd3df47486a04b0d9ba2d33 -->
 - [ ] [`mac/Terminal.swift`](mac/Terminal.swift) · AI-generated <!-- afee23f7334d6b23a28a46cedae12082d3ecd24f -->
 - [ ] [`mac/TerminalImages.swift`](mac/TerminalImages.swift) · AI-generated <!-- 189a7f54238d5b6d5d33c813b8ed1eb16dff0405 -->
 - [ ] [`mac/Theme.swift`](mac/Theme.swift) · AI-generated <!-- a59ad3cdf5e26a0d455c0be4c2e28c82105c7368 -->
@@ -472,7 +474,7 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`mac/ThemeRunner.swift`](mac/ThemeRunner.swift) · AI-generated <!-- b2983b29e32beaa6ede2d0bc2d3ceed511930acc -->
 - [ ] [`mac/Updates.swift`](mac/Updates.swift) · AI-generated <!-- 9865fef860b92797d98bd3de9d9662b08e69ffe3 -->
 - [ ] [`mac/Vim.swift`](mac/Vim.swift) · AI-generated <!-- d887993bece09954970ad9599f5971e6ba1f3d63 -->
-- [ ] [`mac/VimPreferences.swift`](mac/VimPreferences.swift) · AI-generated <!-- 553335e2bb773531f7bacfe43ef86237e94b65a4 -->
+- [ ] [`mac/VimPreferences.swift`](mac/VimPreferences.swift) · AI-generated <!-- afb6d7be9a80436be26b2f903738c41d07dd2f04 -->
 - [ ] [`mac/WindowDrop.swift`](mac/WindowDrop.swift) · AI-generated <!-- ef550a156eab9b7a3f9791858ebd63861d1881d7 -->
 - [ ] [`mac/WindowFrameSink.swift`](mac/WindowFrameSink.swift) · AI-generated <!-- 46ba24a974d53938b171a86423e3e57b745e225b -->
 - [ ] [`mac/WindowInput.swift`](mac/WindowInput.swift) · AI-generated <!-- f45c816bb1ea4d4e18deb79fce9065ac0b514cca -->
@@ -480,7 +482,7 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`mac/WindowPlacement.swift`](mac/WindowPlacement.swift) · AI-generated <!-- 1c64301b28a33e3c862047238aa06ed22660bdec -->
 - [ ] [`mac/WindowProjection.swift`](mac/WindowProjection.swift) · AI-generated <!-- c6a3c94a70f7d2b84c56b50e4a1ec1a085d4449e -->
 - [ ] [`mac/WindowSources.swift`](mac/WindowSources.swift) · AI-generated <!-- 3a144827a365e33104692751cace55740d9fd588 -->
-- [ ] [`mac/Workspace.swift`](mac/Workspace.swift) · AI-generated <!-- c6efa57df5a9b9119b22a66a089749799bced20c -->
+- [ ] [`mac/Workspace.swift`](mac/Workspace.swift) · AI-generated <!-- 90e4726989588ab4a7f5e7aae021d262e04e76b1 -->
 - [ ] [`mac/WorkspaceView.swift`](mac/WorkspaceView.swift) · AI-generated <!-- cf7bc7c32fbb8934f0de23a473c17c6fe88f429e -->
 - [ ] [`mac/YAM.entitlements`](mac/YAM.entitlements) · AI-generated <!-- cffd6379ced83e702edc105686b40026d35cd73e -->
 - [ ] [`mac/main.swift`](mac/main.swift) · AI-generated <!-- 9a1d3811e90d1a44b2627983b58d05dfe7279a1e -->
@@ -488,7 +490,7 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 
 ### runtime/
 
-- [ ] [`runtime/AGENTS.md`](runtime/AGENTS.md) · AI-generated <!-- f3103b708ee28bd336fbfc25e262dea1e7755e54 -->
+- [ ] [`runtime/AGENTS.md`](runtime/AGENTS.md) · AI-generated <!-- f41038d5a4056be7f978efe3684ddf8bb04cb5fd -->
 - [ ] [`runtime/controls.py`](runtime/controls.py) · AI-generated <!-- 41a66bb78411f4eb6bb867ac9130a49fdeeed48c -->
 - [ ] [`runtime/driver.py`](runtime/driver.py) · AI-generated <!-- 0976ff5b17c45090413b335bda40b6978f7405d1 -->
 - [ ] [`runtime/editor.lua`](runtime/editor.lua) · AI-generated <!-- 43bfba9b76de111e3e2a3551de4f134943f0d02e -->
@@ -534,10 +536,10 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 ### src/
 
 - [ ] [`src/main.rs`](src/main.rs) · AI-generated <!-- 6565ec076d8d2d46236603ab0c2d3e12c1214cf8 -->
-- [ ] [`src/review.rs`](src/review.rs) · AI-generated <!-- 8a1819ffeb6e882d13e7dabbb79346fee39b6384 -->
+- [ ] [`src/review.rs`](src/review.rs) · AI-generated <!-- 69b2f29035aa4119f8ff872e60c19c13489d7809 -->
 - [ ] [`src/server.rs`](src/server.rs) · AI-generated <!-- 7f4f00f8fdbe6a8f4d51057f315cceb556be9296 -->
 - [ ] [`src/session.rs`](src/session.rs) · AI-generated <!-- 538d9103eeed75e9261d37741d248d2a79b242aa -->
-- [ ] [`src/workspace.rs`](src/workspace.rs) · AI-generated <!-- 220041b8deffde5068b60949aa37fbff4afa37ef -->
+- [ ] [`src/workspace.rs`](src/workspace.rs) · AI-generated <!-- 89a36bb68bdfeb3a55de2a649e44b3b275a63c5d -->
 
 ### tests/
 
@@ -556,7 +558,7 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`tests/TerminalTranscriptTests.swift`](tests/TerminalTranscriptTests.swift) · AI-generated <!-- f9e4aa3caf54508ce01159c194a565a46d73cd3e -->
 - [ ] [`tests/ThemeValidation.swift`](tests/ThemeValidation.swift) · AI-generated <!-- 20c63346d3a0b7157411b3e2b78f0a15cd9d82eb -->
 - [ ] [`tests/UpdateProbe.swift`](tests/UpdateProbe.swift) · AI-generated <!-- 871d97c43565d3f4704e4c2779f52397658eb774 -->
-- [ ] [`tests/VimTests.swift`](tests/VimTests.swift) · AI-generated <!-- e3c99182181d27e18c7e742822fd2abc2d138acf -->
+- [ ] [`tests/VimTests.swift`](tests/VimTests.swift) · AI-generated <!-- a369effa1400590a1ff298a1f5d29096ac8077fb -->
 - [ ] [`tests/WindowFrames.swift`](tests/WindowFrames.swift) · AI-generated <!-- e55f5655ef74fe3ba7fcac1aefac9c71422a0f2a -->
 - [ ] [`tests/WindowOrder.swift`](tests/WindowOrder.swift) · AI-generated <!-- e4bf3a89e510adbf73cd8368f1f84ebc93797b1e -->
 - [ ] [`tests/WindowProjectionTests.swift`](tests/WindowProjectionTests.swift) · AI-generated <!-- dd8788c07eaf8bc3fce9740d56d45b92f595ea1c -->
@@ -564,7 +566,8 @@ After staging changes, run `python3 scripts/review.py` and stage this README. Ch
 - [ ] [`tests/arguments.py`](tests/arguments.py) · AI-generated <!-- 79217d186466a873108fde705dfbf7774818d6a1 -->
 - [ ] [`tests/blender_windows.py`](tests/blender_windows.py) · AI-generated <!-- fa87eb3e2183e078c290be0e36d30d04bdcc47d4 -->
 - [ ] [`tests/desktop_soak.py`](tests/desktop_soak.py) · AI-generated <!-- 4659b73bfe3da915522ab3bf1cb82b11bd7544fa -->
-- [ ] [`tests/embedded_vim.py`](tests/embedded_vim.py) · AI-generated <!-- d401e74102f168f8d68f1b75d2375217bc58fb61 -->
+- [ ] [`tests/editor_review.py`](tests/editor_review.py) · AI-generated <!-- 545bfa7be9f50f16ed72acc64e44b405443271be -->
+- [ ] [`tests/embedded_vim.py`](tests/embedded_vim.py) · AI-generated <!-- 0438434d8b27f2b377f8dab9392c3d0c5f5e013b -->
 - [ ] [`tests/installer.sh`](tests/installer.sh) · AI-generated <!-- e20adf93de29500df2bbde73a9b3f19c2c33ff06 -->
 - [ ] [`tests/language.py`](tests/language.py) · AI-generated <!-- 14be33ef23b21ac6f14a4d6a6969035f1b9cc925 -->
 - [ ] [`tests/machine_selection.py`](tests/machine_selection.py) · AI-generated <!-- 16efe25dd627a934b079d51240828e9e40434c43 -->

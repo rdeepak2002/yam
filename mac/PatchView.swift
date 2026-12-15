@@ -8,7 +8,7 @@ struct PatchView: View {
     let split: Bool
     @Binding var extended: Bool
     let notes: [ReviewPoint: [ReviewComment]]
-    let resolve: (ReviewComment) -> Void
+    let command: ([String]) -> Void
     let submit: (ReviewPoint, String) async throws -> Void
     @State private var hover: ReviewPoint?
     @State private var composing: ReviewPoint?
@@ -123,7 +123,7 @@ struct PatchView: View {
     private func thread(_ point: ReviewPoint) -> some View {
         if let comments = notes[point] {
             ForEach(comments) { note in
-                CommentCard(note: note, resolve: resolve).padding(.horizontal, 14).padding(.vertical, 6)
+                CommentCard(note: note, command: command).padding(.horizontal, 14).padding(.vertical, 6)
             }
         }
         if composing == point {

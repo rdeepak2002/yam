@@ -8,6 +8,14 @@ The user has renamed the repository to `yam`. Keep the AI-generated disclosure f
 
 ### Current requests and verification
 
+- [x] Back up both Orbit 5 masters and captions outside the site and verify every byte before editing.
+- [x] Restored full recorded Codex banners, including the earlier browser preview and theme handoff, and removed a partial Claude banner during Blender in the dark edit. Both versions have the original 3,525 frames, timestamps, captions and bit-identical audio. Verified decoded frames outside the edited groups of pictures against Orbit 5.
+- [x] Public revision 9c0fe75. Verified both Orbit 6 public videos by downloading them, checking against the local exports, then reading and comparing HTTP 206 byte ranges. Confirmed the public page and script request the new files.
+- [x] Vim and Neovim close the document and keep its editor panel. Tested :q with the tree hidden, cancel on an unsaved change, then :wq with the tree visible. Tested the local save, folder actions, retained split and file reopening.
+- [x] Changes supports replies, edits, resolution, reopening and confirmed deletion in shared inline and history cards. Tests cover old workspaces, independent replies, deletion scope, thread persistence and project isolation.
+- [x] Installed signed local Mac 0.1.6 build 7 and verified the signature and both binaries through the Desktop shortcut. The prior session has an unsaved window and was left open. The public installer stays at 0.1.5. All 30 Rust tests and the full local check suite passed. Ran tests/editor_review.py on debug and signed release, ten desktop soak rounds, machine selection, panel access and keyboard focus.
+- [ ] Install mobile 20 when a compatible artifact is available. The Duo was last verified on 19. The Mac lost the wired connection and Xcode 26.6 could not mount the Duo developer image over Wi-Fi. The mobile and shared sources remain at 64f0075.
+
 - [x] Public revision 3d6cc08 describes Herdr’s built-in previews and the mods for editing and inline review. Keep the comparison link-free. Verified against the Herdr app changelog, ReidenXerx/herdr-editor and the Herdr mod gallery.
 - [x] Removed the dated footnote in public revision 57a18f9. Revision a3ce1a7 removed all five links from the Herdr comparison, preserving the text, rows and links elsewhere on the site.
 - [x] Installed Mac 0.1.5 build 6 in ~/Applications and verified the Desktop shortcut matches both new binaries. Left the previous process running for the owner. The public ad hoc installer and checksum were downloaded and compared byte for byte. Website 9e35691 points to v0.1.5.

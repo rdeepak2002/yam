@@ -50,6 +50,11 @@ struct VimTests {
         precondition(input.selectedRange().location == 25)
         _ = vim.handle("<C-u>", in: input, mappings: mappings)
         precondition(input.selectedRange().location == 0)
+        for command in [":q", ":q!", ":quit"] {
+            keys(command)
+            if case .quit = vim.handle("<CR>", in: input, mappings: mappings) { }
+            else { preconditionFailure("Close document with \(command)") }
+        }
         keys(":wq")
         if case .writeQuit = vim.handle("<CR>", in: input, mappings: mappings) { }
         else { preconditionFailure("Write and quit") }

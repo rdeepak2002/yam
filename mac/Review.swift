@@ -65,7 +65,7 @@ struct ReviewView: View {
                         .accessibilityLabel("Review comments")
                         .popover(isPresented: $history) {
                             CommentHistory(notes: notes, files: files ?? [], current: current, hash: patch?.hash,
-                                           resolve: resolve) { file in
+                                           command: reviewCommand) { file in
                                 filter = ""
                                 collapsed = false
                                 select(file)
@@ -216,7 +216,7 @@ struct ReviewView: View {
                     }
                     PatchView(patch: patch, path: file.path, split: split, extended: $extended,
                               notes: Dictionary(grouping: comments.filter { $0.hash == patch.hash }, by: \.point),
-                              resolve: resolve) { point, text in
+                              command: reviewCommand) { point, text in
                         let latest = try await fetch(file, digestOnly: true)
                         guard latest.hash == patch.hash else {
                             throw ProjectError("The patch changed. Copy your comment and refresh before commenting on a new line.")
@@ -250,8 +250,8 @@ struct ReviewView: View {
         }.fontWeight(.semibold)
     }
 
-    private func resolve(_ note: ReviewComment) {
-        workspace.send(["--from", pane.id, "resolve", note.id] + (note.resolved ? ["--reopen"] : []))
+    private func reviewCommand(_ arguments: [String]) {
+        workspace.send(["--from", pane.id] + arguments)
     }
 
     private func select(_ file: FileItem) {

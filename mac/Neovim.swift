@@ -211,7 +211,7 @@ extension CodeTextView {
         switch reply.action {
         case "save": model.save()
         case "writeQuit": model.save(closeAfter: true)
-        case "quit": model.workspace?.close(model.pane.id)
+        case "quit": model.closeFile()
         case "reload": Task { await model.load(discard: true) }
         case "files": model.workspace?.toggleFiles(for: model.pane)
         case "right", "down": model.workspace?.create(reply.action == "right" ? "split" : "down", from: model.pane.id)

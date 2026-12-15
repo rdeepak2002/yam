@@ -10,9 +10,10 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
     // when SwiftUI removes a hidden tab from the window.
     var sourceScroll: NSScrollView?
     var editor: CodeTextView? { sourceScroll?.documentView as? CodeTextView }
-    let pane: Node
+    @Published private(set) var pane: Node
     let project: ProjectService
     var text = ""
+    private var closingRevision: Int?
     private var original = ""
     private var baseHash = ""
     private var revision: String?
@@ -140,10 +141,65 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
         return alert.runModal() == .alertSecondButtonReturn
     }
 
+    /// Vim owns the document. Only YAM's panel controls close the split or tab.
+    func closeFile() {
+        guard let workspace, ready, !saving, !pane.source.isEmpty else { return }
+        if dirty {
+            let alert = NSAlert()
+            alert.messageText = "Save changes to “\(pane.display)” before closing the file?"
+            alert.informativeText = "The editor and project folder will stay open."
+            alert.addButton(withTitle: "Save")
+            alert.addButton(withTitle: "Cancel")
+            alert.addButton(withTitle: "Discard Changes")
+            switch alert.runModal() {
+            case .alertFirstButtonReturn: save(closeAfter: true); return
+            case .alertThirdButtonReturn: break
+            default: return
+            }
+        }
+        // An empty editor normally defaults to showing Files. Remember an
+        // implicit hidden tree too, so :q never opens a sidebar unexpectedly.
+        closingRevision = editor?.revision
+        workspace.setTree(workspace.treeVisible(pane), for: pane)
+        workspace.send(["--from", pane.id, "navigate", ""])
+    }
+
+    /// Wait for the workspace to confirm before releasing the document or its draft.
+    func finishClosingFile(_ empty: Node) {
+        // A stale navigation event or an edit made while the command was
+        // in flight must never discard text the user didn't confirm.
+        if dirty && (closingRevision == nil || editor?.revision != closingRevision) {
+            closingRevision = nil
+            workspace?.send(["--from", pane.id, "navigate", pane.source])
+            return
+        }
+        closingRevision = nil
+        dismissResults()
+        diagnosticsTask?.cancel()
+        tintTask?.cancel()
+        draftTask?.cancel()
+        editor?.resetVim()
+        editor?.delegate = nil
+        editor?.model = nil
+        sourceScroll = nil
+        dirty = false
+        flush()
+        ready = false
+        text = ""
+        original = ""
+        baseHash = ""
+        revision = nil
+        symbols = []
+        problems = []
+        diskNotice = nil
+        pane = empty
+        workspace?.focusView(empty.id)
+    }
+
     func save(closeAfter: Bool = false) {
         guard !saving else { return }
         guard dirty else {
-            if closeAfter { workspace?.close(pane.id) }
+            if closeAfter { closeFile() }
             return
         }
         let snapshot = text
@@ -161,7 +217,7 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
                 flush()
                 if closeAfter, !dirty, issue == nil {
                     saving = false
-                    workspace?.close(pane.id)
+                    closeFile()
                 }
             } catch { issue = error.localizedDescription }
         }

@@ -141,7 +141,7 @@ final class CodeTextView: NSTextView, @MainActor NSTextStorageDelegate {
             needsDisplay = true
             switch action {
             case .writeQuit: model.save(closeAfter: true); return
-            case .quit: model.workspace?.close(model.pane.id); return
+            case .quit: model.closeFile(); return
             case .reload: Task { await model.load(discard: true) }; return
             case .unsupported: model.vimPrompt = "This command requires Neovim."; return
             case .handled: return

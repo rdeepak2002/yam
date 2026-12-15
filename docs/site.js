@@ -15,7 +15,7 @@ try {
 // Keep one player and a single audio stream. A second theme change while
 // metadata loads should continue from the original position.
 function changeFilm(theme) {
-  const url = theme === "dark" ? "gallery/yam-dark.mp4?v=orbit5" : "gallery/yam.mp4?v=orbit5";
+  const url = theme === "dark" ? "gallery/yam-dark.mp4?v=orbit6" : "gallery/yam.mp4?v=orbit6";
   if (player.getAttribute("src") === url) return;
   const state = pending ?? {
     time: player.ended ? 0 : player.currentTime,

@@ -1,4 +1,4 @@
-use crate::review::{Comment, Feedback};
+use crate::review::{Comment, ReviewAction};
 use anyhow::{Context, Result, bail, ensure};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use serde::{Deserialize, Serialize};
@@ -241,14 +241,8 @@ pub enum Action {
     List,
     /// Describe the caller's space, its tabs and what each pane is displaying.
     Inspect,
-    /// Store a line comment for the current Changes pane.
-    Comment(Feedback),
-    /// Resolve or reopen a comment in this project.
-    Resolve {
-        id: String,
-        #[arg(long)]
-        reopen: bool,
-    },
+    #[command(flatten)]
+    Review(ReviewAction),
     /// Open or reuse a live local application pane next to the caller.
     App {
         name: String,
@@ -938,7 +932,7 @@ impl Workspace {
             .unwrap_or_else(|| self.selected().id.clone());
         match &request.command {
             Action::List | Action::Inspect => {}
-            Action::Comment(_) | Action::Resolve { .. } => {
+            Action::Review(action) => {
                 let (comments, review) = self
                     .spaces
                     .iter_mut()
@@ -947,19 +941,7 @@ impl Workspace {
                         (review.kind == Kind::Review).then_some((&mut space.comments, review))
                     })
                     .context("Select a Changes pane")?;
-                if let Action::Comment(feedback) = &request.command {
-                    comments.push(Comment::new(review, feedback)?);
-                } else if let Action::Resolve { id, reopen } = &request.command {
-                    let comment = comments
-                        .iter_mut()
-                        .find(|comment| {
-                            comment.id == *id
-                                && comment.cwd == review.cwd
-                                && comment.host == review.host
-                        })
-                        .context("Unknown comment in this project")?;
-                    comment.resolved = !reopen;
-                }
+                action.apply(comments, review)?;
             }
             Action::App {
                 name,
@@ -1493,6 +1475,79 @@ mod tests {
         );
         run(&mut state, &["resolve", &id, "--reopen"])?;
         assert_eq!(state.inspect(&agent)?["review_comments"][0]["id"], id);
+        Ok(())
+    }
+
+    #[test]
+    fn review_threads_survive_restarts_and_stay_scoped_to_their_project() -> Result<()> {
+        let mut state = Workspace::new("/project");
+        let agent = state.selected().id.clone();
+        run(&mut state, &["tab", "review"])?;
+        let review = state.selected().id.clone();
+        run(
+            &mut state,
+            &[
+                "comment",
+                "Staged",
+                "main.rs",
+                &"1".repeat(64),
+                "new",
+                "2",
+                "Why?",
+            ],
+        )?;
+        // Simulate a saved workspace from before threaded comments.
+        let mut legacy = serde_json::to_value(&state)?;
+        legacy["spaces"][0]["comments"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("replies");
+        let mut state: Workspace = serde_json::from_value(legacy)?;
+        let id = state.spaces[0].comments[0].id.clone();
+        run(&mut state, &["edit-comment", &id, "- explain this"])?;
+        run(&mut state, &["resolve", &id])?;
+        run(&mut state, &["reply", &id, "First reply"])?;
+        let reply = state.spaces[0].comments[0].replies[0].id.clone();
+        run(&mut state, &["edit-comment", &reply, "Updated reply"])?;
+        run(&mut state, &["reply", &reply, "Second reply"])?;
+        let mut state: Workspace = serde_json::from_slice(&serde_json::to_vec(&state)?)?;
+        let note = &state.inspect(&agent)?["review_comments"][0];
+        assert_eq!(note["body"], "- explain this");
+        assert_eq!(note["replies"][0]["body"], "Updated reply");
+        assert_eq!(note["replies"][1]["body"], "Second reply");
+        assert_eq!(note["line"], 2);
+        for invalid in ["  ", &"x".repeat(4001)] {
+            assert!(run(&mut state, &["reply", &id, invalid]).is_err());
+            assert!(run(&mut state, &["edit-comment", &reply, invalid]).is_err());
+        }
+        run(&mut state, &["tab", "review", "--cwd", "/other"])?;
+        assert!(run(&mut state, &["delete-comment", &reply]).is_err());
+        assert!(run(&mut state, &["reply", &id, "No"]).is_err());
+        assert!(run(&mut state, &["edit-comment", &id, "No"]).is_err());
+        run(&mut state, &["focus", &review])?;
+        run(&mut state, &["delete-comment", &reply])?;
+        assert!(run(&mut state, &["delete-comment", &reply]).is_err());
+        assert_eq!(state.spaces[0].comments[0].replies.len(), 1);
+        run(&mut state, &["delete-comment", &id])?;
+        assert!(state.spaces[0].comments.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn clearing_a_document_keeps_the_editor_in_its_split() -> Result<()> {
+        let mut state = Workspace::new("/project");
+        run(&mut state, &["split", "editor", "--value", "main.rs"])?;
+        let panel = state.selected().id.clone();
+        let tab = state.spaces[0].active.clone();
+        run(&mut state, &["--from", &panel, "navigate", ""])?;
+        assert_eq!(state.selected().id, panel);
+        assert_eq!(state.selected().kind, Kind::Editor);
+        assert_eq!(state.selected().cwd, "/project");
+        assert!(state.selected().value.is_empty());
+        assert_eq!(state.spaces[0].active, tab);
+        run(&mut state, &["choose", "editor", "--value", "other.rs"])?;
+        assert_eq!(state.selected().value, "other.rs");
+        assert_eq!(state.spaces[0].tabs.len(), 1);
         Ok(())
     }
 

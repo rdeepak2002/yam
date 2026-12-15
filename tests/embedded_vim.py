@@ -42,6 +42,9 @@ with subprocess.Popen(["nvim", "-u", "NONE", "-i", "NONE", "-n", "--headless",
         assert drive(":", "w", "<CR>")["action"] == "save"
         assert drive("f", "r")["cursor"] == 11
         assert drive("Z", "Z")["action"] == "writeQuit"
+        for keys in (":q", ":q!", ":quit"):
+            assert drive(*keys, "<CR>")["action"] == "quit"
+        assert drive("Z", "Q")["action"] == "quit"
     finally:
         process.stdin.close()
         try:

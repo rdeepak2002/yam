@@ -9,7 +9,7 @@ struct VimPreferences: View {
         let invalid = VimBindings(text).unsupported
         VStack(alignment: .leading, spacing: 6) {
             Text(Neovim.executable != nil
-                ? "Using Neovim for editing. Press ⌃N for the file tree, ⌃D or ⌃U to scroll, and :wq to save and close. Use a terminal for plugins and shell commands."
+                ? "Using Neovim for editing. Press ⌃N for the file tree, ⌃D or ⌃U to scroll, and :q to close the file or :wq to save it first. The editor stays open. Use a terminal for plugins and shell commands."
                 : "Basic Vim keys. Try i, Esc, ⌃D, ⌃U, :wq or ⌃N for the file tree. Install Neovim for the full motion and text object engine.")
                 .fixedSize(horizontal: false, vertical: true)
             DisclosureGroup("Custom Vim mappings") {
