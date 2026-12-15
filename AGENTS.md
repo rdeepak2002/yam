@@ -8,6 +8,10 @@ The user has renamed the repository to `yam`. Keep the AI-generated disclosure f
 
 ### Current requests and verification
 
+- [ ] Verify two independent Blender windows from the same agent space, including source metadata, capture and closing either panel.
+- [ ] Use only a few held closeups for typed prompts. No repeated zooms for each follow-up. Refresh both films and check prompt readability.
+- [ ] Separate editor, Git review and SSH feature cards, remove the shared mobile comparison, and show light Whisker Quest in light mode.
+- [x] Mobile 19 removes the synthetic unread mixer alert on entry and revisit. The question and its controls stay in the transcript. Keep real approval requests actionable.
 - [ ] Build 18 removes the connected row. Recheck reconnect, refresh mobile screenshots and both film inserts. Remove the duplicated handoff title, show the beam change on Duo and fix gameplay cadence.
 - [ ] Record a real Chrome image drag into Claude, ask Claude to close the browser panel and open Blender, and add a line comment in the Git review. Update both films, captions, accessible transcript and seek checks.
 - [x] Published SSH preview and animated theme rows in 4a963b5. Claude checked the local socket distinction and mod permissions against the project documentation.

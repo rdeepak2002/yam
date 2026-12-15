@@ -4,9 +4,11 @@ import Foundation
 /// Text is matched against a small set of examples. Nothing goes to a shell.
 struct DemoWorkspace {
     static let review = "review"
-    private(set) var panes = [
+    // The demo opens on Mix review. Its question lives in the transcript,
+    // so there is no unread event to replay when the sample refreshes.
+    let panes = [
         SharedPane(id: review, space: "Soundstage", name: "Mix review", machine: "Studio",
-                   phase: "ready", agent: "Codex", alert: "Choose a check for the mixer", input: true,
+                   phase: "ready", agent: "Codex", alert: nil, input: true,
                    spaceID: "04a", symbol: "hexagon"),
         SharedPane(id: "mix", space: "Soundstage", name: "Audio engine", machine: "Studio",
                    phase: "ready", agent: nil, alert: nil, input: true, spaceID: "04a", symbol: "terminal"),
@@ -43,7 +45,7 @@ struct DemoWorkspace {
     }
 
     mutating func apply(_ action: MobileRequest.Action, to id: String, text: String?) {
-        guard let index = panes.firstIndex(where: { $0.id == id && $0.input }) else { return }
+        guard panes.contains(where: { $0.id == id && $0.input }) else { return }
         let command: String
         switch action {
         case .up, .down:
@@ -68,11 +70,6 @@ struct DemoWorkspace {
         default:
             results[id] = "Offline examples\n  test   Run checks\n  diff   Show changes\n\nOther commands require your own Mac."
             return
-        }
-        if id == Self.review {
-            let pane = panes[index]
-            panes[index] = SharedPane(id: id, space: pane.space, name: pane.name, machine: pane.machine,
-                phase: pane.phase, agent: pane.agent, alert: nil, input: true, spaceID: pane.spaceID, symbol: pane.symbol)
         }
     }
 }

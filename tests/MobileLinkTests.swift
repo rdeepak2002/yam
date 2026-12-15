@@ -92,6 +92,17 @@ struct LinkTests {
             precondition(dark.isPromptFill(0xEFEFEF) && !light.isPromptFill(0xEFEFEF))
             precondition(!light.isPromptFill(0x730022) && !light.isPromptFill(nil))
         }
+        let offline = MobileSession(credentials: TestStore())
+        offline.tryDemo()
+        precondition(offline.selected == DemoWorkspace.review)
+        precondition(offline.panes.allSatisfy { $0.alert == nil })
+        offline.select("mix")
+        offline.select(DemoWorkspace.review)
+        precondition(offline.send(.down, to: DemoWorkspace.review))
+        precondition(offline.panes.allSatisfy { $0.alert == nil })
+        precondition(offline.text(for: DemoWorkspace.review).contains("› Show the changes"))
+        offline.exitDemo()
+
         var inbox = CompletionInbox()
         let read = inbox.update(sidebarPair, viewing: finished.id)
         precondition(read[0].alert == nil && read[1].alert != nil)
