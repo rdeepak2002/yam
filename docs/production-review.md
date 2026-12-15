@@ -4,9 +4,19 @@ December 15, 2026 · macOS and iOS
 
 **Recommendation** · Keep the public download labeled as a preview. The local builds have useful regression coverage. Distribution, live window capture on some Macs and physical-device accessibility still need work. This is an automated engineering review. The human review checklist in README remains independent.
 
+## Preview 0.1.8
+
+Mac build 9 includes mobile terminal formatting for earlier clients. Mobile build 21 applies the same rules when paired with an older Mac. The available iOS 26.5 SDK produces a compatibility window on the unfolded Duo, so build 21 was signed as **YAM Preview** and installed alongside **YAM Mobile** build 19. USB inspection confirmed both bundle IDs, both builds and both SDKs. The installations have separate app data and pairing. Hardware UI behavior still needs an on-device check.
+
+- Captured actual terminals with isolated profiles. Verified that the formatted text kept all words and numbers in Claude Code 2.0.72 at six widths, Codex 0.177.4 and Pi. Unexpected layouts retain the original text. No agent history files are opened.
+- Checked local builds, signed Mac installation, standalone preview installer, panel selector, editor, comment threads, automated workspace soak, focus, agent recovery, permission branches and Store metadata. The editor test now waits for the loaded document to own keyboard focus and the resolved card to disappear before opening history. The first simulator run timed out opening an alert. A clean rerun passed. The final build 21 simulator test also passed both legacy and native text paths, alert detail, machine selection, input, reconnect and reset.
+- Private Mac runners reported an account billing or spending limit failure before executing tests. The Xcode 27 job for b67f273 timed out waiting to acquire a runner. A green hosted run and a full-screen build for the Duo remain outstanding.
+
+The release triggered the Pages deployment. The published HTML, JavaScript, fourteen gallery images, disk image and checksum matched local files. The downloaded app passed the Claude IPC socket test.
+
 ## Preview 0.1.7
 
-The installed build and public disk image are both build 8. The public version is an ad hoc preview without a Sparkle feed. The release event deployed the new links. We downloaded the DMG through the public page, compared the image with the tested copy and launched the packaged CLI against Claude Code 2.0.72 with a socket present. The prior build exposed that socket to Claude’s settings watcher. The new launch kept settings in the private pane folder.
+The installed build and public disk image were both build 8. The public version is an ad hoc preview without a Sparkle feed. The release event deployed the new links. We downloaded the DMG through the public page, compared the image with the tested copy and launched the packaged CLI against Claude Code 2.0.72 with a socket present. The prior build exposed that socket to Claude’s settings watcher. The new launch kept settings in the private pane folder.
 
 | Check | Evidence | Boundary |
 | --- | --- | --- |

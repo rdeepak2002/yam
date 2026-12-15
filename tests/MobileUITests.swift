@@ -57,6 +57,9 @@ final class MobileUITests: XCTestCase {
         send.tap()
         XCTAssertTrue(transcript.waitForExistence(timeout: 12))
         let legacy = try XCTUnwrap(transcript.value as? String)
+        XCTAssertTrue(legacy.contains("Claude Code v2.0.72\nWelcome back!"))
+        XCTAssertTrue(legacy.contains("Recent activity\nNo recent activity"))
+        XCTAssertFalse(legacy.contains("╰") || legacy.contains("│") || legacy.contains("▛"))
         XCTAssertTrue(legacy.contains("browser and has a new model. Save with Cmd+S. Change the preview in /config."))
         XCTAssertTrue(legacy.contains("\n    let y = 42\n"))
         let dividers = legacy.split(separator: "\n").filter { $0.first == "─" }
@@ -91,6 +94,9 @@ final class MobileUITests: XCTestCase {
         XCTAssertFalse(lines.contains("\u{1b}"))
         XCTAssertFalse(lines.contains(String(repeating: "─", count: 160)))
         XCTAssertTrue(lines.contains("tests and updated"))
+        XCTAssertTrue(lines.contains("Claude Code v2.0.72\nWelcome back!\n~/Orbit"))
+        XCTAssertTrue(lines.contains("Recent activity\nNo recent activity"))
+        XCTAssertFalse(lines.contains("▛") || lines.contains("│") || lines.contains("╰"))
         XCTAssertTrue(app.buttons["Attach photo or file"].exists)
         let rendered = XCTAttachment(screenshot: app.screenshot())
         rendered.name = "Native Claude output"

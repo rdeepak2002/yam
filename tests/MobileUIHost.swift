@@ -61,13 +61,23 @@ struct MobileUIHost {
                 // A pre-scrollback Mac falls back to visible text if the
                 // terminal image is unavailable. Exercise the same split pane.
                 let line = "  " + String(repeating: "─", count: 78) + "  "
-                reply.output = "※ recap: The sample project is open beside the browser and\n  has a new model. Save with\n  Cmd+S. Change the preview in\n  /config.\n\n    let y = 42\n\(line)\n❯\n\(line)\n  ▶▶ auto mode on"
+                let oldHeader = "╭─── Claude Code v2.0.72 ───╮\n│ Welcome back! │ Recent activity │\n│ * ▐▛███▜▌ * │ No recent activity │\n╰───────────────────────────╯\n"
+                reply.output = oldHeader + "※ recap: The sample project is open beside the browser and\n  has a new model. Save with\n  Cmd+S. Change the preview in\n  /config.\n\n    let y = 42\n\(line)\n❯\n\(line)\n  ▶▶ auto mode on"
                 return reply
             }
             if native && request.pane == "terminal" && request.renderTerminal == false {
                 let history = (1...65).map { "  Build step \($0)\n" }.joined()
                 let line = String(repeating: "─", count: 162)
-                reply.output = history + "\u{1b}[38;2;210;97;50m✳ Claude Code\u{1b}[0m\n" +
+                let welcome = """
+                \u{1b}[38;2;210;97;50m╭─── Claude Code v2.0.72 \(line)╮
+                │      Welcome back!       │ Tips for getting started │
+                │        * ▐▛███▜▌ *       │ Ask about this folder. │
+                │         ▘▘ ▝▝           │ Recent activity │
+                │         ~/Orbit          │ No recent activity │
+                ╰\(line)╯\u{1b}[0m
+                """
+                let intro = MobileTerminalText.prepare(welcome, agent: rows[99].agent)
+                reply.output = history + intro + "\n\n" +
                     "❯ Make the beams hot pink.\n\n● The new ship is ready. I checked the collision tests and\n  updated the beam color in the browser.\n" +
                     "\u{1b}[32m✓ All checks passed\u{1b}[0m\n\(line)\n❯\n\(line)\n\n\n"
                 return reply

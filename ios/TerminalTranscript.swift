@@ -88,7 +88,7 @@ private struct TerminalStyle {
 struct TerminalTranscript: UIViewRepresentable {
     let text: String
     let palette: Palette
-    let claude: Bool
+    let agent: String?
     let size: CGSize
 
     final class Coordinator {
@@ -98,7 +98,7 @@ struct TerminalTranscript: UIViewRepresentable {
         var height: CGFloat?
         var revision = 0
         var fontSize: CGFloat?
-        var claude = false
+        var agent: String?
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -122,7 +122,7 @@ struct TerminalTranscript: UIViewRepresentable {
         let size = UIFontMetrics(forTextStyle: .footnote).scaledValue(for: self.size.width > 570 ? 15 : 13, compatibleWith: view.traitCollection)
         let width = Int(self.size.width)
         let redraw = cache.last != text || cache.palette != palette || cache.width != width ||
-            cache.fontSize != size || cache.claude != claude
+            cache.fontSize != size || cache.agent != agent
         guard redraw || cache.height != self.size.height else { return }
         let bottom = max(0, view.contentSize.height - (cache.height ?? view.bounds.height))
         let offset = view.contentOffset
@@ -134,7 +134,7 @@ struct TerminalTranscript: UIViewRepresentable {
         cache.width = width
         cache.palette = palette
         cache.fontSize = size
-        cache.claude = claude
+        cache.agent = agent
         if redraw {
             view.attributedText = render(size: size, width: max(1, self.size.width - 22))
             if selection.length > 0, NSMaxRange(selection) <= view.textStorage.length { view.selectedRange = selection }
@@ -162,7 +162,11 @@ struct TerminalTranscript: UIViewRepresentable {
 
     @MainActor func render(size: CGFloat, width: CGFloat) -> NSAttributedString {
         let result = NSMutableAttributedString()
-        let content = (text.isEmpty ? "Waiting for terminal…" : text.replacingOccurrences(of: "\r\n", with: "\n")) as NSString
+        // Earlier Macs send the unmodified desktop layout. New hosts already
+        // stacked the welcome columns, so the same conversion is a no-op.
+        let claude = agent == "Claude Code"
+        let snapshot = text.isEmpty ? "Waiting for terminal…" : text.replacingOccurrences(of: "\r\n", with: "\n")
+        let content = MobileTerminalText.prepare(snapshot, agent: agent) as NSString
         var style = TerminalStyle(), pos = 0
         func append(_ end: Int) {
             guard end > pos else { return }

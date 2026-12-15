@@ -629,7 +629,7 @@ private struct TerminalDetail: View {
             // Older hosts and failed mirror captures send plain visible text.
             // It needs the same width-aware rules and wrapping as scrollback.
             GeometryReader { area in
-                TerminalTranscript(text: session.text(for: pane.id), palette: palette, claude: pane.isClaude, size: area.size)
+                TerminalTranscript(text: session.text(for: pane.id), palette: palette, agent: pane.agent, size: area.size)
                     .id(pane.id)
             }
         } else if pane.content == .preview || pane.content == nil {

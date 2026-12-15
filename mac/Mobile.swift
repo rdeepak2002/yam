@@ -102,6 +102,12 @@ final class MobileSharing {
         return worker
     }
 
+    // Keep ANSI parsing and the 32 KiB scrollback scan off the UI thread.
+    private nonisolated static func mobileHistory(_ worker: ProjectService, agent: String?) async -> String? {
+        guard let raw = try? await worker.request("scrollback").text else { return nil }
+        return MobileTerminalText.prepare(raw, agent: agent)
+    }
+
     func retain(_ ids: Set<String>) {
         access.retain(ids)
         if (server.running || waitingForNetwork) && access.subset?.isEmpty == true { stop() }
@@ -293,10 +299,10 @@ final class MobileSharing {
         if request.action == .refresh && request.nativeText == true && request.renderTerminal != true,
            let node = workspace.state?.panes.first(where: { $0.id == id && $0.isTerminal }) {
             let session = server.invitation?.secret
-            let lines = try? await historyWorker(node).request("scrollback").text
+            let lines = await Self.mobileHistory(historyWorker(node), agent: pane.agent)
             guard session != nil, session == server.invitation?.secret, access.contains(id),
                   workspace.views[id] === view else { return MobileReply() }
-            result.output = lines ?? view.visibleText()
+            result.output = lines ?? view.visibleText().map { MobileTerminalText.prepare($0, agent: pane.agent) }
             return result
         }
         if request.action == .refresh && request.renderTerminal == true {
@@ -307,7 +313,9 @@ final class MobileSharing {
             result.setPreview(frame, for: request)
         }
         if request.action == .refresh {
-            if result.previewDigest == nil { result.output = view.visibleText() }
+            if result.previewDigest == nil {
+                result.output = view.visibleText().map { MobileTerminalText.prepare($0, agent: pane.agent) }
+            }
             return result
         }
         guard request.action != .focus else { return result }

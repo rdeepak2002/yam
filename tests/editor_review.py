@@ -67,6 +67,13 @@ def check(app, root):
                 Quartz.CGEventPostToPid(yam.pid, event)
             time.sleep(.08)
 
+        def loaded_editor():
+            # The toolbar mounts before the asynchronous file read finishes.
+            # Send keys only after the document itself owns keyboard focus.
+            focused = attribute(window, 'FocusedUIElement')
+            return (focused and attribute(focused, 'Role') == 'AXTextArea' and
+                    attribute(focused, 'Value') == file.read_text())
+
         def ex(command):
             key(41, Quartz.kCGEventFlagMaskShift, ':')
             for char in command:
@@ -83,14 +90,12 @@ def check(app, root):
 
         args = ('editor', '--value', file.name, '--cwd', str(project))
         panel = yam('tab', *args)
-        wait_for(lambda: element('Reload from Disk'),
-                 'editor controls')
+        wait_for(loaded_editor, 'focused editor with loaded file')
         ex('q')
         wait_for(closed_file, 'close file while keeping the tab')
         wait_for(lambda: element('Show Files') and element('Open Folder…'), 'empty editor')
         panel = yam('choose', *args)
-        wait_for(lambda: element('Reload from Disk'),
-                 'reopened file')
+        wait_for(loaded_editor, 'focused editor with reopened file')
         key(14, Quartz.kCGEventFlagMaskCommand | Quartz.kCGEventFlagMaskShift)
         time.sleep(.3)
         key(53)
@@ -130,8 +135,11 @@ def check(app, root):
         press('Save changes')
         assert thread()['replies'][0]['body'] == 'xx'
         press('Resolve')
-        assert thread()['resolved']
+        # The service acknowledges a resolution before the inline card
+        # disappears. Wait for the UI to commit it before opening history.
+        wait_for(lambda: thread()['resolved'] and not element('Resolve'), 'resolved inline card')
         press('Review comments')
+        wait_for(lambda: element('Done'), 'comment history popover')
         press('Reopen')
         assert not thread()['resolved']
         press('Done')

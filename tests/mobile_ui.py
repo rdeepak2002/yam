@@ -36,7 +36,7 @@ def exercise(device, build):
     host = build / "host"
     print("Compiling the Mac test host", flush=True)
     run("xcrun", "swiftc", "-swift-version", "6", "shared/Palette.swift", "shared/MobileLink.swift",
-        "mac/MobileServer.swift", "tests/MobileUIHost.swift", "-o", host)
+        "mac/MobileServer.swift", "shared/MobileTerminalText.swift", "tests/MobileUIHost.swift", "-o", host)
     xcode = ["xcodebuild", "-quiet", "-project", PROJECT, "-configuration", "Debug",
              "-destination", f"platform=iOS Simulator,id={device}", "-derivedDataPath", build,
              "COPY_PHASE_STRIP=NO"]
