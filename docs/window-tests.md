@@ -8,9 +8,12 @@ On a Mac with Blender and Codex installed, grant the test build Screen Recording
 
 ```sh
 python3 tests/blender_windows.py "$HOME/Applications/YAM.app"
+python3 tests/blender_windows.py "$HOME/Applications/YAM.app" --during-resize
 ```
 
 The test uses a temporary workspace. It opens two fresh Blender processes through one Codex panel, checks their real titles, process IDs and window IDs, targets both panels again and captures both. It closes one panel and immediately captures the survivor while the split resizes. A failed first capture fails the test. Do not dismiss startup screens or edit the test documents.
+
+The second run requests a screenshot just before closing the sibling. If the stream restarts while the screenshot is pending, the agent must still receive an image of the same window. Both runs switch to an empty tab and confirm that the hidden native window cannot return an image.
 
 The original startup failure selected an offscreen window. A separate resize failure left the renderer without a readable frame. The latter repeated in three consecutive tests before the fix. YAM 0.1.3 passed three consecutive checks and a separate run against the Desktop installation with Blender 5.3.0.
 

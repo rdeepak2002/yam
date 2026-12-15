@@ -7,7 +7,13 @@ case "$mode" in
     debug) cargo build --locked; flags=(-g -Onone -D DEBUG -j 4) ;;
     release)
         bash scripts/release-deps.sh
-        cargo build --locked --release
+        # Rust includes dependency source paths in panic locations. Keep a
+        # home directory containing spaces intact as a single rustc argument.
+        sep=$'\x1f'
+        rustflags=${CARGO_ENCODED_RUSTFLAGS-${RUSTFLAGS:-}}
+        if [[ -z ${CARGO_ENCODED_RUSTFLAGS+x} ]]; then rustflags=${rustflags// /$sep}; fi
+        CARGO_ENCODED_RUSTFLAGS="${rustflags:+$rustflags$sep}--remap-path-prefix=$HOME=/build" \
+            cargo build --locked --release
         flags=(-O -whole-module-optimization -F .build/distribution/sparkle -framework Sparkle
                -Xlinker -rpath -Xlinker @executable_path/../Frameworks)
         ;;
@@ -76,6 +82,11 @@ xcrun swiftc -swift-version 6 -target arm64-apple-macos15.0 "${flags[@]}" \
     -I "$kit/Headers" shared/*.swift mac/*.swift "$kit/libghostty-internal.a" \
     -framework Carbon -framework AppKit -framework Metal -framework CoreText \
     -framework IOSurface -framework QuartzCore -lc++ -o "$app/MacOS/YAM"
+if [[ $mode == release ]]; then
+    # Ghostty's static archive carries absolute paths in its debug map.
+    # Strip only debug symbols before signing the executable below.
+    xcrun strip -S "$app/MacOS/YAM"
+fi
 bash scripts/bundle.sh "$app" "$mode"
 # A local Apple Development identity keeps the app's designated requirement
 # stable without invoking release notarization or using the update key.

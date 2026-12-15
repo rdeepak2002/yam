@@ -31,9 +31,9 @@ def desktop(app, root, **settings):
     process = subprocess.Popen([app / "Contents/MacOS/YAM", "-acknowledgedMacOSVersion", version,
                                 "-SUEnableAutomaticChecks", "NO"], env=env)
 
-    def yam(*args, timeout=5):
+    def yam(*args, timeout=5, stderr=None):
         return subprocess.check_output([app / "Contents/Helpers/yam", *args],
-                                       env=env, text=True, timeout=timeout).strip()
+                                       env=env, text=True, timeout=timeout, stderr=stderr).strip()
 
     def frontmost():
         front = subprocess.check_output(["lsappinfo", "front"], text=True, timeout=3).strip()
@@ -60,6 +60,7 @@ def desktop(app, root, **settings):
     try:
         wait_for((root / "yam.sock").exists, "workspace startup", timeout=30)
         wait_for(frontmost, f"{root.name} YAM instance to become active", timeout=20)
+        yam.pid = process.pid
         yam.frontmost = frontmost
         yam.require_foreground = require_foreground
         yield yam

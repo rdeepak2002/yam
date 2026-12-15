@@ -16,24 +16,52 @@ final class EmbeddedWindow: NSView {
         return CIImage(cvPixelBuffer: buffer)
     }
 
-    // Inspect can resolve the window before ScreenCaptureKit has delivered
-    // its first frame. Wait only on this attachment, never on a replacement.
+    // Closing a neighboring split can temporarily remove and remount this
+    // view. The old stream is invalid, but the same native window can still
+    // fulfill the request. Never follow a replacement or a change of tab.
     func screenshotFrame() async -> CIImage? {
-        let token = generation
+        let deadline = ContinuousClock.now + .seconds(5)
+        let original = source
+        let tab = workspace?.state?.tab.id
+        let initialGeneration = generation
+        func sameWindow() -> Bool {
+            guard let original, let current = source else { return false }
+            return original.id == current.id && original.started == current.started
+                && original.bundle == current.bundle
+        }
+        while !stopped, !Task.isCancelled, ContinuousClock.now < deadline {
+            let token = generation
+            if token != initialGeneration || window == nil {
+                guard original?.started != nil, sameWindow(), let state = workspace?.state,
+                      state.tab.id == tab, state.tab.root.leaves.contains(where: { $0.id == pane.id }),
+                      workspace?.views[pane.id] === self, !NSApp.isHidden else { break }
+            }
+            if window != nil {
+                if let frame = await frameInStream(token, until: deadline), token == generation {
+                    // Reconnection can itself resolve a replacement document.
+                    guard original == nil || sameWindow() else { return nil }
+                    return frame
+                }
+                guard token != generation else { break }
+            }
+            do { try await Task.sleep(for: .milliseconds(40)) } catch { break }
+        }
+        return nil
+    }
+
+    private func frameInStream(_ token: UUID, until deadline: ContinuousClock.Instant) async -> CIImage? {
         let start = ContinuousClock.now
-        let deadline = start + .seconds(5)
         var triedSnapshot = false
-        while !stopped, window != nil, token == generation, !Task.isCancelled {
+        while !stopped, window?.isMiniaturized == false, !isHiddenOrHasHiddenAncestor,
+              !NSApp.isHidden, token == generation, !Task.isCancelled {
             if let frame = mobileFrame() { return frame }
             guard retry.isHidden, ContinuousClock.now < deadline else { break }
-            // When a second split resizes this window, the renderer can have
-            // no readable buffer even while the preview is visible. Use the
-            // live stream's exact target once, without starting a new stream.
+            // If the renderer is transitioning between buffers, request one
+            // still of this stream's exact target. Discard it on suspension.
             if !triedSnapshot, ContinuousClock.now >= start + .milliseconds(400),
                let source, let target = lastTarget, let active = stream,
                target.windowID == source.window, target.owningApplication?.processID == source.pid,
-               source.owner != nil, source.frame != nil, window?.isMiniaturized == false,
-               !NSApp.isHidden, !isHiddenOrHasHiddenAncestor {
+               source.owner != nil, source.frame != nil {
                 triedSnapshot = true
                 let filter = SCContentFilter(desktopIndependentWindow: target)
                 let sample = try? await SCScreenshotManager.captureSampleBuffer(

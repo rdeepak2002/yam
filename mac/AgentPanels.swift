@@ -88,6 +88,9 @@ final class AgentPanelTools: ObservableObject {
         guard let view = workspace.views[node.id], node.type != "selector" else {
             throw Failure(reason: "This panel has no rendered content yet. Open its tab on the Mac first.")
         }
+        if view is EmbeddedWindow, workspace.state?.tab.root.leaves.contains(where: { $0.id == node.id }) != true {
+            throw Failure(reason: "Open the native window's tab on the Mac before capturing it.")
+        }
         return (node, view)
     }
 

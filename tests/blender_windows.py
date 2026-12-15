@@ -1,14 +1,16 @@
 """Opt-in test on a Mac with Blender and Codex. Launch only fresh documents."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
+import time
 
 from terminal_focus import desktop, wait_for
 
 
-def exercise(yam):
+def exercise(yam, during_resize):
     old = subprocess.run(["pgrep", "-x", "Blender"], text=True, capture_output=True)
     assert old.returncode in (0, 1), old.stderr
     existing = set(map(int, old.stdout.split()))
@@ -27,10 +29,11 @@ def exercise(yam):
                 if source and "Blender" in source.get("title", ""):
                     return source
 
-    def capture(panel):
+    def capture(panel, *, hidden=False):
         # No retries here. Capturing immediately after a split or close
         # exercises the resize while the renderer is switching buffers.
-        file = Path(call("capture", panel))
+        file = Path(yam("--from", agent, "capture", panel, timeout=15,
+                        stderr=subprocess.PIPE if hidden else None))
         try:
             image = file.read_bytes()
             assert image.startswith(b"\xff\xd8\xff") and len(image) > 5000
@@ -50,11 +53,31 @@ def exercise(yam):
         for panel, source in zip(panes, sources):
             assert call("app", "Blender", "--pid", str(source["pid"])) == panel
             assert call("app", "Blender", "--window-id", str(source["window_id"])) == panel
-            capture(panel)
-        yam("close", panes[0])
-        panes.pop(0)
+            if not during_resize or panel == panes[0]:
+                capture(panel)
+        if during_resize:
+            # On a cold stream, close the sibling while screenshotFrame is
+            # awaiting its first buffer. No second capture request on failure.
+            with ThreadPoolExecutor(max_workers=1) as worker:
+                pending = worker.submit(capture, panes[1])
+                time.sleep(0.15)
+                yam("close", panes[0])
+                panes.pop(0)
+                pending.result(timeout=15)
+        else:
+            yam("close", panes[0])
+            panes.pop(0)
         assert window(panes[0])["pid"] == sources[1]["pid"]
         capture(panes[0])
+        other = yam("tab", "selector")
+        try:
+            capture(panes[0], hidden=True)
+        except subprocess.CalledProcessError as error:
+            assert error.returncode == 1 and "native window's tab" in error.stderr, error.stderr
+        else:
+            raise AssertionError("A hidden native window returned an image")
+        finally:
+            yam("close", other)
     finally:
         for panel in panes:
             yam("close", panel)
@@ -62,8 +85,12 @@ def exercise(yam):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("app", type=Path)
+    parser.add_argument("--during-resize", action="store_true")
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="yam-blender-") as folder:
-        with desktop(Path(sys.argv[1]).resolve(), Path(folder) / "test",
+        with desktop(args.app.resolve(), Path(folder) / "test",
                      disabledPermissions=["chrome"], agentPanelAccess="view") as command:
-            exercise(command)
+            exercise(command, args.during_resize)
     print("Verified two Blender processes, exact targeting and captures across resize")

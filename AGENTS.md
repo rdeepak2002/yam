@@ -8,6 +8,14 @@ The user has renamed the repository to `yam`. Keep the AI-generated disclosure f
 
 ### Current requests and verification
 
+- [x] Installed Mac 0.1.5 build 6 in ~/Applications and verified the Desktop shortcut matches both new binaries. Left the previous process running for the owner. The public ad hoc installer and checksum were downloaded and compared byte for byte. Website 9e35691 points to v0.1.5.
+- [x] Reproduced a native frame request interrupted by a split remount twice and fixed it without following another window. A hidden native tab was returning a frame while the view was still mounted. The service and Mac now check the active tab. Repeated the two Blender tests three times each on the signed release and also verified background WebKit, focus, panel restrictions, SSH on Hermes and the public build. All 28 Rust tests, Clippy and the local check suite passed.
+
+- [x] Public preview 0.1.4 build 5. Downloaded the released disk image and checksum back from yam-site and verified both against the originals. Verified an isolated install, ten rounds of the desktop regression, keyboard focus, the machine selector, WebKit controls, screenshots and restricted access on the public build. The site points to v0.1.4 as of 4f4f692.
+- [x] Removed the build user's home path from the Swift/Ghostty debug map and Rust panic locations. Added a release installer check and a repeatable desktop soak test. Kept the previous Mac installation for rollback.
+- [x] Built mobile build 20 locally, checked the App Store configuration and ran the iPad Simulator test across the machine picker, alerts, input, reconnect and reset. Build 19 was installed on the Duo and verified.
+- [ ] Build 20 for the Duo requires a 27.1+ SDK. This Mac has SDK 26.5. Private Actions jobs failed before execution due to GitHub account billing. Recheck when runners are available, including the WebKit capture regression, then use the matching unsigned artifact for local device signing.
+
 - [x] Logged an automated [production review](docs/production-review.md) with blockers and measured limits. The snapshot observer was slow on the stalled stream. Confirmed exact native Blender window presentation with YAM active, two new Blender instances, captures, and lifecycle cases. Untouched original sessions.
 - [x] Improved mobile transcript rendering and added tests. 16 Ki spaces took 3.846 s before and 2.34 ms after. Verified agent recovery for Codex, Claude Code and Pi using isolated local response fixtures.
 - [ ] Monitor desktop 180 rounds and mobile 360 rounds. Both run outside personal sessions. Continue with official build and CI checks.

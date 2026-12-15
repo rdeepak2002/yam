@@ -275,21 +275,35 @@ fn panel_event(root: &Path, state: &Workspace, args: &[String]) -> Result<Value>
                 && rest.iter().all(|s| s.len() <= 4096)),
         "Invalid panel action"
     );
-    ensure!(
-        state.spaces.iter().any(|space| {
+    let target_tab = state
+        .spaces
+        .iter()
+        .find(|space| {
             space
                 .tabs
                 .iter()
                 .any(|t| t.root.pane(source).is_some_and(|p| p.kind.is_terminal()))
-                && space.tabs.iter().any(|t| t.root.pane(target).is_some())
-        }),
-        "Choose an open panel in your own space"
-    );
+        })
+        .and_then(|space| {
+            space.tabs.iter().find_map(|tab| {
+                let pane = tab.root.pane(target)?;
+                let visible = state.active == space.id && space.active == tab.id;
+                Some((pane.kind, visible))
+            })
+        })
+        .context("Choose an open panel in your own space")?;
     // Deny restricted actions even while the UI is busy opening the panel.
     // The Mac still checks its live settings again before acting.
     ensure!(
         crate::workspace::PanelSettings::load(&root.join("settings.json")).allows_panel_request(op),
         "Panel access is restricted in YAM Settings → Agents."
+    );
+    // A just-hidden native view can still be mounted until the next UI
+    // update. A WebKit document can be inspected in a background tab.
+    let (kind, visible) = target_tab;
+    ensure!(
+        kind != crate::workspace::Kind::Window || visible,
+        "Open the native window's tab on the Mac before capturing it."
     );
     Ok(json!({"source":source,"target":target,"operation":op,"args":rest}))
 }
@@ -456,6 +470,31 @@ mod tests {
         assert!(event_for(root, &mut state, &detach, true)?.is_none());
         let close = apply(root, &mut state, &json!(["close", shell]).to_string())?.unwrap();
         assert!(close.get("detached").is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn native_capture_requires_the_windows_tab_to_be_visible() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let mut state = initialize(root)?;
+        apply(root, &mut state, r#"["tab","shell"]"#)?;
+        let source = state.selected().id.clone();
+        apply(
+            root,
+            &mut state,
+            r#"["split","window","--value","com.example.Probe"]"#,
+        )?;
+        let target = state.selected().id.clone();
+        let request = ["_panel".into(), source, "screenshot".into(), target];
+        assert!(panel_event(root, &state, &request).is_ok());
+        apply(root, &mut state, r#"["space","shell"]"#)?;
+        assert!(panel_event(root, &state, &request).is_err());
+        let focus = json!(["focus", request[3]]).to_string();
+        apply(root, &mut state, &focus)?;
+        assert!(panel_event(root, &state, &request).is_ok());
+        apply(root, &mut state, r#"["tab","selector"]"#)?;
+        assert!(panel_event(root, &state, &request).is_err());
         Ok(())
     }
 

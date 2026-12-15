@@ -14,6 +14,10 @@ ditto "$volume/YAM.app" "$destination"
 hdiutil detach "$volume"
 codesign --deep --strict --verify "$destination"
 contents="$destination/Contents"
+if LC_ALL=C grep -aFq -- "$HOME/" "$contents/MacOS/YAM" "$contents/Helpers/yam"; then
+    echo "A release executable contains the build user's home directory." >&2
+    exit 1
+fi
 python="$contents/Resources/Runtime/bin/python3"
 tools="$contents/Helpers"
 # Existing tests use python3 in the demo pane as well as the internal YAM driver.
