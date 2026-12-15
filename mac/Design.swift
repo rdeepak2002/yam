@@ -2,6 +2,10 @@ import SwiftUI
 
 @MainActor
 enum Ink {
+    static func font(_ size: CGFloat) -> Font {
+        ThemeStore.shared.font.map { .custom($0, size: size) } ?? .system(size: size)
+    }
+    static var captionFont: Font { ThemeStore.shared.font.map { .custom($0, size: 10) } ?? .caption }
     static var codeStyle: Bool { ThemeStore.shared.style == .vscode }
     private static var palette: Palette { ThemeStore.shared.palette }
     static var base: Color { Color(hex: palette.base) }

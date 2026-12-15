@@ -34,6 +34,7 @@ struct WorkspaceView: View {
                     }
                     VStack(spacing: 0) {
                         tabStrip(state)
+                        animation("panels")
                         if let id = workspace.zoom, let leaf = state.tab.root.leaves.first(where: { $0.id == id }) {
                             Pane(node: leaf, workspace: workspace)
                         } else {
@@ -344,15 +345,32 @@ struct SpaceRow: View {
                     workspace.focus(space.id)
                 } label: {
                     HStack(spacing: 6) {
-                        ProjectMark(space: space)
-                        Text(space.name).lineLimit(1).truncationMode(.middle).fontWeight(.medium)
+                        if let badge = workspace.themeRunner.scene?.spaceBadges[space.id] {
+                            ThemePortrait(badge: badge, runner: workspace.themeRunner, size: 46)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(space.name).fontWeight(.medium)
+                                Text(badge.title).font(Ink.captionFont).foregroundStyle(Ink.accent)
+                            }.lineLimit(1).truncationMode(.middle)
+                        } else {
+                            ProjectMark(space: space)
+                            Text(space.name).lineLimit(1).truncationMode(.middle).fontWeight(.medium)
+                        }
                         Spacer(minLength: 0)
                         if workspace.modifier == .command && index < 9 {
                             Text("⌘\(index + 1)").font(.system(size: 11)).foregroundStyle(Ink.accent)
                         }
-                    }.frame(height: 33).contentShape(Rectangle())
+                    }.frame(height: workspace.themeRunner.scene?.spaceBadges[space.id] == nil ? 33 : 56)
+                        .contentShape(Rectangle())
                 }.buttonStyle(.plain).help(space.name + (index < 9 ? "  ⌘\(index + 1)" : ""))
             }.padding(.trailing, 6)
+                .background(SpaceDropRegion(workspace: workspace, id: space.id).allowsHitTesting(false))
+                .overlay {
+                    if workspace.receivingWindow {
+                        RoundedRectangle(cornerRadius: 7).stroke(Ink.accent.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                            .background(Ink.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 7))
+                            .allowsHitTesting(false)
+                    }
+                }
                 .reorderHandle(space.id, in: workspace.state?.spaces.map(\.id) ?? [], order: order, workspace: workspace)
                 .contextMenu {
                     Button("Rename Space…    ⇧⌘R") { workspace.rename(space.id, space.name) }
@@ -362,7 +380,7 @@ struct SpaceRow: View {
                 ForEach(space.tabs) { tab in
                     let pending = tab.root.leaves.contains { !$0.message.isEmpty }
                     ActionRow(icon: tab.symbol, name: tab.display,
-                              hint: tab.root.leaves.count > 1 ? "\(tab.root.leaves.count)" : "",
+                              hint: "",
                               selected: selected && tab.id == space.active, color: pending ? Ink.amber : Ink.muted, source: workspace.source(for: tab.root)) {
                         workspace.focus(tab.id)
                     }.padding(.leading, 19)

@@ -9,6 +9,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var window: NSWindow!
     var monitor: Any?
     private var appearanceObserver: NSKeyValueObservation?
+    private var tabChord = false
     private var pendingFocus: String?
     private var bufferedKeys = [NSEvent]()
     private var termination: DispatchSourceSignal?
@@ -95,6 +96,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         workspace.reconcileTerminalFocus()
     }
     func windowDidResignKey(_ notification: Notification) {
+        tabChord = false
         (window.firstResponder as? TerminalView)?.setFocused(false)
         if !workspace.modifier.isEmpty { workspace.modifier = [] }
     }
@@ -237,13 +239,29 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
             return false
         }
+        // A chord that YAM started owns Option until release, including
+        // the first key-up after the destination takes keyboard focus.
+        let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if tabChord && !mods.contains(.option) {
+            tabChord = false
+            workspace.modifier = mods
+            if event.type == .flagsChanged { return true }
+        }
+        if tabChord && mods == .option {
+            if event.type == .flagsChanged { return true }
+            if let number = Int(event.charactersIgnoringModifiers ?? ""), (1...9).contains(number) {
+                if event.type == .keyDown && !event.isARepeat && number <= state.space.tabs.count {
+                    switchTo(state.space.tabs[number - 1].selected)
+                }
+                return true
+            }
+        }
         if pendingFocus != nil && (event.type == .keyDown || event.type == .keyUp) {
             if bufferedKeys.count < 32 { bufferedKeys.append(event) }
             return true
         }
         // Leave a route back to the desktop even when an attached app
         // owns the usual shortcuts. Never put just its source in full screen.
-        let mods = event.modifierFlags.intersection([.command, .control, .option, .shift])
         if event.type != .flagsChanged, mods == [.control, .command], event.charactersIgnoringModifiers?.lowercased() == "f" {
             if event.type == .keyDown && !event.isARepeat { window.toggleFullScreen(nil) }
             return true
@@ -300,6 +318,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 return true
             }
             if mods == .option, number <= state.space.tabs.count {
+                tabChord = true
                 switchTo(state.space.tabs[number - 1].selected)
                 return true
             }

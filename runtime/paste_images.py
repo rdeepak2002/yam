@@ -1,8 +1,9 @@
-"""Receive one batch of images in an existing terminal session."""
+"""Receive one batch of attachments in an existing terminal session."""
 import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import sys
 import tempfile
@@ -21,7 +22,7 @@ def receive(root, stream):
         remaining = 32 * 1024 * 1024
         for index, item in enumerate(images, 1):
             size, ext = item["size"], item["ext"]
-            if type(size) is not int or not 0 < size <= remaining or ext not in ("png", "jpg", "webp", "gif"):
+            if type(size) is not int or not 0 < size <= remaining or not isinstance(ext, str) or not re.fullmatch(r"[a-z0-9]{1,12}", ext):
                 raise ValueError("Invalid image")
             remaining -= size
             path = folder / f"{index}.{ext}"

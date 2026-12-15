@@ -7,6 +7,7 @@ struct SceneData: Decodable {
     struct Layer: Decodable {
         let width, height: Int
         let x, y, anchor, speed, bob, period, fps: Double
+        let endAnchor, endX: Double?
         let tile: Bool
         let frames: [Data]
     }
@@ -23,6 +24,7 @@ struct SceneData: Decodable {
         let icon: Layer
     }
     let badges: [Badge]?
+    let spaceBadges: [Badge]?
     let opacity: Double?
     let appearance, font, monospace: String?
 
@@ -52,7 +54,11 @@ struct AnimatedScene {
     let data: SceneData
     let strips: [Strip]
     let wallpaper: Image?
-    let badges: [String: (Image, String)]
+    struct Portrait {
+        let strip: Strip
+        let title: String
+    }
+    let badges, spaceBadges: [String: Portrait]
 
     init(_ data: SceneData) throws {
         guard (0...200).contains(data.height), (1...6).contains(data.scale),
@@ -79,11 +85,16 @@ struct AnimatedScene {
         }
         strips = try data.layers.map(decode)
         wallpaper = try data.wallpaper.flatMap { try decode($0).frames.first }
-        var icons: [String: (Image, String)] = [:]
-        for badge in data.badges ?? [] {
-            if let image = try decode(badge.icon).frames.first { icons[badge.id] = (image, badge.title) }
+        func portraits(_ badges: [SceneData.Badge]) throws -> [String: Portrait] {
+            guard badges.count <= 64 else { throw ProjectError("Too many theme badges.") }
+            var icons = [String: Portrait]()
+            for badge in badges {
+                icons[badge.id] = Portrait(strip: try decode(badge.icon), title: badge.title)
+            }
+            return icons
         }
-        badges = icons
+        badges = try portraits(data.badges ?? [])
+        spaceBadges = try portraits(data.spaceBadges ?? [])
     }
 
     func draw(_ context: inout GraphicsContext, size: CGSize, time: Double) {
@@ -94,8 +105,12 @@ struct AnimatedScene {
             let layer = strip.layer
             let frame = strip.frames[Int(time * layer.fps) % strip.frames.count]
             let image = context.resolve(frame)
-            let width = Double(layer.width)
             var x = layer.anchor * extent + layer.x + time * layer.speed
+            var width = Double(layer.width)
+            if let end = layer.endAnchor, !layer.tile {
+                width = end * extent + (layer.endX ?? 0) - x
+                if width <= 0 { continue }
+            }
             let y = layer.y + layer.bob * sin(time * 2 * .pi / layer.period)
             if layer.tile { x -= ceil(x / width) * width }
             repeat {
@@ -103,6 +118,32 @@ struct AnimatedScene {
                 x += width
             } while layer.tile && x < extent
         }
+    }
+}
+
+struct ThemePortrait: View {
+    let badge: AnimatedScene.Portrait
+    let runner: ThemeRunner
+    let size: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
+    var body: some View {
+        let strip = badge.strip
+        let rate = strip.layer.fps
+        Group {
+            if strip.frames.count == 1 || rate == 0 || reduced || runner.suspended {
+                strip.frames[0].resizable().scaledToFill()
+            } else {
+                TimelineView(.animation(minimumInterval: 1 / rate)) { clock in
+                    let elapsed = max(0, clock.date.timeIntervalSince(runner.start))
+                    strip.frames[Int(elapsed * rate) % strip.frames.count].resizable().scaledToFill()
+                }
+            }
+        }
+        .frame(width: size, height: size).clipped()
+        .background(Ink.base.opacity(0.7))
+        .overlay(Rectangle().strokeBorder(Ink.accent.opacity(0.7), lineWidth: 1))
+        .help(badge.title).accessibilityLabel(badge.title)
     }
 }
 

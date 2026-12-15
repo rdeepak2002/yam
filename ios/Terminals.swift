@@ -27,6 +27,8 @@ struct Terminals: View {
     @State private var alertsOnly = false
     @State private var collapsed = Set<String>()
     @State private var confirm = false
+    @State private var adding: SharedPane?
+    @State private var closing: SharedPane?
     @State private var replacingCode = false
     @AppStorage("completedIntroduction") private var introduced = false
     @AppStorage("appearance") private var mode: MobileMode = .system
@@ -116,6 +118,15 @@ struct Terminals: View {
         .onChange(of: session.connected) { _, connected in
             if !connected { browsing = false }
         }
+        .sheet(item: $adding) { pane in
+            NewPanel(session: session, pane: pane)
+        }
+        .alert("Close panel?", isPresented: Binding(get: { closing != nil }, set: { if !$0 { closing = nil } }), presenting: closing) { panel in
+            Button("Close Panel", role: .destructive) { session.send(.close, to: panel.id) }
+            Button("Cancel", role: .cancel) {}
+        } message: { panel in
+            Text(panel.content == nil ? "This ends the terminal session in \(panel.panelName) on \(panel.host)." : "This closes \(panel.panelName) in YAM on your Mac.")
+        }
         .sheet(isPresented: $replacingCode) {
             NavigationStack { PairDevice(session: session, replay: nil) }
         }
@@ -158,21 +169,33 @@ struct Terminals: View {
                 Text("Open a panel or change the selection in YAM → Settings → Mobile on your Mac. New shared panels appear here automatically.")
             } else {
                 VStack(spacing: 10) {
+                    Text("Make sure YAM is open on your Mac, the Mac is awake, and sharing is on in Settings → Mobile.")
+                    Text(session.destination).font(.subheadline.monospacedDigit()).fontWeight(.semibold)
+                    if session.usesVPN {
+                        Text("Install Tailscale on this device and your Mac. Allow the VPN, turn it on and check that both devices are connected to the same tailnet.")
+                        Link("Get Tailscale on this device ↗", destination: Guide.tailscale)
+                            .buttonStyle(.bordered)
+                    }
                     if let seconds = session.retryIn {
                         Text("Attempt \(session.attempt) · Retrying in \(seconds)s").monospacedDigit()
                     } else {
-                        ProgressView()
+                        HStack(spacing: 14) {
+                            ProgressView()
+                            Text("Connecting · Attempt \(session.attempt)").monospacedDigit()
+                        }.padding(.vertical, 8)
                     }
                     if !session.connectionHint.isEmpty { Text(session.connectionHint) }
-                    Text("If YAM restarted, the old code expired. On the Mac, open Settings → Mobile, start sharing and show the new pairing code.")
+                    if session.attempt > 1 && session.usesVPN {
+                        Text("No VPN? Choose Local network on the Mac and scan a new code on the same Wi-Fi.")
+                    }
                 }.frame(maxWidth: 400)
             }
         } actions: {
             if !session.connected {
                 Button("Use New Pairing Code") { replacingCode = true }
                     .buttonStyle(.borderedProminent).foregroundStyle(.background)
-                Button(session.retryIn == nil ? "Connecting…" : "Retry Now") { session.reconnect() }
-                    .disabled(session.retryIn == nil)
+                Button("Retry Now") { session.reconnect() }
+                    .buttonStyle(.bordered)
             }
             Link("Setup Guide", destination: Guide.setup)
             Button("Unpair Mac…", role: .destructive) { confirm = true }
@@ -210,13 +233,22 @@ struct Terminals: View {
                         .frame(width: 44, height: 44)
                 }.accessibilityLabel(single ? "Show two panels" : "Expand selected panel")
             }
-            if !canCompare || single {
+            if pane.panelKinds?.isEmpty == false {
+                Button { adding = pane } label: {
+                    Image(systemName: "plus").font(.title3).frame(width: 44, height: 44)
+                }.accessibilityLabel("New panel").disabled(!session.connected || session.sending)
+            }
+            if (!canCompare || single) && (canPin || pane.panelKinds == nil) {
                 HStack(spacing: 5) {
                     Circle().fill(session.connected && pane.phase == "ready" ? Color(hex: palette.green) : Color(hex: palette.amber)).frame(width: 8, height: 8)
                     Text(pane.host).font(.caption.weight(.medium)).lineLimit(1).truncationMode(.middle)
                 }.accessibilityLabel("\(pane.host), \(pane.phase)")
             }
             Menu {
+                if pane.closeAllowed == true {
+                    Button("Close Panel…", systemImage: "xmark.rectangle", role: .destructive) { closing = pane }
+                        .disabled(!session.connected || session.sending)
+                }
                 if pane.canFocus && !session.demonstrating {
                     Button("Focus on Mac", systemImage: "macwindow") { session.send(.focus, to: pane.id) }
                         .disabled(!session.connected || session.sending)
@@ -475,7 +507,14 @@ private struct TerminalDetail: View {
     }
 
     @ViewBuilder private var panelBody: some View {
-        if pane.content == .preview || (pane.content == nil && session.previews[pane.id] != nil) {
+        if pane.placeholder == true {
+            ContentUnavailableView("Open a panel", systemImage: "plus.rectangle", description: Text("Tap + above to choose a terminal, agent, browser or file."))
+        } else if pane.scrollback == true && pane.content == nil && !session.renderTerminal {
+            GeometryReader { area in
+                TerminalTranscript(text: session.text(for: pane.id), palette: palette, claude: pane.isClaude, size: area.size)
+                    .id(pane.id)
+            }
+        } else if pane.content == .preview || (pane.content == nil && session.previews[pane.id] != nil) {
             if let data = session.previews[pane.id] {
                 PanelImage(id: pane.id, data: data, label: pane.panelName).id(pane.id)
             } else {
@@ -485,12 +524,12 @@ private struct TerminalDetail: View {
             unavailable
         } else {
             GeometryReader { area in
-                ScrollView {
+                ScrollView(pane.content == nil ? [.vertical] : [.horizontal, .vertical]) {
                     let content = session.text(for: pane.id)
                     Text(content.isEmpty ? "Waiting for terminal…" : content)
                         .font(.system(area.size.width > 650 ? .body : .footnote, design: .monospaced)).lineSpacing(3).textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true).padding(16)
-                        .frame(maxWidth: .infinity, minHeight: area.size.height, alignment: .topLeading)
+                        .fixedSize(horizontal: pane.content != nil, vertical: true).padding(16)
+                        .frame(minWidth: area.size.width, minHeight: area.size.height, alignment: .topLeading)
                 }.defaultScrollAnchor(pane.content == nil ? .bottomLeading : .topLeading)
                     .scrollDismissesKeyboard(.interactively)
             }
@@ -551,6 +590,7 @@ private struct PanelInput: View {
                 }
             }.buttonStyle(.bordered).font(.subheadline.weight(.medium))
             HStack {
+                if pane.filesAllowed == true { MobileAttachment(session: session, id: pane.id) }
                 TextField(session.demonstrating ? "Try test, diff or help" : "Send to \(pane.panelName)", text: $line).focused($typing).submitLabel(.send)
                     .textInputAutocapitalization(.never).autocorrectionDisabled().onSubmit(submit)
                 Button(action: submit) { Image(systemName: "arrow.up.circle.fill").font(.title) }

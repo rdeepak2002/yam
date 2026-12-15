@@ -34,7 +34,7 @@ struct MachineLabel: View {
             Image(systemName: node.machine == "local" ? "laptopcomputer" : "network")
             Text(node.via.map { "Local → " + $0 } ?? (node.machine == "local" ? "Local" : node.machine))
                 .lineLimit(1).truncationMode(.middle)
-        }.font(.system(size: 11)).foregroundStyle(Ink.muted).layoutPriority(1)
+        }.font(Ink.font(11)).foregroundStyle(Ink.muted).layoutPriority(1)
     }
 }
 
@@ -130,7 +130,7 @@ struct Pane: View {
                 }
                 ToolButton("xmark", "Close Pane  ⌘W", size: 22) { workspace.close(node.id) }
             }
-            .font(.system(size: 12)).padding(.leading, 12).padding(.trailing, 5)
+            .font(Ink.font(12)).padding(.leading, 12).padding(.trailing, 5)
             .frame(height: 30).background(selected ? Ink.hover.opacity(0.5) : Ink.base)
             .overlay(alignment: .leading) { if selected { Ink.blue.frame(width: 2).padding(.vertical, 6) } }
             .contentShape(Rectangle()).onTapGesture { workspace.focus(node.id) }

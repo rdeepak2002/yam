@@ -62,6 +62,7 @@ cp "target/$mode/yam" "$app/Helpers/yam"
 cp docs/migrate-herdr.md mac/terminal.conf runtime/editor.lua "$app/Resources/"
 theme=$(bash scripts/theme.sh)
 cp "$theme" "$app/Resources/whisker-quest.yam"
+cp assets/fonts/{Galmuri9.ttf,LICENSE-Galmuri-OFL.txt} "$app/Resources/"
 cp runtime/AGENTS.md runtime/theme_host.py runtime/theme_language.py "$app/Resources/"
 cp -R "$ghostty"/zig-out/share/{terminfo,ghostty} "$app/Resources/"
 cp "$ghostty/LICENSE" "$app/Resources/Ghostty-LICENSE"

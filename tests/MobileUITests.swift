@@ -38,11 +38,43 @@ final class MobileUITests: XCTestCase {
         XCTAssertLessThanOrEqual(text.frame.maxY, sheet.frame.maxY)
         done.tap()
 
+        // The preview is beside the terminal. Send to the selected agent and
+        // wait for the host's acknowledgement before testing a reconnect.
+        let draft = app.textFields["Send to Claude Code"]
+        XCTAssertTrue(draft.waitForExistence(timeout: 5))
+        draft.tap()
+        draft.typeText("Make the beams hot pink.")
+        let send = app.buttons["Send and press Return"]
+        send.tap()
+        let cleared = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            send.exists && !send.isEnabled && (draft.value as? String) != "Make the beams hot pink."
+        }, object: send)
+        XCTAssertEqual(XCTWaiter.wait(for: [cleared], timeout: 10), .completed)
+
         // The pairing file is consumed on the first launch. The second
         // connection must come from the device keychain.
         app.terminate()
         app.launch()
         XCTAssertTrue(browser.waitForExistence(timeout: 15))
+        let transcript = app.textViews["terminal.transcript"]
+        XCTAssertTrue(transcript.waitForExistence(timeout: 15))
+        let received = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            (transcript.value as? String)?.contains("All checks passed") == true
+        }, object: transcript)
+        XCTAssertEqual(XCTWaiter.wait(for: [received], timeout: 12), .completed)
+        let lines = try XCTUnwrap(transcript.value as? String)
+        XCTAssertFalse(lines.contains("\u{1b}"))
+        XCTAssertFalse(lines.contains(String(repeating: "─", count: 160)))
+        XCTAssertTrue(lines.contains("tests and updated"))
+        XCTAssertTrue(app.buttons["Attach photo or file"].exists)
+        let rendered = XCTAttachment(screenshot: app.screenshot())
+        rendered.name = "Native Claude output"
+        rendered.lifetime = .keepAlways
+        add(rendered)
+        transcript.swipeDown()
+        app.buttons["New panel"].tap()
+        XCTAssertTrue(app.buttons["Open Terminal"].waitForExistence(timeout: 5))
+        app.buttons["Cancel"].tap()
         app.buttons["Settings and help"].tap()
         app.buttons["Unpair Mac…"].tap()
         app.buttons["Unpair and Reset App"].tap()

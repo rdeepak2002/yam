@@ -100,7 +100,8 @@ final class WindowInput {
             latest = event
             if initialMotion == nil {
                 initialMotion = Task { [weak self] in
-                    do { try await Task.sleep(for: .milliseconds(32)) } catch { return }
+                    do { // Limit the initial burst to one 120 Hz input interval.
+                    try await Task.sleep(for: .milliseconds(8)) } catch { return }
                     self?.flush(to: source, frame: frame)
                 }
             }

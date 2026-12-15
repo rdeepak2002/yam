@@ -70,11 +70,11 @@ struct ActivityList: View {
         case .idle: Ink.muted
         }
         let message = item.pane.message
+        let badge = workspace.themeRunner.scene?.badges[item.id]
         return Button { workspace.focus(item.id) } label: {
             HStack(spacing: 7) {
-                if let badge = workspace.themeRunner.scene?.badges[item.id] {
-                    badge.0.resizable().scaledToFill().frame(width: 26, height: 26)
-                        .clipped().help(badge.1).accessibilityLabel(badge.1)
+                if let badge {
+                    ThemePortrait(badge: badge, runner: workspace.themeRunner, size: 42)
                 } else {
                     Circle().fill(color).frame(width: 7, height: 7)
                 }
@@ -82,12 +82,13 @@ struct ActivityList: View {
                     HStack(spacing: 4) {
                         Text(item.name).fontWeight(.medium).truncationMode(.middle)
                         Spacer(minLength: 0)
-                        Text(item.status.rawValue).font(.caption).foregroundStyle(color).fixedSize()
+                        Text(item.status.rawValue).font(Ink.captionFont).foregroundStyle(color).fixedSize()
                     }
+                    if let badge { Text(badge.title).font(Ink.captionFont).foregroundStyle(Ink.accent) }
                     Text(message.isEmpty || item.status == .done ? item.location : message)
-                        .font(.caption).foregroundStyle(Ink.muted).truncationMode(.middle)
+                        .font(Ink.captionFont).foregroundStyle(Ink.muted).truncationMode(.middle)
                 }.lineLimit(1)
-            }.padding(.horizontal, 7).frame(height: 48)
+            }.padding(.horizontal, 7).frame(height: badge == nil ? 48 : 60)
                 .background(item.id == state.pane.id ? Ink.selected : .clear, in: RoundedRectangle(cornerRadius: 5))
                 .contentShape(Rectangle())
         }.buttonStyle(.plain)

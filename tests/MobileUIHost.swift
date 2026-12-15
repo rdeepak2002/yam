@@ -20,6 +20,7 @@ struct MobileUIHost {
 
     static func main() async throws {
         let path = URL(fileURLWithPath: CommandLine.arguments[1])
+        let receipt = URL(fileURLWithPath: CommandLine.arguments[2])
         let images = try ["terminal": frame(.orange), "web": frame(.blue)]
         // Start at row 100. The initial list alone exceeds the wire limit.
         let title = String(repeating: "Background task ", count: 180)
@@ -30,6 +31,7 @@ struct MobileUIHost {
         let message = (1...40).map {
             "Check \($0) of 40. Verify both peaks before changing the limiter threshold.\n"
         }.joined() + "End of review"
+        var native = false
         let panes = background + [
             SharedPane(id: "terminal", space: "Studio", name: "✳\u{fe0f} Claude Code",
                        machine: "local", phase: "ready", agent: "Claude Code", alert: message,
@@ -39,7 +41,31 @@ struct MobileUIHost {
         ]
         let server = MobileServer()
         server.start(address: "127.0.0.1") { request in
-            var reply = MobileReply(panes: panes, pane: request.pane)
+            var rows = panes
+            if native {
+                rows[99].scrollback = true
+                rows[99].filesAllowed = true
+                rows[99].panelKinds = [.shell, .browser, .editor]
+                rows[99].closeAllowed = true
+            }
+            var reply = MobileReply(panes: rows, pane: request.pane)
+            if native && request.pane == "terminal" && request.renderTerminal == false {
+                let history = (1...65).map { "  Build step \($0)\n" }.joined()
+                let line = String(repeating: "─", count: 162)
+                reply.output = history + "\u{1b}[38;2;210;97;50m✳ Claude Code\u{1b}[0m\n" +
+                    "❯ Make the beams hot pink.\n\n● The new ship is ready. I checked the collision tests and\n  updated the beam color in the browser.\n" +
+                    "\u{1b}[32m✓ All checks passed\u{1b}[0m\n\(line)\n❯\n\(line)\n\n\n"
+                return reply
+            }
+            if request.action == .submit, let target = request.pane, let text = request.text {
+                do {
+                    let record = Data("\(target)\n\(text)\n".utf8)
+                    try record.write(to: receipt, options: .atomic)
+                    native = true
+                } catch {
+                    reply.error = "Couldn't record the test message."
+                }
+            }
             if let id = request.pane { reply.setPreview(images[id], for: request) }
             return reply
         }

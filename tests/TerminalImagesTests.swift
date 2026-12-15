@@ -15,6 +15,14 @@ struct TerminalImagesTests {
         precondition(copied.count == 1)
         let (metadata, png) = try TerminalImages.prepare(copied[0], limit: 8192)
         precondition(metadata.ext == "png" && png.starts(with: [137, 80, 78, 71]))
+        let (document, _) = try TerminalImages.prepare(.document(png, "swift"), limit: 8192)
+        precondition(document.ext == "swift" && document.sha256 == metadata.sha256)
+        for invalid in ["../file", "x/y", "a;whoami", "png\n", "\\", ""] {
+            do {
+                _ = try TerminalImages.prepare(.document(png, invalid), limit: 8192)
+                fatalError("accepted an unsafe extension")
+            } catch TerminalImages.Issue.format {}
+        }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).png")
         try png.write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }

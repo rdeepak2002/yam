@@ -60,6 +60,7 @@ private struct MobileRoot: View {
 }
 
 enum Guide {
+    static let tailscale = URL(string: "https://apps.apple.com/app/id1470499037")!
     static let home = URL(string: "https://rdeepak2002.github.io/yam/")!
     static let setup = URL(string: "https://rdeepak2002.github.io/yam/mobile.html#mobile-setup")!
     static let privacy = URL(string: "https://rdeepak2002.github.io/yam/mobile.html#mobile-privacy")!
@@ -123,9 +124,13 @@ struct PairDevice: View {
             Link("Get YAM for Mac ↗", destination: Guide.home)
             Divider()
             VStack(alignment: .leading, spacing: 12) {
-                Text("1. Connect both devices to the same Wi-Fi or Tailscale network.")
-                Text("2. Open YAM → Settings → Mobile on your Mac. Check the network, shared panels and input access.")
-                Text("3. Choose Start Sharing, then Show Pairing Code. Scan it or paste it here.")
+                Label("On the same Wi-Fi", systemImage: "wifi").bold()
+                Text("Choose Local network on your Mac. No VPN is needed.")
+                Label("Away from home", systemImage: "network").bold()
+                Text("Install Tailscale on both this device and the Mac. Allow the VPN, sign in to the same tailnet and turn Tailscale on before scanning a Tailscale code.")
+                Link("Get Tailscale for iOS ↗", destination: Guide.tailscale).buttonStyle(.bordered)
+                Divider()
+                Text("In YAM on your Mac, open Settings → Mobile. Choose the network and access, then Start Sharing → Show Pairing Code. Keep the Mac awake with YAM open.")
             }.font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
         }.frame(maxWidth: .infinity)
     }

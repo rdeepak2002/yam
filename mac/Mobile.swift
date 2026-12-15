@@ -21,6 +21,21 @@ final class MobileSharing {
     var network = SharingNetwork.available().first ?? .simulator
     @ObservationIgnored var reviewText = [String: String]()
     private var typing = Set<String>()
+    @ObservationIgnored private var history = [String: ProjectService]()
+    @ObservationIgnored private var historyExpiry = [String: Task<Void, Never>]()
+
+    private func historyWorker(_ node: Node) -> ProjectService {
+        let key = ProjectKey(node), id = node.id
+        let worker = history[id].flatMap { $0.key == key ? $0 : nil } ?? ProjectService(key)
+        history[id] = worker
+        historyExpiry[id]?.cancel()
+        historyExpiry[id] = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(6)) } catch { return }
+            self?.history[id] = nil
+            self?.historyExpiry[id] = nil
+        }
+        return worker
+    }
 
     func retain(_ ids: Set<String>) {
         access.retain(ids)
@@ -29,6 +44,9 @@ final class MobileSharing {
 
     func stop() {
         server.stop()
+        historyExpiry.values.forEach { $0.cancel() }
+        historyExpiry.removeAll()
+        history.removeAll()
     }
 
     func start(_ address: String, workspace: Workspace) {
@@ -49,7 +67,10 @@ final class MobileSharing {
     private func answer(_ request: MobileRequest, _ workspace: Workspace) async -> MobileReply {
         let panes = (workspace.state?.spaces ?? []).flatMap { space in
             space.tabs.flatMap { $0.root.leaves }.compactMap { node -> SharedPane? in
-                guard access.contains(node.id), node.shareable else { return nil }
+                let placeholder = node.type == "selector" && access.allowInput && access.all && request.nativeText == true
+                guard access.contains(node.id), node.shareable || placeholder else { return nil }
+                let kinds = access.allowInput && access.all ? workspace.panelOptions(for: node.machine)
+                    .compactMap { PanelKind(rawValue: $0.rawValue) } : nil
                 let phase = node.isTerminal ? (workspace.connections[node.id]?.phase ?? "connecting") : "ready"
                 return SharedPane(id: node.id, space: space.name, name: node.display,
                     machine: node.machine, phase: phase == "controls" ? "Reconnecting agent controls" : phase,
@@ -59,7 +80,10 @@ final class MobileSharing {
                     focusAllowed: access.allowInput,
                     activity: workspace.agents[node.id] == nil ? nil :
                         AgentActivity(message: node.message, category: workspace.agentTasks[node.id]).rawValue,
-                    extendedKeys: node.isTerminal)
+                    extendedKeys: node.isTerminal, panelKinds: kinds,
+                    closeAllowed: access.allowInput && !placeholder,
+                    filesAllowed: node.isTerminal && access.allowInput,
+                    scrollback: node.isTerminal, placeholder: placeholder)
             }
         }
         let theme = ThemeStore.shared
@@ -72,6 +96,66 @@ final class MobileSharing {
             return result
         }
         result.pane = id
+        if request.action == .open || request.action == .close {
+            guard let node = workspace.state?.panes.first(where: { $0.id == id }),
+                  access.allowInput, !typing.contains(id) else {
+                result.error = "Panel controls are unavailable."
+                return result
+            }
+            if request.action == .close {
+                guard pane.closeAllowed == true, workspace.editors[id]?.saving != true,
+                      workspace.editors[id]?.dirty != true else {
+                    result.error = "Finish saving or close this panel on the Mac."
+                    return result
+                }
+                if workspace.settings.confirmClose == true {
+                    result.error = "Your Mac requires confirmation. Close this panel there."
+                    return result
+                }
+                workspace.close(id)
+                return result
+            }
+            guard let kind = request.kind, pane.panelKinds?.contains(kind) == true, access.all else {
+                result.error = "Allow input and share all panels to open a panel from mobile."
+                return result
+            }
+            var args = [kind.rawValue]
+            let value = (request.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard value.utf8.count <= 4096, value.rangeOfCharacter(from: .controlCharacters) == nil else {
+                result.error = "Check the address or file name."
+                return result
+            }
+            if kind == .browser && !value.isEmpty {
+                guard let url = URL(string: value), ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+                      url.host != nil, url.user == nil, url.password == nil else {
+                    result.error = "Enter a web address beginning with https:// or http://."
+                    return result
+                }
+                args += ["--value", url.absoluteString]
+            }
+            if kind == .editor && !value.isEmpty {
+                guard !value.hasPrefix("/"), !value.hasPrefix("~"), !value.split(separator: "/").contains("..") else {
+                    result.error = "Enter a file path within this project."
+                    return result
+                }
+                args += ["--value", value]
+            }
+            let before = Set(workspace.state?.panes.map(\.id) ?? [])
+            let operation = node.type == "selector" ? "choose" : (request.placement ?? .tab).rawValue
+            workspace.create(operation, args, from: id)
+            for _ in 0..<25 {
+                try? await Task.sleep(for: .milliseconds(20))
+                guard access.all, access.allowInput, !Task.isCancelled else { break }
+                if let next = workspace.state?.pane, next.shareable,
+                   !before.contains(next.id) || (operation == "choose" && next.id == id) {
+                    result.opened = next.id
+                    break
+                }
+            }
+            if result.opened == nil { result.error = "Check the Mac to see whether the panel opened." }
+            return result
+        }
+        if pane.placeholder == true { return result }
         if request.action == .focus && pane.canFocus { workspace.focus(id) }
         if let content = pane.content {
             guard request.action == .refresh || (request.action == .focus && pane.canFocus) else {
@@ -97,6 +181,15 @@ final class MobileSharing {
             return result
         }
         guard let view = workspace.views[id] as? TerminalView else { return result }
+        if request.action == .refresh && request.nativeText == true && request.renderTerminal != true,
+           let node = workspace.state?.panes.first(where: { $0.id == id && $0.isTerminal }) {
+            let session = server.invitation?.secret
+            let lines = try? await historyWorker(node).request("scrollback").text
+            guard session != nil, session == server.invitation?.secret, access.contains(id),
+                  workspace.views[id] === view else { return MobileReply() }
+            result.output = lines ?? view.visibleText()
+            return result
+        }
         if request.action == .refresh && request.renderTerminal == true {
             let session = server.invitation?.secret
             let frame = await MobilePreview.jpeg(from: view)
@@ -114,7 +207,29 @@ final class MobileSharing {
             return result
         }
         switch request.action {
-        case .refresh, .focus: break
+        case .refresh, .focus, .open, .close: break
+        case .attach:
+            guard let file = request.file, let data = file.bytes, data.count == file.size,
+                  (1...MobileFile.limit).contains(file.size), pane.filesAllowed == true else {
+                result.error = "Select a file up to 8 MB."
+                return result
+            }
+            typing.insert(id)
+            defer { typing.remove(id) }
+            let session = server.invitation?.secret, start = workspace.connections[id]?.started
+            let executable = Paths.executable
+            do {
+                let paths = try await Task.detached {
+                    let item: TerminalImages.Source = file.ext == "image" ? .bytes(data) : .document(data, file.ext)
+                    return try TerminalImages.deliver([item], executable: executable, pane: id, host: pane.machine)
+                }.value
+                guard session != nil, session == server.invitation?.secret, access.allowInput, access.contains(id),
+                      workspace.connections[id]?.started == start, workspace.connections[id]?.phase == "ready",
+                      workspace.views[id] === view, view.sendLine(paths + " ") else {
+                    result.error = "The terminal changed. The path wasn’t inserted."
+                    return result
+                }
+            } catch { result.error = "Couldn’t insert the file. Check the format and host connection." }
         case .key:
             guard let key = request.key else { result.error = "Choose a terminal key."; return result }
             view.sendKey(key)
@@ -184,12 +299,13 @@ struct MobilePreferences: View {
                 HStack {
                     if let invite = server.invitation {
                         let selected = networks.first { $0.address == invite.address }
-                        Text("\(server.paired) connected · \(selected?.label ?? invite.address)")
+                        Text("\(server.paired) connected · \(selected?.label ?? invite.address):\(String(invite.port))")
                     } else { Text("Starting…") }
                     Spacer()
                     Button("Stop Sharing", role: .destructive) { sharing.stop(); reveal = false }
                 }
                 if let invite = server.invitation {
+                    if invite.isVPN { vpnInstructions }
                     Button(reveal ? "Hide Pairing Code" : "Show Pairing Code") { reveal.toggle() }
                     if reveal {
                         HStack(spacing: 16) {
@@ -230,13 +346,18 @@ struct MobilePreferences: View {
                 }
                 HStack {
                     Text(installation.status)
-                    Link("Set up Tailscale", destination: URL(string: "https://tailscale.com/docs/install")!)
+                    Spacer()
+                    Link(destination: URL(string: "https://tailscale.com/docs/install")!) {
+                        Label("Set up Tailscale", systemImage: "arrow.up.right.square")
+                            .foregroundStyle(Ink.blue).padding(.horizontal, 4)
+                    }
+                    .buttonStyle(.bordered)
+                    .fixedSize()
                 }.font(.callout)
                 if sharing.network.kind == .tailnet {
-                    Text("Check that the address matches this Mac in Tailscale. Other VPNs can use this range. Connect both devices to the same tailnet and keep this Mac awake.")
-                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    vpnInstructions
                 } else {
-                    Text("For remote access, connect both devices to the same tailnet, refresh networks and select the address shown in Tailscale.")
+                    Text("For remote access, install and connect Tailscale on both your phone and Mac. Refresh this list and select the Mac’s Tailscale address.")
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 if let error = server.error { Text(error).foregroundStyle(.red) }
@@ -272,6 +393,11 @@ struct MobilePreferences: View {
                 }
             }
         }.padding(5).frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var vpnInstructions: some View {
+        Label("For Tailscale, install it on both the Mac and phone. Allow the VPN on the phone and connect both to the same tailnet. Verify the Mac’s address in Tailscale. For Wi-Fi only, choose Local network and scan its code.", systemImage: "network")
+            .font(.callout).fixedSize(horizontal: false, vertical: true)
     }
 
     private func stopIfEmpty() {

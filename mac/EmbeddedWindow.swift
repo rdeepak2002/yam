@@ -64,7 +64,7 @@ final class EmbeddedWindow: NSView {
         source = workspace.settings.browsers?[pane.id]?.source ?? pane.appSource
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.backgroundColor = NSColor(Ink.base).cgColor
+        updateTheme()
         layer?.masksToBounds = true
         display.videoGravity = .resizeAspect
         layer?.addSublayer(display)
@@ -559,6 +559,15 @@ final class EmbeddedWindow: NSView {
         }
     }
 
+    func updateTheme() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer?.backgroundColor = NSColor(Ink.base).cgColor
+        display.isOpaque = false
+        display.backgroundColor = NSColor(Ink.base).cgColor
+        CATransaction.commit()
+    }
+
     private func configuration(_ pixels: CGSize) -> SCStreamConfiguration {
         let config = SCStreamConfiguration()
         capturePixels = pixels
@@ -567,6 +576,8 @@ final class EmbeddedWindow: NSView {
         config.pixelFormat = kCVPixelFormatType_32BGRA
         config.minimumFrameInterval = CMTime(value: 1, timescale: 60)
         config.queueDepth = 3
+        config.shouldBeOpaque = false
+        config.backgroundColor = NSColor.clear.cgColor
         config.showsCursor = false
         config.ignoreShadowsSingleWindow = true
         return config
@@ -736,10 +747,13 @@ final class EmbeddedWindow: NSView {
         placement.focus(source)
         window.orderFrontRegardless()
         Task { [weak self, weak window] in
-            for _ in 0..<10 {
-                try? await Task.sleep(for: .milliseconds(15))
+            // focus() often completes synchronously. Don't hold an already
+            // focused app's mouse-down for another display refresh.
+            let deadline = ContinuousClock.now + .milliseconds(150)
+            while !owner.isActive || !placement.isMain {
+                if ContinuousClock.now >= deadline { break }
+                try? await Task.sleep(for: .milliseconds(5))
                 guard self?.generation == token else { return }
-                if owner.isActive && placement.isMain { break }
             }
             if owner.isActive { window?.orderFrontRegardless() }
             guard let self, self.generation == token else { return }

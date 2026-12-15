@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 enum TerminalImages {
     enum Source: Sendable {
         case file(URL)
+        case document(Data, String)
         case bytes(Data)
     }
     enum Issue: String, LocalizedError {
@@ -47,6 +48,12 @@ enum TerminalImages {
     static func prepare(_ source: Source, limit: Int) throws -> (Header, Data) {
         var bytes: Data
         switch source {
+        case .document(let data, let ext):
+            guard !data.isEmpty, data.count <= limit, (1...12).contains(ext.utf8.count),
+                  ext.utf8.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) })
+            else { throw Issue.format }
+            let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            return (Header(ext: ext, size: data.count, sha256: digest), data)
         case .bytes(let data): bytes = data
         case .file(let url):
             let access = url.startAccessingSecurityScopedResource()

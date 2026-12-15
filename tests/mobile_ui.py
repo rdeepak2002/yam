@@ -49,7 +49,9 @@ def exercise(device, build):
     container = Path(simctl("get_app_container", device, BUNDLE, "data"))
     payload = container / "tmp/test-pairing"
     payload.parent.mkdir(exist_ok=True)
-    server = subprocess.Popen([host, payload], cwd=ROOT)
+    # Xcode can move the simulator container when installing the test app.
+    receipt = build / "submission.txt"
+    server = subprocess.Popen([host, payload, receipt], cwd=ROOT)
     try:
         for _ in range(100):
             if payload.is_file():
@@ -68,7 +70,11 @@ def exercise(device, build):
         summary = json.loads(report.stdout)
         if summary.get("result") != "Passed" or not summary.get("passedTests"):
             raise RuntimeError("No passing mobile UI test in the Xcode results.")
-        print("Shared panels, full alert, reconnect and reset passed on iPad Simulator.")
+        # Check the decrypted request itself, including the destination. A
+        # cleared draft alone doesn't prove it reached the correct terminal.
+        if receipt.read_text() != "terminal\nMake the beams hot pink.\n":
+            raise RuntimeError("Mac host did not receive the expected terminal submission.")
+        print("Panels, full alert, terminal submission, reconnect and reset passed on iPad Simulator.")
     finally:
         server.terminate()
         server.wait(timeout=5)

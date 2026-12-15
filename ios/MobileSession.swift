@@ -100,6 +100,12 @@ struct KeychainPairing: PairingStore {
 final class MobileSession {
     private let credentials: any PairingStore
     private var pairing: Pairing?
+    var usesVPN: Bool { pairing?.isVPN == true }
+    var destination: String {
+        guard let pairing else { return "" }
+        let route = pairing.isVPN ? "Tailscale / VPN" : pairing.address == "127.0.0.1" ? "Simulator" : "Local network"
+        return "\(route) · \(pairing.address):\(pairing.port)"
+    }
     private(set) var retryIn: Int?
     private(set) var connectionHint = ""
     private(set) var attempt = 0
@@ -117,7 +123,7 @@ final class MobileSession {
     private(set) var selected: String?
     private(set) var companion: String?
     private var output = [String: String]()
-    var renderTerminal = true {
+    var renderTerminal = false {
         didSet { if renderTerminal != oldValue { refreshDelay?.cancel() } }
     }
     private(set) var previews = [String: Data]()
@@ -248,15 +254,23 @@ final class MobileSession {
 
     @discardableResult
     func send(_ action: MobileRequest.Action, to id: String, text: String? = nil, key: TerminalKey? = nil,
+              kind: PanelKind? = nil, placement: PanelPlacement? = nil, file: MobileFile? = nil,
               onAccepted: (@MainActor () -> Void)? = nil) -> Bool {
-        guard connected, !sending, selected == id, panes.contains(where: { $0.id == id && (action == .focus ? $0.canFocus : $0.input) }) else { return false }
+        guard connected, !sending, selected == id, let pane = panes.first(where: { $0.id == id }) else { return false }
+        switch action {
+        case .open: guard let kind, pane.panelKinds?.contains(kind) == true else { return false }
+        case .close: guard pane.closeAllowed == true else { return false }
+        case .attach: guard pane.filesAllowed == true, pane.input, file != nil else { return false }
+        case .focus: guard pane.canFocus else { return false }
+        default: guard pane.input else { return false }
+        }
         if demonstrating {
             demo?.apply(action, to: id, text: text)
             panes = demo?.panes ?? []
             onAccepted?()
             return true
         }
-        pending = MobileRequest(action: action, pane: id, text: text, key: key)
+        pending = MobileRequest(action: action, pane: id, text: text, key: key, kind: kind, placement: placement, nativeText: true, file: file)
         accepted = onAccepted
         sending = true
         refreshDelay?.cancel()
@@ -275,7 +289,7 @@ final class MobileSession {
                 attempt += 1
                 retryIn = nil
                 link = current
-                status = "Connecting to Mac…"
+                if connectionHint.isEmpty { status = usesVPN ? "Connecting over VPN…" : "Connecting to Mac…" }
                 do {
                     try await current.start()
                     try Task.checkCancellation()
@@ -297,8 +311,12 @@ final class MobileSession {
                     sending = false
                     pending = nil
                     accepted = nil
-                    status = "Mac unavailable"
-                    connectionHint = Self.hint(for: error)
+                    switch error {
+                    case NWError.tls, LinkError.authentication: status = "Scan a new pairing code"
+                    case NWError.posix(.ECONNREFUSED): status = "Check Mac sharing"
+                    default: status = usesVPN ? "Check your VPN connection" : "Mac unavailable"
+                    }
+                    connectionHint = Self.hint(for: error, vpn: pairing.isVPN)
                     for remaining in (1...delay).reversed() {
                         retryIn = remaining
                         do { try await Task.sleep(for: .seconds(1)) } catch { return }
@@ -309,33 +327,34 @@ final class MobileSession {
         }
     }
 
-    private static func hint(for error: Error) -> String {
+    static func hint(for error: Error, vpn: Bool) -> String {
         switch error {
         case NWError.posix(.ECONNREFUSED):
-            "The Mac refused the connection. Check that sharing is still on."
+            "This port refused the connection. Check the address and port in YAM → Settings → Mobile. If sharing restarted, scan the new code."
         case NWError.tls, LinkError.authentication:
-            "The Mac couldn’t verify this pairing. Check the current code."
-        case NWError.posix(.ENETDOWN), NWError.posix(.ENETUNREACH), NWError.posix(.EHOSTUNREACH):
-            "Check Wi-Fi or Tailscale and allow Local Network access for YAM Mobile in Settings."
+            "The pairing code was rejected. Scan the current code from YAM → Settings → Mobile."
         default:
-            "Wake the Mac and check that both devices are on the same Wi-Fi or Tailscale network."
+            vpn ? "No reply over the VPN. Check that this device and your Mac appear online in Tailscale."
+                : "Connect both devices to the same Wi-Fi. Allow Local Network access for YAM Mobile in Settings."
         }
     }
 
     private func listen(_ current: MobileLink) async throws {
         var last: String?
+        var opened: String?
         while !Task.isCancelled {
             let focus = selected
             let second = companion
             let refresh = (last == focus ? second : nil) ?? focus
+            let oldMac = panes.first(where: { $0.id == refresh })?.scrollback != true
             let request = pending ?? MobileRequest(action: .refresh, pane: refresh,
-                                                   renderTerminal: renderTerminal,
-                                                   knownPreview: refresh.flatMap { digests[$0] })
+                                                   renderTerminal: renderTerminal || oldMac,
+                                                   knownPreview: refresh.flatMap { digests[$0] }, nativeText: true)
             last = request.pane
             pending = nil
             let timeout = current.deadline()
             defer { timeout.cancel() }
-            try await current.send(request)
+            try await current.sendRequest(request)
             let answer = try await current.receive(MobileReply.self)
             try Task.checkCancellation()
             if !connected {
@@ -347,6 +366,11 @@ final class MobileSession {
             let next = answer.appearance ?? .initial
             if appearance != next { appearance = next }
             if panes != answer.panes { panes = answer.panes }
+            if let id = answer.opened { opened = id }
+            if let id = opened, panes.contains(where: { $0.id == id }) {
+                select(id)
+                opened = nil
+            }
             if let selected, !panes.contains(where: { $0.id == selected }) {
                 self.selected = nil
                 output.removeAll()
@@ -380,8 +404,8 @@ final class MobileSession {
             // Sleep once between frames. Input and view changes interrupt
             // this delay, even when the Mac has no panels open.
             guard pending == nil, focus == selected, second == companion,
-                  renderTerminal == request.renderTerminal else { continue }
-            let interval = selected == nil ? 1600 : companion == nil ? 800 : 400
+                  (renderTerminal || oldMac) == request.renderTerminal else { continue }
+            let interval = selected == nil ? 1600 : companion == nil ? 500 : 300
             let delay = Task<Void, Never> { try? await Task.sleep(for: .milliseconds(interval)) }
             refreshDelay = delay
             await delay.value

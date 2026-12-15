@@ -102,7 +102,8 @@ private extension SharedPane {
         return Self(id: id, space: clip(space), name: clip(name), machine: clip(machine), phase: phase,
                     agent: agent, alert: alert.map { clip($0, limit: alertLimit) }, input: input, spaceID: spaceID,
                     symbol: symbol, content: content, focusAllowed: focusAllowed,
-                    activity: activity, extendedKeys: extendedKeys)
+                    activity: activity, extendedKeys: extendedKeys, panelKinds: panelKinds,
+                    closeAllowed: closeAllowed, filesAllowed: filesAllowed, scrollback: scrollback, placeholder: placeholder)
     }
 }
 
@@ -241,7 +242,7 @@ final class MobileServer {
             while clients[id] != nil {
                 let timeout = link.deadline()
                 defer { timeout.cancel() }
-                let request = try await link.receive(MobileRequest.self)
+                let request = try await link.receiveRequest()
                 guard clients[id] != nil else { return }
                 let response = await reply(request)
                 guard clients[id] != nil else { return }

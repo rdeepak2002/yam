@@ -55,7 +55,7 @@ struct DemoWorkspace {
             return
         case .enter: command = id == Self.review && choice == 1 ? "diff" : "test"
         case .submit: command = text?.lowercased().trimmingCharacters(in: .whitespaces) ?? ""
-        case .key, .paste, .focus, .refresh: return
+        case .key, .paste, .focus, .refresh, .open, .close, .attach: return
         }
         switch command {
         case "test", "cargo test", "pytest":

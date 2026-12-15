@@ -1,4 +1,5 @@
 import SwiftUI
+import CoreText
 
 enum Appearance: String, CaseIterable, Codable {
     case system = "System"
@@ -50,10 +51,19 @@ final class ThemeStore {
     private(set) var font: String?
     private(set) var monospace: String?
 
+    // Keep the bundled OFL face local to YAM. Scripts select a name, never
+    // supply executable font data or cause system-wide installation.
+    private static let registerPixelFace: Void = {
+        if let url = Bundle.main.url(forResource: "Galmuri9", withExtension: "ttf") {
+            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+        }
+    }()
+
     private static func installed(_ name: String?, fixed: Bool = false) -> String? {
+        if name == "Galmuri9" { _ = registerPixelFace }
         guard let name, name.range(of: #"\A[A-Za-z0-9 ._-]{1,72}\z"#, options: .regularExpression) != nil,
               let font = NSFont(name: name, size: 13), !fixed || font.isFixedPitch else { return nil }
-        return name
+        return font.fontName
     }
     private(set) var palette = Palette.builtIn(.intellij, dark: true)
 
@@ -75,6 +85,7 @@ final class ThemeStore {
         monospace = code
         palette = next
         workspace.window?.backgroundColor = NSColor(Ink.chrome)
+        for case let panel as EmbeddedWindow in workspace.views.values { panel.updateTheme() }
         if workspace.state != nil { TerminalEngine.shared.reload() }
         for model in workspace.editors.values {
             model.editor?.updateTheme()

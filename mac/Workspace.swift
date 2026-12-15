@@ -253,7 +253,7 @@ final class Workspace: ObservableObject {
         // reach the theme process, never the contents of a terminal.
         var next = [String: String]()
         for id in agents.keys {
-            if let text = (views[id] as? TerminalView)?.visibleText() {
+            if let text = (views[id] as? TerminalView)?.visibleText(live: true) {
                 next[id] = AgentActivity.category(text)
             }
         }
@@ -329,6 +329,8 @@ final class Workspace: ObservableObject {
     @Published var collapsed = Set<String>() { didSet { scheduleLayoutSave() } }
     @Published var zoom: String? { didSet { scheduleLayoutSave() } }
     @Published var installedAgents = ["local": AgentDiscovery.local()]
+    let dropRegions = NSMapTable<NSString, NSView>.strongToWeakObjects()
+    @Published var receivingWindow = false
     @Published var selectorChoices = [String: PanelOption]()
     var chooserTarget: String?
     @Published var chooser: String? { didSet { if chooser == nil { chooserTarget = nil } } }

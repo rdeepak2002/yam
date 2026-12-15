@@ -10,6 +10,11 @@ struct Pairing: Sendable {
     let port: UInt16
     let secret: Data
 
+    var isVPN: Bool {
+        guard let ip = IPv4Address(address)?.rawValue else { return false }
+        return ip[0] == 100 && (64...127).contains(ip[1])
+    }
+
     static func newSecret() -> Data {
         SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }
     }
@@ -59,6 +64,22 @@ struct Pairing: Sendable {
     }
 }
 
+enum PanelKind: String, Codable, CaseIterable, Sendable {
+    case shell, browser, editor, review, claude, codex, pi
+}
+
+enum PanelPlacement: String, Codable, CaseIterable, Sendable {
+    case tab, split, down
+}
+
+struct MobileFile: Codable, Sendable {
+    static let limit = 8 * 1024 * 1024
+    static let chunk = 128 * 1024
+    let ext: String
+    let size: Int
+    var bytes: Data?
+}
+
 struct SharedPane: Codable, Identifiable, Sendable, Equatable {
     let id, space, name, machine, phase: String
     let agent, alert: String?
@@ -71,6 +92,11 @@ struct SharedPane: Codable, Identifiable, Sendable, Equatable {
     var focusAllowed: Bool?
     var activity: String?
     var extendedKeys: Bool?
+    var panelKinds: [PanelKind]?
+    var closeAllowed: Bool?
+    var filesAllowed: Bool?
+    var scrollback: Bool?
+    var placeholder: Bool?
     var canFocus: Bool { focusAllowed ?? input }
     var group: String { spaceID ?? space }
 }
@@ -116,13 +142,17 @@ struct TerminalKey: Codable, Sendable, Equatable {
 }
 
 struct MobileRequest: Codable, Sendable {
-    enum Action: String, Codable { case refresh, focus, submit, enter, escape, up, down, key, paste }
+    enum Action: String, Codable { case refresh, focus, submit, enter, escape, up, down, key, paste, open, close, attach }
     let action: Action
     var pane: String?
     var text: String?
     var key: TerminalKey?
     var renderTerminal: Bool?
     var knownPreview: Data?
+    var kind: PanelKind?
+    var placement: PanelPlacement?
+    var nativeText: Bool?
+    var file: MobileFile?
 }
 
 struct MobileReply: Codable, Sendable {
@@ -134,6 +164,7 @@ struct MobileReply: Codable, Sendable {
     var preview: Data?
     var previewDigest: Data?
     var previewUnchanged: Bool?
+    var opened: String?
 
     // Older clients never send a digest and continue to receive full images.
     // Only reuse pixels for this exact pane and this authenticated refresh.
@@ -150,10 +181,11 @@ struct MobileReply: Codable, Sendable {
 }
 
 enum LinkError: LocalizedError {
-    case disconnected, invalid, authentication
+    case disconnected, invalid, authentication, timedOut
     var errorDescription: String? {
         switch self {
         case .disconnected: "The Mac disconnected."
+        case .timedOut: "The connection timed out."
         case .invalid: "The other device sent an invalid message."
         case .authentication: "Pairing failed. Scan the current code."
         }
@@ -169,33 +201,72 @@ final class MobileLink {
 
     init(_ connection: NWConnection) { self.connection = connection }
 
-    private var opening = false
+    private var opening: CheckedContinuation<Void, Error>?
 
-    func start() async throws {
-        opening = true
-        let watchdog = deadline()
+    private func finishOpening(_ result: Result<Void, Error>) {
+        let waiter = opening
+        opening = nil
+        waiter?.resume(with: result)
+    }
+
+    func start(timeout: Duration = .seconds(6)) async throws {
+        // A stalled VPN may never send a TCP or TLS failure. Complete the
+        // wait ourselves so Retry doesn't depend on a cancellation callback.
+        let watchdog = Task { [weak self] in
+            do { try await Task.sleep(for: timeout) } catch { return }
+            guard let self, self.opening != nil else { return }
+            self.finishOpening(.failure(LinkError.timedOut))
+            self.connection.forceCancel()
+        }
         defer { watchdog.cancel() }
-        try await withCheckedThrowingContinuation { (waiter: CheckedContinuation<Void, Error>) in
+        try await withCheckedThrowingContinuation { waiter in
+            opening = waiter
             connection.stateUpdateHandler = { [weak self] state in
                 Task { @MainActor in
-                    guard let self, self.opening else { return }
+                    guard let self, self.opening != nil else { return }
                     switch state {
                     case .ready:
-                        self.opening = false
-                        if Pairing.authenticated(self.connection) { waiter.resume() }
-                        else { waiter.resume(throwing: LinkError.authentication) }
+                        self.finishOpening(Pairing.authenticated(self.connection)
+                            ? .success(()) : .failure(LinkError.authentication))
                     case .failed(let error), .waiting(let error):
-                        self.opening = false
-                        waiter.resume(throwing: error)
+                        self.finishOpening(.failure(error))
                     case .cancelled:
-                        self.opening = false
-                        waiter.resume(throwing: LinkError.disconnected)
+                        self.finishOpening(.failure(LinkError.disconnected))
                     default: break
                     }
                 }
             }
             connection.start(queue: .main)
         }
+    }
+
+    // Only a negotiated attachment has extra frames. Bound each frame
+    // exactly like a regular reply and never accept partial file contents.
+    func sendRequest(_ request: MobileRequest) async throws {
+        guard let file = request.file else { return try await send(request) }
+        guard request.action == .attach, let data = file.bytes, data.count == file.size,
+              (1...MobileFile.limit).contains(file.size) else { throw LinkError.invalid }
+        var header = request
+        header.file?.bytes = nil
+        try await send(header)
+        for start in stride(from: 0, to: data.count, by: MobileFile.chunk) {
+            try await send(data.subdata(in: start..<min(data.count, start + MobileFile.chunk)))
+        }
+    }
+
+    func receiveRequest() async throws -> MobileRequest {
+        var request = try await receive(MobileRequest.self)
+        guard let file = request.file else { return request }
+        guard request.action == .attach, file.bytes == nil,
+              (1...MobileFile.limit).contains(file.size) else { throw LinkError.invalid }
+        var data = Data()
+        while data.count < file.size {
+            let chunk = try await receive(Data.self)
+            guard chunk.count == min(MobileFile.chunk, file.size - data.count) else { throw LinkError.invalid }
+            data.append(chunk)
+        }
+        request.file?.bytes = data
+        return request
     }
 
     func send<T: Encodable & Sendable>(_ value: T) async throws {
@@ -237,5 +308,8 @@ final class MobileLink {
         }
     }
 
-    func close() { connection.cancel() }
+    func close() {
+        finishOpening(.failure(LinkError.disconnected))
+        connection.cancel()
+    }
 }

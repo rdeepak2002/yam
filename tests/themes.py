@@ -41,6 +41,24 @@ with tempfile.TemporaryDirectory() as temp:
         assert render(process, space="two", spaceIndex=1) == scenes[1]  # older host
 
         active = [dict(id=str(i), tab="home", attention=False, activity="test") for i in range(12)]
+        locations = [dict(id=str(i), slot=i) for i in range(7)]
+        art = render(process, spaces=locations, agents=active[:2], sidebarAgents=active, turn=5)
+        assert art["placement"] == "panels" and art["font"] == "Galmuri9"
+        assert len({item["icon"]["frames"][0] for item in art["spaceBadges"]}) == 7
+        assert len(art["badges"]) == 12
+        assert len(set(art["badges"][0]["icon"]["frames"])) > 1
+        portraits = []
+        for task in ("working", "waiting", "done", "idle"):
+            agent = dict(active[0], activity=task)
+            updated = render(process, spaces=locations, agents=[agent])
+            portraits.append(tuple(updated["badges"][0]["icon"]["frames"]))
+        assert len(set(portraits)) == 4
+        bolt = next(item for item in art["layers"] if item["height"] == 16)
+        assert bolt["anchor"] < .2 and bolt["endAnchor"] > .8
+        assert bolt["endAnchor"] == art["layers"][1]["anchor"]
+        for width in (500, 1500):
+            assert width * bolt["anchor"] + bolt["x"] < width * bolt["endAnchor"] + bolt["endX"]
+        # Older hosts still receive a static, compatible theme.
         working = render(process, agents=active)
         assert len(working["badges"]) == 12 and working["badges"][0]["title"].endswith("strikes")
         assert sum(len(layer["frames"]) == 12 for layer in working["layers"]) == 1
@@ -70,7 +88,11 @@ with tempfile.TemporaryDirectory() as temp:
         beam = next(i for i in special["layers"] if i["height"] == 16)
         assert visible(beam) and len(set(beam["frames"])) > 2
         win = render(process, agents=active, turn=36)
-        assert win["layers"][1]["height"] == 29 and visible(win["layers"][1])
+        banner, chest = win["layers"][1:3]
+        assert visible(banner) and visible(chest)
+        assert banner["y"] >= abs(banner["bob"])
+        assert banner["y"] + banner["height"] + abs(banner["bob"]) + 2 <= chest["y"]
+        assert chest["y"] + chest["height"] <= win["height"]
         assert render(process, agents=active, turn=38) == working
         active[0]["attention"] = True
         waiting = render(process, agents=active[:1])

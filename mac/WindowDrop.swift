@@ -1,4 +1,14 @@
-import AppKit
+import SwiftUI
+
+// Track visible row bounds through scrolling, reordering and theme changes.
+struct SpaceDropRegion: NSViewRepresentable {
+    let workspace: Workspace
+    let id: String
+    func makeNSView(context: Context) -> NSView { NSView() }
+    func updateNSView(_ view: NSView, context: Context) {
+        workspace.dropRegions.setObject(view, forKey: id as NSString)
+    }
+}
 
 extension Workspace {
     func attachDroppedWindow(_ window: CGWindowID, pid: pid_t, target: String) {
@@ -7,14 +17,15 @@ extension Workspace {
                 guard let item = try await WindowSource.windows(visibleOnly: true).first(where: {
                     $0.window == window && $0.pid == pid
                 }) else { throw AttachError(reason: "The window is no longer available.") }
-                guard let self, let state, state.pane.id == target, self.window?.attachedSheet == nil else { return }
+                guard let self, let state, let destination = state.spaces.first(where: { $0.selected.selected.id == target }),
+                      self.window?.attachedSheet == nil else { return }
                 guard settings.access.windows, settings.access.chrome || item.bundle != Permission.chromeID else {
                     throw AttachError(reason: "Enable this app in Settings → Permissions before attaching it.")
                 }
                 if let existing = state.panes.first(where: { source(for: $0)?.window == window }) {
                     focus(existing.id)
                 } else {
-                    create(state.pane.type == "selector" ? "choose" : "split", ["window", "--value", item.encoded], from: target)
+                    create(destination.selected.selected.type == "selector" ? "choose" : "split", ["window", "--value", item.encoded], from: target)
                 }
                 self.window?.makeKeyAndOrderFront(nil)
                 NSApp.activate(ignoringOtherApps: true)
@@ -69,7 +80,7 @@ final class WindowDrop {
     private var drag: (pid: pid_t, id: CGWindowID, move: WindowMove, target: String)?
     private var badge: NSPanel?
     private var tracker: Timer?
-    private var armed = false
+    private var armed: String?
 
     func start(_ workspace: Workspace) {
         self.workspace = workspace
@@ -90,7 +101,8 @@ final class WindowDrop {
         badge?.orderOut(nil)
         badge = nil
         drag = nil
-        armed = false
+        armed = nil
+        if workspace?.receivingWindow == true { workspace?.receivingWindow = false }
     }
 
     private func handle(starting: Bool) {
@@ -128,17 +140,39 @@ final class WindowDrop {
         let releasing = NSEvent.pressedMouseButtons & 1 == 0
         defer { if releasing { reset() } }
         guard drag.target == target else { reset(); return }
-        guard host.frame.insetBy(dx: -40, dy: -40).contains(mouse) else {
+        guard host.frame.contains(mouse), drag.move.follows(point, current: windowFrame(drag.id, owner: drag.pid)),
+              let state = workspace.state else {
             badge?.orderOut(nil)
-            armed = false
+            armed = nil
+            if workspace.receivingWindow { workspace.receivingWindow = false }
             return
         }
-        guard drag.move.follows(point, current: windowFrame(drag.id, owner: drag.pid)) else { return }
-        let area = CGRect(x: host.frame.midX - 138, y: host.frame.maxY - 82, width: 276, height: 70)
+        if !workspace.receivingWindow { workspace.receivingWindow = true }
+
+        var hovered: (Space, CGRect)?
+        if workspace.sidebar != nil {
+            for space in state.spaces {
+                guard let view = workspace.dropRegions.object(forKey: space.id as NSString), view.window === host,
+                      !view.isHiddenOrHasHiddenAncestor else { continue }
+                let rect = host.convertToScreen(view.convert(view.visibleRect, to: nil))
+                if rect.height >= 24 && rect.contains(mouse) { hovered = (space, rect); break }
+            }
+        }
+        // Keep a small in-canvas target for a collapsed sidebar. Ordinary
+        // moves over the editor or the title bar shouldn't attach windows.
+        if workspace.sidebar == nil {
+            hovered = (state.space, CGRect(x: host.frame.midX - 136, y: host.frame.midY - 23, width: 272, height: 46))
+        }
+        guard let (space, area) = hovered else {
+            badge?.orderOut(nil)
+            armed = nil
+            return
+        }
+        let destination = space.selected.selected.id
         let inside = area.contains(mouse)
         if releasing {
-            if inside && armed && badge?.isVisible == true {
-                workspace.attachDroppedWindow(drag.id, pid: drag.pid, target: target)
+            if inside && armed == destination && badge?.isVisible == true {
+                workspace.attachDroppedWindow(drag.id, pid: drag.pid, target: destination)
             }
             return
         }
@@ -149,20 +183,29 @@ final class WindowDrop {
             panel.ignoresMouseEvents = true
             panel.backgroundColor = .clear
             panel.isOpaque = false
-            let label = NSTextField(labelWithString: "Drop window here to attach")
-            label.font = .systemFont(ofSize: 15, weight: .semibold)
-            label.textColor = .white
+            let label = NSTextField(labelWithString: "")
+            label.font = .systemFont(ofSize: 13, weight: .semibold)
+            label.lineBreakMode = .byTruncatingMiddle
             label.alignment = .center
-            label.frame = NSRect(x: 0, y: 25, width: area.width, height: 20)
             panel.contentView?.wantsLayer = true
-            panel.contentView?.layer?.cornerRadius = 17
+            panel.contentView?.layer?.cornerRadius = 7
             panel.contentView?.addSubview(label)
             badge = panel
         }
-        if armed != inside || badge?.isVisible != true {
-            badge?.contentView?.layer?.backgroundColor = (inside ? NSColor.systemBlue : NSColor(white: 0.13, alpha: 0.94)).cgColor
-            badge?.orderFrontRegardless()
+        guard let badge, let view = badge.contentView, let label = view.subviews.first as? NSTextField else { return }
+        let next = inside ? destination : nil
+        if armed != next || !badge.isVisible || badge.frame != area {
+            badge.setFrame(area, display: false)
+            let color = NSColor(Ink.accent).usingColorSpace(.sRGB) ?? .systemBlue
+            let light = 0.2126 * color.redComponent + 0.7152 * color.greenComponent + 0.0722 * color.blueComponent > 0.58
+            view.layer?.backgroundColor = (inside ? color : NSColor(Ink.chrome)).cgColor
+            view.layer?.borderWidth = 2
+            view.layer?.borderColor = color.cgColor
+            label.textColor = inside ? (light ? .black : .white) : NSColor(Ink.text)
+            label.stringValue = "Drop into \(space.name)"
+            label.frame = NSRect(x: 7, y: (area.height - 17) / 2, width: area.width - 14, height: 17)
+            badge.orderFrontRegardless()
         }
-        armed = inside
+        armed = next
     }
 }

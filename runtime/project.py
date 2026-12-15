@@ -236,6 +236,24 @@ def diff(repo, item, extended=False, ignore=False):
 
 def handle(root, request):
     op = request["op"]
+    if op == "scrollback":
+        # -J rejoins soft wraps. -e retains terminal colors and attributes.
+        # Capture from the session owned by this worker, never a client ID.
+        tmux = ["tmux", "-L", "yam-" + os.environ["YAM_PANE"]]
+        result = subprocess.run([*tmux, "capture-pane", "-pJe", "-S", "-500", "-t", "main"],
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=2, check=True)
+        lines = result.stdout.rstrip(b" \n").split(b"\n")
+        out = []
+        left = 32 * 1024
+        for line in reversed(lines):
+            line = line.rstrip(b" ")
+            if len(line) + 1 > left:
+                if not out:
+                    out.append(line[-left:])
+                break
+            out.append(line)
+            left -= len(line) + 1
+        return dict(text=b"\n".join(reversed(out)).decode("utf-8", "replace"))
     if op == "agents":
         return dict(agents=[key for key in ("codex", "claude", "pi") if shutil.which(key)])
     if op in ("root", "changes", "patch"):

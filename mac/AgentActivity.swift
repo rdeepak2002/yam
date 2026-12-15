@@ -39,13 +39,20 @@ enum AgentActivity: String {
         ("write", ["editing", "writing", "patch"]), ("read", ["reading", "exploring"])
     ]
 
+    // Narrow Claude panes truncate the escape hint. Anchor on the live
+    // spinner and timer, excluding old “Worked for …” completion rows.
+    private static let spinner = try! NSRegularExpression(
+        pattern: #"(?m)^\s*[·✳✻✽✶✢✱∗✴*]\uFE0F?\s+\S[^\n]{0,74}(?:…|\.{3})\s*\(\s*(?:\d+[hms]\b|thinking\b|thought for\b)"#
+    )
+
     static func category(_ visible: String) -> String {
         let lines = visible.lowercased().split(separator: "\n").suffix(24)
         let tail = lines.suffix(10).joined(separator: "\n")
         if ["allow once", "enter to confirm", "yes, i trust", "do you want to proceed", "would you like to run the following command"].contains(where: tail.contains) {
             return "waiting"
         }
-        guard ["esc to interrupt", "esc to stop", "esc to cancel", "ctrl+c to interrupt"].contains(where: tail.contains)
+        let active = spinner.firstMatch(in: tail, range: NSRange(tail.startIndex..., in: tail)) != nil
+        guard active || ["esc to interrupt", "esc to stop", "esc to cancel", "ctrl+c to interrupt"].contains(where: tail.contains)
             else { return "idle" }
         for line in lines.reversed() {
             if let found = tasks.first(where: { $0.1.contains(where: line.contains) }) { return found.0 }

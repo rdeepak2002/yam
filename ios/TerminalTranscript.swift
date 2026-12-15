@@ -1,0 +1,173 @@
+import SwiftUI
+import UIKit
+
+// tmux provides logical lines and SGR, not a stream of trusted commands.
+// Render text locally and leave cursor positioning to the Mac's terminal.
+private struct TerminalStyle {
+    var fg: Int?, bg: Int?
+    var bold = false, dim = false, inverse = false, underline = false, italic = false, strike = false
+
+    mutating func apply(_ codes: [Int], palette: Palette) {
+        var i = 0
+        while i < codes.count {
+            let code = codes[i]
+            i += 1
+            switch code {
+            case 0: self = TerminalStyle()
+            case 1: bold = true
+            case 2: dim = true
+            case 3: italic = true
+            case 4: underline = true
+            case 7: inverse = true
+            case 9: strike = true
+            case 22: bold = false; dim = false
+            case 23: italic = false
+            case 24: underline = false
+            case 27: inverse = false
+            case 29: strike = false
+            case 30...37: fg = palette.ansi[code - 30]
+            case 39: fg = nil
+            case 40...47: bg = palette.ansi[code - 40]
+            case 49: bg = nil
+            case 90...97: fg = palette.ansi[code - 90 + 8]
+            case 100...107: bg = palette.ansi[code - 100 + 8]
+            case 38, 48:
+                guard i < codes.count else { return }
+                let rgb: Int
+                if codes[i] == 5, i + 1 < codes.count, (0...255).contains(codes[i + 1]) {
+                    let n = codes[i + 1]
+                    i += 2
+                    if n < 16 { rgb = palette.ansi[n] }
+                    else if n >= 232 { rgb = (8 + (n - 232) * 10) * 0x010101 }
+                    else {
+                        let v = n - 16, ramp = [0, 95, 135, 175, 215, 255]
+                        rgb = ramp[v / 36] << 16 | ramp[(v / 6) % 6] << 8 | ramp[v % 6]
+                    }
+                } else if codes[i] == 2, i + 3 < codes.count, codes[(i+1)...(i+3)].allSatisfy({ (0...255).contains($0) }) {
+                    rgb = codes[i+1] << 16 | codes[i+2] << 8 | codes[i+3]
+                    i += 4
+                } else { return }
+                if code == 38 { fg = rgb } else { bg = rgb }
+            default: break
+            }
+        }
+    }
+
+    @MainActor func attributes(_ palette: Palette, size: CGFloat) -> [NSAttributedString.Key: Any] {
+        func color(_ rgb: Int) -> UIColor { UIColor(Color(hex: rgb)) }
+        var font = UIFont.monospacedSystemFont(ofSize: size, weight: bold ? .bold : .regular)
+        if italic, let descriptor = font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(.traitItalic)) {
+            font = UIFont(descriptor: descriptor, size: size)
+        }
+        var attrs: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: color(inverse ? bg ?? palette.base : fg ?? palette.text).withAlphaComponent(dim ? 0.65 : 1)
+        ]
+        if inverse || bg != nil { attrs[.backgroundColor] = color(inverse ? fg ?? palette.text : bg ?? palette.base) }
+        if underline { attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+        if strike { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+        return attrs
+    }
+}
+
+struct TerminalTranscript: UIViewRepresentable {
+    let text: String
+    let palette: Palette
+    let claude: Bool
+    let size: CGSize
+
+    final class Coordinator {
+        var last: String?
+        var palette: Palette?
+        var width: Int?
+        var fontSize: CGFloat?
+        var claude = false
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UITextView {
+        let view = UITextView(usingTextLayoutManager: false)
+        view.isEditable = false
+        view.isSelectable = true
+        view.alwaysBounceVertical = true
+        view.backgroundColor = .clear
+        view.keyboardDismissMode = .interactive
+        view.textContainerInset = UIEdgeInsets(top: 12, left: 11, bottom: 14, right: 11)
+        view.textContainer.lineFragmentPadding = 0
+        view.accessibilityIdentifier = "terminal.transcript"
+        return view
+    }
+
+    func updateUIView(_ view: UITextView, context: Context) {
+        let cache = context.coordinator
+        guard self.size.width > 26 && self.size.height > 0 else { return }
+        let size = UIFontMetrics(forTextStyle: .footnote).scaledValue(for: self.size.width > 570 ? 15 : 13, compatibleWith: view.traitCollection)
+        let width = Int(self.size.width)
+        guard cache.last != text || cache.palette != palette || cache.width != width ||
+              cache.fontSize != size || cache.claude != claude else { return }
+        let bottom = max(0, view.contentSize.height - view.bounds.height)
+        let offset = view.contentOffset
+        let follow = cache.last == nil || (offset.y >= bottom - 24 && !view.isDragging && !view.isDecelerating)
+        let selection = view.selectedRange
+        cache.last = text
+        cache.width = width
+        cache.palette = palette
+        cache.fontSize = size
+        cache.claude = claude
+        view.attributedText = render(size: size, width: max(1, self.size.width - 22))
+        if selection.length > 0, NSMaxRange(selection) <= view.textStorage.length { view.selectedRange = selection }
+        view.textContainer.size = CGSize(width: self.size.width - 22, height: .greatestFiniteMagnitude)
+        view.layoutManager.ensureLayout(for: view.textContainer)
+        view.layoutIfNeeded()
+        let end = max(0, view.contentSize.height - self.size.height)
+        view.setContentOffset(CGPoint(x: 0, y: follow ? end : min(offset.y, end)), animated: false)
+    }
+
+    @MainActor func render(size: CGFloat, width: CGFloat) -> NSAttributedString {
+        let result = NSMutableAttributedString()
+        let content = (text.isEmpty ? "Waiting for terminal…" : text) as NSString
+        let controls = try! NSRegularExpression(pattern: "\u{1b}\\[([0-9;:]*)[ -/]*([@-~])")
+        var style = TerminalStyle(), pos = 0
+        func append(_ end: Int) {
+            guard end > pos else { return }
+            let part = content.substring(with: NSRange(location: pos, length: end - pos))
+            result.append(NSAttributedString(string: part, attributes: style.attributes(palette, size: size)))
+        }
+        for match in controls.matches(in: content as String, range: NSRange(location: 0, length: content.length)) {
+            append(match.range.location)
+            if content.substring(with: match.range(at: 2)) == "m" {
+                let codes = content.substring(with: match.range(at: 1)).components(separatedBy: ";").map { Int($0) ?? 0 }
+                style.apply(codes, palette: palette)
+            }
+            pos = NSMaxRange(match.range)
+        }
+        append(content.length)
+        let columns = max(8, Int(width / ("─" as NSString).size(withAttributes: [.font: UIFont.monospacedSystemFont(ofSize: size, weight: .regular)]).width) - 2)
+        // Trim desktop padding and resize separators. A long horizontal
+        // rule should never consume several rows on a small screen.
+        let trims = try! NSRegularExpression(pattern: "(?m)[ \\t]+$|[─━═]{\(columns),}")
+        for match in trims.matches(in: result.string, range: NSRange(location: 0, length: result.length)).reversed() {
+            let space = result.mutableString.character(at: match.range.location)
+            let keep = space == 32 || space == 9 ? 0 : columns
+            result.deleteCharacters(in: NSRange(location: match.range.location + keep, length: match.range.length - keep))
+        }
+        if claude {
+            // Reflow long, indented prose that Claude already wrapped to
+            // the host width. Keep blank lines, lists and code boundaries.
+            let wraps = try! NSRegularExpression(pattern: #"(?m)^ {0,2}[^ \n][^\n]{53,}[\p{L}\p{N},](\n {2})(?=[\p{Ll}])"#)
+            for match in wraps.matches(in: result.string, range: NSRange(location: 0, length: result.length)).reversed() {
+                result.replaceCharacters(in: match.range(at: 1), with: " ")
+            }
+        }
+        let blanks = try! NSRegularExpression(pattern: "\\n{3,}|\\n+\\z")
+        for match in blanks.matches(in: result.string, range: NSRange(location: 0, length: result.length)).reversed() {
+            result.replaceCharacters(in: match.range, with: NSMaxRange(match.range) == result.length ? "" : "\n\n")
+        }
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = 2
+        paragraph.lineBreakMode = .byWordWrapping
+        result.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: result.length))
+        return result
+    }
+}

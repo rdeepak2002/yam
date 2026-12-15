@@ -44,6 +44,11 @@ final class WindowFrameSink: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
               sampleBuffer.isValid, sampleBuffer.imageBuffer != nil else { return }
         if renderer.status == .failed { renderer.flush() }
         if renderer.isReadyForMoreMediaData {
+            // A live window should replace any queued, older frame. Audio
+            // synchronization and presentation timestamps add input latency.
+            if sampleBuffer.numSamples > 0 {
+                sampleBuffer.sampleAttachments[0][.displayImmediately] = true as CFBoolean
+            }
             renderer.enqueue(sampleBuffer)
             if current != source {
                 current = source

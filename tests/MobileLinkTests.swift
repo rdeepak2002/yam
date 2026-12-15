@@ -25,6 +25,27 @@ struct LinkTests {
     }
 
     static func main() async throws {
+        let testVPN = Pairing(address: "100.64.0.1", port: 443, secret: Pairing.newSecret())
+        precondition(testVPN.isVPN && !Pairing(address: "100.128.0.1", port: 443, secret: testVPN.secret).isVPN)
+        precondition(MobileSession.hint(for: LinkError.timedOut, vpn: true).contains("Tailscale"))
+        precondition(MobileSession.hint(for: LinkError.authentication, vpn: true).contains("rejected"))
+        // A reachable TCP peer that never answers the handshake must not
+        // leave a VPN user staring at a busy indicator indefinitely.
+        let plain = NWParameters(tls: nil, tcp: NWProtocolTCP.Options())
+        plain.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
+        let silent = try NWListener(using: plain)
+        silent.newConnectionHandler = { peer in
+            peer.start(queue: .main)
+            peer.receive(minimumIncompleteLength: 65536, maximumLength: 65536) { _, _, _, _ in peer.cancel() }
+        }
+        silent.start(queue: .main)
+        try await wait { (silent.port?.rawValue ?? 0) > 0 }
+        let stalled = MobileLink(Pairing(address: "127.0.0.1", port: silent.port!.rawValue, secret: testVPN.secret).connect())
+        do {
+            try await stalled.start(timeout: .milliseconds(400))
+            fatalError("A silent server authenticated")
+        } catch LinkError.timedOut {}
+        silent.cancel()
         var access = MobileAccess()
         precondition(access.all && access.allowInput && access.contains("shell"))
         access.retain([])
@@ -148,6 +169,11 @@ struct LinkTests {
                 }
                 return MobileReply(panes: huge + [pane], pane: request.pane)
             }
+            if request.action == .attach {
+                guard let file = request.file, file.ext == "swift", file.size == MobileFile.chunk * 3 + 11,
+                      file.bytes == Data(repeating: 65, count: file.size) else { fatalError("Truncated document") }
+                return MobileReply(pane: request.pane, output: "Received")
+            }
             if request.pane == "web" {
                 return MobileReply(panes: many + [browser], pane: "web", preview: frame)
             }
@@ -189,6 +215,11 @@ struct LinkTests {
         precondition(requests == 2)
         let live = MobileLink(invitation.connect())
         try await live.start()
+        let document = Data(repeating: 65, count: MobileFile.chunk * 3 + 11)
+        let item = MobileFile(ext: "swift", size: document.count, bytes: document)
+        try await live.sendRequest(MobileRequest(action: .attach, pane: "studio", file: item))
+        let uploaded = try await live.receive(MobileReply.self)
+        precondition(uploaded.output == "Received")
         try await live.send(MobileRequest(action: .refresh, pane: "web"))
         let updated = try await live.receive(MobileReply.self)
         precondition(updated.panes == many + [browser] && updated.preview == frame)
@@ -248,7 +279,7 @@ struct LinkTests {
             _ = try await live.receive(MobileReply.self)
             fatalError("Revoked link accepted a command")
         } catch { live.close() }
-        precondition(requests == 16 && server.paired == 0)
+        precondition(requests == 17 && server.paired == 0)
         // A quit Mac invalidates the saved invitation. Retry cancels the
         // backoff immediately, and a new code works without deleting the old
         // credential until the replacement has authenticated.

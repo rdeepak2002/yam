@@ -70,7 +70,8 @@ class Sprite:
                     self.rect(x + dx, y + dy, 1, 1, palette[key])
 
 
-def layer(*frames, x=0, y=0, anchor=0, speed=0, bob=0, period=3, fps=5, tile=False):
+def layer(*frames, x=0, y=0, anchor=0, speed=0, bob=0, period=3, fps=5, tile=False,
+          end_anchor=None, end_x=0):
     """Anchor is a fraction of available width. Positions and speed are in sprite pixels."""
     if not frames or len(frames) > 48:
         raise ValueError("Supply 1–48 frames per layer.")
@@ -81,15 +82,20 @@ def layer(*frames, x=0, y=0, anchor=0, speed=0, bob=0, period=3, fps=5, tile=Fal
         raise ValueError("All animation frames must have the same dimensions.")
     if tile and width < 8:
         raise ValueError("Tiles must be at least eight pixels wide.")
+    if end_anchor is not None and (tile or speed or type(end_anchor) not in (float, int)
+                                   or not 0 <= end_anchor <= 1 or type(end_x) not in (float, int)
+                                   or abs(end_x) > 4096):
+        raise ValueError("A stretched layer needs a fixed end anchor between 0 and 1.")
     spend(len(frames) * width * height)
     return Layer(width=width, height=height, x=x, y=y, anchor=anchor, speed=speed, bob=bob,
+                endAnchor=end_anchor, endX=end_x,
                 period=max(0.1, period), fps=min(24, max(0, fps)), tile=tile,
                 frames=[base64.b64encode(f.pixels).decode() for f in frames])
 
 
 def scene(*layers, height=96, scale=2, placement="top", colors=None, syntax=None,
           ansi=None, buttons=None, label="", appearance="auto", wallpaper=None, opacity=0.8,
-          font=None, monospace=None, badges=None):
+          font=None, monospace=None, badges=None, space_badges=None):
     """Return a native scene. Omit layers for a palette-only theme."""
     if appearance not in ("auto", "light", "dark"):
         raise ValueError("Choose auto, light or dark appearance.")
@@ -101,17 +107,21 @@ def scene(*layers, height=96, scale=2, placement="top", colors=None, syntax=None
         if face is not None and (type(face) is not str or not 1 <= len(face) <= 72 or
                                  any(not c.isascii() or not (c.isalnum() or c in " ._-") for c in face)):
             raise ValueError("Use an installed font name.")
-    if len(badges or []) > 12:
-        raise ValueError("Use at most twelve pane badges.")
-    for badge in badges or []:
-        if (set(badge) != {"id", "title", "icon"} or type(badge["icon"]) is not Layer or
-                len(badge["icon"]["frames"]) != 1 or
-                not all(type(badge[k]) is str and len(badge[k]) <= 100 for k in ("id", "title"))):
-            raise ValueError("Each pane badge needs an id, short title and single frame.")
+    for group in (badges or [], space_badges or []):
+        seen = set()
+        if len(group) > 64:
+            raise ValueError("Use at most 64 badges per group.")
+        for badge in group:
+            if (type(badge) is not dict or set(badge) != {"id", "title", "icon"} or
+                    type(badge["icon"]) is not Layer or
+                    not all(type(badge[k]) is str and 0 < len(badge[k]) <= 100 for k in ("id", "title"))
+                    or badge["id"] in seen):
+                raise ValueError("Each badge needs a unique id, short title and image strip.")
+            seen.add(badge["id"])
     if len(layers) > 64 or len(buttons or []) > 5:
         raise ValueError("Use at most 64 layers and five actions.")
-    if placement not in ("top", "bottom"):
-        raise ValueError("Place the scene at the top or bottom.")
+    if placement not in ("top", "panels", "bottom"):
+        raise ValueError("Use top, panels or bottom for placement.")
     if (syntax and len(syntax) != 6) or (ansi and len(ansi) != 16):
         raise ValueError("Supply six syntax colors and sixteen ANSI colors.")
     if not all(type(item) is Layer for item in layers):
@@ -127,7 +137,7 @@ def scene(*layers, height=96, scale=2, placement="top", colors=None, syntax=None
                 placement=placement, colors={k: color(v) for k, v in (colors or {}).items()},
                 syntax=list(map(color, syntax or [])), ansi=list(map(color, ansi or [])),
                 buttons=buttons or [], label=label, appearance=appearance, wallpaper=wallpaper,
-                opacity=opacity, font=font, monospace=monospace, badges=badges or [])
+                opacity=opacity, font=font, monospace=monospace, badges=badges or [], spaceBadges=space_badges or [])
 
 
 def sheet(name, start=0, count=1, **options):

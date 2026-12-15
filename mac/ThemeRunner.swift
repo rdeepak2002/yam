@@ -60,6 +60,12 @@ private struct ThemeInput: Encodable, Equatable {
     let space, tab, focus: String
     let tabs, panes: Int
     let agents: [Agent]
+    struct Location: Encodable, Equatable {
+        let id: String
+        let slot: Int
+    }
+    let spaces: [Location]
+    let sidebarAgents: [Agent]
 
     @MainActor init(_ workspace: Workspace, _ state: WorkspaceSnapshot, activity: [String: String], turn: Int) {
         dark = ThemeStore.shared.systemDark
@@ -70,15 +76,23 @@ private struct ThemeInput: Encodable, Equatable {
         spaceIndex = state.spaces.firstIndex { $0.id == state.active } ?? 0
         spaceSlot = state.space.theme_slot ?? spaceIndex
         panes = state.space.tabs.reduce(0) { $0 + $1.root.leaves.count }
-        agents = state.space.tabs.flatMap { tab in
-            tab.root.leaves.compactMap { pane -> Agent? in
-                guard let name = workspace.agents[pane.id] else { return nil }
-                let pending = !pane.message.isEmpty
-                let event = pane.message.hasSuffix("finished its turn") ? "done" : "waiting"
-                return Agent(id: pane.id, name: name, tab: tab.id,
-                             activity: pending ? event : activity[pane.id] ?? "idle", attention: pending)
+        spaces = state.spaces.enumerated().map { Location(id: $1.id, slot: $1.theme_slot ?? $0) }
+        var active = [Agent](), other = [Agent]()
+        for location in state.spaces {
+            for tab in location.tabs {
+                for pane in tab.root.leaves {
+                    guard let name = workspace.agents[pane.id] else { continue }
+                    let pending = !pane.message.isEmpty
+                    let event = pane.message.hasSuffix("finished its turn") ? "done" : "waiting"
+                    let agent = Agent(id: pane.id, name: name, tab: tab.id,
+                                      activity: pending ? event : activity[pane.id] ?? "idle", attention: pending)
+                    if location.id == state.active { active.append(agent) }
+                    else { other.append(agent) }
+                }
             }
         }
+        agents = active
+        sidebarAgents = active + other
         self.turn = agents.contains { $0.tab == state.tab.id &&
             !["idle", "done", "waiting"].contains($0.activity) } ? turn : 0
     }

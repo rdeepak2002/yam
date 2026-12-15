@@ -62,10 +62,7 @@ jobs:
       - name: Verify the full-screen Duo SDK and package the unsigned device app
         run: |
           app=.build/iphoneos/Build/Products/Release-iphoneos/YAMMobile.app
-          sdk=$(plutil -extract DTSDKName raw "$app/Info.plist")
-          echo "Device SDK $sdk"
-          [[ $sdk =~ ^iphoneos([0-9]+)\.([0-9]+) ]]
-          (( BASH_REMATCH[1] > 27 || (BASH_REMATCH[1] == 27 && BASH_REMATCH[2] >= 1) ))
+          bash scripts/check-duo.sh "$app"
           ditto -c -k --keepParent "$app" .build/YAMMobile-unsigned.zip
       - name: Verify panel layout, alerts and unpairing on a disposable iPad
         run: python3 tests/mobile_ui.py

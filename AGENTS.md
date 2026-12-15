@@ -6,6 +6,10 @@ The user has renamed the repository to `yam`. Keep the AI-generated disclosure f
 
 ## Acceptance checklist
 
+- [x] Whisker Quest release 6 moves the scene into the panel column, below tabs. Verified the full-height sidebar, Galmuri9 and space art in the signed app. The theme adapter handles animated state badges and separates the victory label and chest.
+- [x] Tested selectable color scrollback, account-specific pairing guidance, silent TLS timeout, retry, input, mobile attachments and reset in the simulator and transport suites. Use `bash scripts/check-duo.sh path/to/YAMMobile.app` before any physical Duo install. Local Xcode 26 produces a letterboxed build even with both device families. Download the unsigned device artifact from the matching CI commit and sign locally with the personal development team.
+
+
 - [x] A dragged test window exercised the attach handler with simulated pointer samples, followed by a running app URL drop. Non-title starts, stationary windows and release outside the target were ignored. Detach restored the original geometry both times. A physical title-bar drag remains unverified.
 - [x] Keep the detach acknowledgement with the committed workspace update. Test duplicate clicks, built-in panels, unavailable storage and a regular close. A GUI that dies before reading its first snapshot must leave no stale service socket.
 - [x] A second review caught an unintended switch between VPN addresses. Retain only the selected address across Stop/Start and fall back to this Mac if it disappears. Keep unfinished handshakes separate from the four paired client slots. The local iPad UI suite and native crash, replacement and close tests passed.

@@ -393,11 +393,11 @@ final class TerminalView: NSView {
         }
     }
 
-    func visibleText() -> String? {
+    func visibleText(live: Bool = false) -> String? {
         guard let surface else { return nil }
         let area = ghostty_selection_s(
-            top_left: .init(tag: GHOSTTY_POINT_VIEWPORT, coord: GHOSTTY_POINT_COORD_TOP_LEFT, x: 0, y: 0),
-            bottom_right: .init(tag: GHOSTTY_POINT_VIEWPORT, coord: GHOSTTY_POINT_COORD_BOTTOM_RIGHT, x: 0, y: 0),
+            top_left: .init(tag: live ? GHOSTTY_POINT_ACTIVE : GHOSTTY_POINT_VIEWPORT, coord: GHOSTTY_POINT_COORD_TOP_LEFT, x: 0, y: 0),
+            bottom_right: .init(tag: live ? GHOSTTY_POINT_ACTIVE : GHOSTTY_POINT_VIEWPORT, coord: GHOSTTY_POINT_COORD_BOTTOM_RIGHT, x: 0, y: 0),
             rectangle: false)
         var text = ghostty_text_s()
         guard ghostty_surface_read_text(surface, area, &text) else { return nil }
