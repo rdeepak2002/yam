@@ -49,9 +49,26 @@ final class MobileUITests: XCTestCase {
         // wait for the host's acknowledgement before testing a reconnect.
         let draft = app.textFields["Send to Claude Code"]
         XCTAssertTrue(draft.waitForExistence(timeout: 5))
+        let send = app.buttons["Send and press Return"]
+        let transcript = app.textViews["terminal.transcript"]
+        draft.tap()
+        draft.typeText("Show history")
+        send.tap()
+        XCTAssertTrue(transcript.waitForExistence(timeout: 12))
+        let legacy = try XCTUnwrap(transcript.value as? String)
+        XCTAssertTrue(legacy.contains("browser and has a new model. Save with Cmd+S. Change the preview in /config."))
+        XCTAssertTrue(legacy.contains("\n    let y = 42\n"))
+        let dividers = legacy.split(separator: "\n").filter { $0.first == "─" }
+        XCTAssertEqual(dividers.count, 2)
+        for line in dividers {
+            XCTAssertLessThan(CGFloat(line.count) * 7.7, transcript.frame.width - 22)
+        }
+        let legacyShot = XCTAttachment(screenshot: app.screenshot())
+        legacyShot.name = "Plain Claude output"
+        legacyShot.lifetime = .keepAlways
+        add(legacyShot)
         draft.tap()
         draft.typeText("Make the beams hot pink.")
-        let send = app.buttons["Send and press Return"]
         send.tap()
         let cleared = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             send.exists && !send.isEnabled && (draft.value as? String) != "Make the beams hot pink."
@@ -63,7 +80,6 @@ final class MobileUITests: XCTestCase {
         app.terminate()
         app.launch()
         XCTAssertTrue(browser.waitForExistence(timeout: 15))
-        let transcript = app.textViews["terminal.transcript"]
         XCTAssertTrue(transcript.waitForExistence(timeout: 15))
         let received = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             (transcript.value as? String)?.contains("All checks passed") == true

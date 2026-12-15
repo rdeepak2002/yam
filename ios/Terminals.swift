@@ -542,28 +542,30 @@ private struct TerminalDetail: View {
     @ViewBuilder private var panelBody: some View {
         if pane.placeholder == true {
             ContentUnavailableView("Open a panel", systemImage: "plus.rectangle", description: Text("Tap + above to choose a terminal, agent, browser or file."))
-        } else if pane.scrollback == true && pane.content == nil && !session.renderTerminal {
+        } else if pane.content == nil && (session.previews[pane.id] == nil ||
+                                        (pane.scrollback == true && !session.renderTerminal)) {
+            // Older hosts and failed mirror captures send plain visible text.
+            // It needs the same width-aware rules and wrapping as scrollback.
             GeometryReader { area in
                 TerminalTranscript(text: session.text(for: pane.id), palette: palette, claude: pane.isClaude, size: area.size)
                     .id(pane.id)
             }
-        } else if pane.content == .preview || (pane.content == nil && session.previews[pane.id] != nil) {
+        } else if pane.content == .preview || pane.content == nil {
             if let data = session.previews[pane.id] {
                 PanelImage(id: pane.id, data: data, label: pane.panelName).id(pane.id)
             } else {
                 unavailable
             }
-        } else if pane.content != nil && session.text(for: pane.id).isEmpty {
+        } else if session.text(for: pane.id).isEmpty {
             unavailable
         } else {
             GeometryReader { area in
-                ScrollView(pane.content == nil ? [.vertical] : [.horizontal, .vertical]) {
-                    let content = session.text(for: pane.id)
-                    Text(content.isEmpty ? "Waiting for terminal…" : content)
+                ScrollView([.horizontal, .vertical]) {
+                    Text(session.text(for: pane.id))
                         .font(.system(area.size.width > 650 ? .body : .footnote, design: .monospaced)).lineSpacing(3).textSelection(.enabled)
-                        .fixedSize(horizontal: pane.content != nil, vertical: true).padding(16)
+                        .fixedSize().padding(16)
                         .frame(minWidth: area.size.width, minHeight: area.size.height, alignment: .topLeading)
-                }.defaultScrollAnchor(pane.content == nil ? .bottomLeading : .topLeading)
+                }.defaultScrollAnchor(.topLeading)
                     .scrollDismissesKeyboard(.interactively)
             }
         }

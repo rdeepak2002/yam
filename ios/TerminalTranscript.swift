@@ -126,7 +126,7 @@ struct TerminalTranscript: UIViewRepresentable {
 
     @MainActor func render(size: CGFloat, width: CGFloat) -> NSAttributedString {
         let result = NSMutableAttributedString()
-        let content = (text.isEmpty ? "Waiting for terminal…" : text) as NSString
+        let content = (text.isEmpty ? "Waiting for terminal…" : text.replacingOccurrences(of: "\r\n", with: "\n")) as NSString
         let controls = try! NSRegularExpression(pattern: "\u{1b}\\[([0-9;:]*)[ -/]*([@-~])")
         var style = TerminalStyle(), pos = 0
         func append(_ end: Int) {
@@ -143,18 +143,36 @@ struct TerminalTranscript: UIViewRepresentable {
             pos = NSMaxRange(match.range)
         }
         append(content.length)
-        let columns = max(8, Int(width / ("─" as NSString).size(withAttributes: [.font: UIFont.monospacedSystemFont(ofSize: size, weight: .regular)]).width) - 2)
-        // Trim desktop padding and resize separators. A long horizontal
-        // rule should never consume several rows on a small screen.
-        let trims = try! NSRegularExpression(pattern: "(?m)[ \\t]+$|[─━═]{\(columns),}")
+        // Measure standalone dividers after stripping ANSI. Their Mac-side
+        // indentation and padding don't belong in the phone's column budget.
+        // Keep borders inside tables and lines in diffs intact.
+        let trims = try! NSRegularExpression(pattern: #"(?m)^[ \t]*([─━═])\1{7,}[ \t]*$|[ \t]+$"#)
         for match in trims.matches(in: result.string, range: NSRange(location: 0, length: result.length)).reversed() {
-            let space = result.mutableString.character(at: match.range.location)
-            let keep = space == 32 || space == 9 ? 0 : columns
-            result.deleteCharacters(in: NSRange(location: match.range.location + keep, length: match.range.length - keep))
+            let first = match.range(at: 1)
+            guard first.location != NSNotFound else {
+                result.deleteCharacters(in: match.range)
+                continue
+            }
+            let glyph = result.attributedSubstring(from: first)
+            let columns = max(1, Int((width - 2) / max(1, glyph.size().width)) - 1)
+            let length = result.mutableString.substring(with: match.range).trimmingCharacters(in: .whitespaces).utf16.count
+            var attrs = glyph.attributes(at: 0, effectiveRange: nil)
+            if claude { attrs[.foregroundColor] = UIColor(Color(hex: palette.text)).withAlphaComponent(0.38) }
+            let rule = String(repeating: glyph.string, count: min(columns, length))
+            result.replaceCharacters(in: match.range, with: NSAttributedString(string: rule, attributes: attrs))
         }
         if claude {
             // Reflow long, indented prose that Claude already wrapped to
             // the host width. Keep blank lines, lists and code boundaries.
+            // A recap is one paragraph, even when the next host row starts
+            // with a capital, a keyboard shortcut or a slash command.
+            let recaps = try! NSRegularExpression(pattern: #"(?im)^※ +recap: .+(?:\n  [\p{L}\p{N}/].*)+"#)
+            let indent = try! NSRegularExpression(pattern: #"\n  "#)
+            for block in recaps.matches(in: result.string, range: NSRange(location: 0, length: result.length)).reversed() {
+                for join in indent.matches(in: result.string, range: block.range).reversed() {
+                    result.replaceCharacters(in: join.range, with: " ")
+                }
+            }
             let wraps = try! NSRegularExpression(pattern: #"(?m)^ {0,2}[^ \n][^\n]{53,}[\p{L}\p{N},](\n {2})(?=[\p{Ll}])"#)
             for match in wraps.matches(in: result.string, range: NSRange(location: 0, length: result.length)).reversed() {
                 result.replaceCharacters(in: match.range(at: 1), with: " ")

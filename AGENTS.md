@@ -6,6 +6,9 @@ The user has renamed the repository to `yam`. Keep the AI-generated disclosure f
 
 ## Acceptance checklist
 
+- [x] Corrected a crash opening an embedded window. Keep ScreenCaptureKit’s default clear background. Its configuration does not retain a CGColor. Rechecked a signed release with Blender on initial attach, reopen and six divider positions. Mobile build 15 uses native terminal layout even for a plain visible-text fallback. The encrypted iPad test covers indented rules, recap wrapping and ANSI scrollback.
+- [ ] For every local Mac release verify the running app as well as the file behind the Desktop shortcut. An already running process keeps the previous binary. Never silently quit an app with a live session or unsaved work.
+
 - [x] Mobile build 14 measures terminal buttons and groups whole keys into swipeable pages. Verify the chevron advances a page, the banner gives way to a persistent bell and the alert still opens from that bell. Build 13 added a single welcome screen, focused pairing instructions and seven-second dismissible alerts. Verified an iPad reset and reconnect, the alert sheet, the host receipt, and a separate LAN-only store compilation. Mac sharing can remember the original grant in Keychain after the initial setup. Stop Sharing still revokes access. Simulator-only sharing requires YAM_SHOW_IOS_SIMULATOR=1.
 - [x] Tested document and image transfer on SSH with a remote digest and cleanup. Recheck window resizing, permissions, hardware camera consent, Wi-Fi denial and VoiceOver on real devices before store distribution.
 

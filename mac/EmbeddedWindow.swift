@@ -576,8 +576,10 @@ final class EmbeddedWindow: NSView {
         config.pixelFormat = kCVPixelFormatType_32BGRA
         config.minimumFrameInterval = CMTime(value: 1, timescale: 60)
         config.queueDepth = 3
+        // ScreenCaptureKit defaults to clear. Its backgroundColor is an
+        // unretained CGColorRef, so a temporary color can dangle by the
+        // time SCStream copies the configuration. Let the pane supply it.
         config.shouldBeOpaque = false
-        config.backgroundColor = NSColor.clear.cgColor
         config.showsCursor = false
         config.ignoreShadowsSingleWindow = true
         return config

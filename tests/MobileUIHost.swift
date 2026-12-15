@@ -31,7 +31,7 @@ struct MobileUIHost {
         let message = (1...40).map {
             "Check \($0) of 40. Verify both peaks before changing the limiter threshold.\n"
         }.joined() + "End of review"
-        var native = false
+        var native = false, plain = false
         let panes = background + [
             SharedPane(id: "terminal", space: "Studio", name: "✳\u{fe0f} Claude Code",
                        machine: "local", phase: "ready", agent: "Claude Code", alert: message,
@@ -49,6 +49,13 @@ struct MobileUIHost {
                 rows[99].closeAllowed = true
             }
             var reply = MobileReply(panes: rows, pane: request.pane)
+            if plain && !native && request.pane == "terminal" && request.action == .refresh {
+                // A pre-scrollback Mac falls back to visible text if the
+                // terminal image is unavailable. Exercise the same split pane.
+                let line = "  " + String(repeating: "─", count: 78) + "  "
+                reply.output = "※ recap: The sample project is open beside the browser and\n  has a new model. Save with\n  Cmd+S. Change the preview in\n  /config.\n\n    let y = 42\n\(line)\n❯\n\(line)\n  ▶▶ auto mode on"
+                return reply
+            }
             if native && request.pane == "terminal" && request.renderTerminal == false {
                 let history = (1...65).map { "  Build step \($0)\n" }.joined()
                 let line = String(repeating: "─", count: 162)
@@ -58,6 +65,10 @@ struct MobileUIHost {
                 return reply
             }
             if request.action == .submit, let target = request.pane, let text = request.text {
+                if text == "Show history" {
+                    plain = true
+                    return reply
+                }
                 do {
                     let record = Data("\(target)\n\(text)\n".utf8)
                     try record.write(to: receipt, options: .atomic)
