@@ -2,6 +2,10 @@
 
 The Files tree belongs to an editor pane. The Spaces sidebar always retains project navigation and pending agent requests. The folder control and ⌘⇧E toggle Files, with a resizable tree beside the document on wider panels. An empty editor opens the first file in place. The tree retains expanded paths by machine and directory. An active editor reveals its parent folders. Each editor has its own undo history and an atomic recovery draft in the user's private YAM directory. Remote drafts therefore also live on the Mac. The CLI alternative passes the executable and arguments separately to the session adapter. Shell quoting rules split the arguments, then the adapter inserts the file as one literal argument. A separate login shell is unnecessary.
 
+Open Folder targets the editor that opened the picker. For an open document, the workspace confirms the close before the editor switches directories. A canceled save or a conflicting edit keeps the document. The controller replaces the empty editor leaf even if another tab already displays the destination folder.
+
+Image, PDF and video previews bypass the text buffer. The project service checks the path and file type. Local viewers can seek in the original file. SSH previews fetch 768 KiB chunks into a private temporary directory, checking the revision at each step. The viewer owns this copy and removes it on release. A remote response cannot select a path on the Mac.
+
 The built-in editor uses an AppKit text view with temporary syntax colors and a line-number ruler. Clip drawing to the ruler bounds. During tests, painting the entire dirty rectangle obscured the whole backing layer. The native review view parses hunk offsets independently for each side, keeps original text available and confirms the digest again before recording a viewed file.
 
 Identify a project by its pane, host and working directory. The shell observer follows directory changes. Agents can also send `yam cwd "$PWD"` or call the cwd tool. A file opened from that location stays pinned to it even if the terminal moves on.

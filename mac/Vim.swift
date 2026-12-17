@@ -3,7 +3,7 @@ import AppKit
 /// Parse data only. Never evaluate Ex commands, source a file, or invoke a shell.
 struct VimBindings {
     enum Action: Equatable {
-        case keys(String), files, save, find
+        case keys(String), files, focusFiles, save, find
     }
     var normal: [String: Action] = [:]
     var escape = Set<String>()
@@ -22,7 +22,8 @@ struct VimBindings {
                 }
                 if directive == "nnoremap", lhs.count == 1 {
                     switch rhs {
-                    case ":NERDTreeToggle<CR>", ":NERDTreeFocus<CR>": normal[lhs] = .files
+                    case ":NERDTreeToggle<CR>": normal[lhs] = .files
+                    case ":NERDTreeFocus<CR>": normal[lhs] = .focusFiles
                     case ":w<CR>": normal[lhs] = .save
                     case "/": normal[lhs] = .find
                     case "gg", "dd", "yy", "cc": normal[lhs] = .keys(rhs)
@@ -43,7 +44,7 @@ struct VimBindings {
 @MainActor
 final class Vim {
     enum Mode: String { case normal = "Normal", insert = "Insert", visual = "Visual", command = "Command", replace = "Replace" }
-    enum Result { case handled, native, files, save, find, writeQuit, quit, reload, unsupported }
+    enum Result { case handled, native, files, focusFiles, save, find, writeQuit, quit, reload, unsupported }
     private(set) var prompt = ""
     private var scrollRows: Int?
     private(set) var mode = Mode.normal
@@ -89,7 +90,8 @@ final class Vim {
                 case "wq", "x", "exit": return .writeQuit
                 case "q", "q!", "quit": return .quit
                 case "e", "e!", "edit": return .reload
-                case "NERDTreeToggle", "NERDTreeFocus": return .files
+                case "NERDTreeToggle": return .files
+                case "NERDTreeFocus": return .focusFiles
                 case "$": return command("G", view)
                 default:
                     if let number = Int(value), (1...9999).contains(number) {
@@ -117,6 +119,7 @@ final class Vim {
         if mode == .normal, let action = bindings.normal[key] {
             switch action {
             case .files: reset(); return .files
+            case .focusFiles: reset(); return .focusFiles
             case .save: reset(); return .save
             case .find: reset(); return .find
             case .keys(let keys):

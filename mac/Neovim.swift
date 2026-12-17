@@ -80,6 +80,7 @@ final class Neovim {
                 switch action {
                 case .keys(let to): map["rhs"] = to
                 case .files: map["action"] = "files"
+                case .focusFiles: map["action"] = "focusFiles"
                 case .save: map["action"] = "save"
                 case .find: map["rhs"] = "/"
                 }
@@ -214,6 +215,7 @@ extension CodeTextView {
         case "quit": model.closeFile()
         case "reload": Task { await model.load(discard: true) }
         case "files": model.workspace?.toggleFiles(for: model.pane)
+        case "focusFiles": model.workspace?.focusTree(model.pane)
         case "right", "down": model.workspace?.create(reply.action == "right" ? "split" : "down", from: model.pane.id)
         case "next", "previous": model.workspace?.nextPane(reply.action == "next" ? 1 : -1)
         case "unsupported": model.vimPrompt = "This command needs a full Neovim terminal."

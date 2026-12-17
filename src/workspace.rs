@@ -1102,6 +1102,8 @@ impl Workspace {
                 let mut pane = Pane::from_preset(preset, Some(self.selected()))?;
                 let choosing = matches!(request.command, Action::Choose(_));
                 let changing_host = self.selected().host != pane.host;
+                let empty_editor =
+                    self.selected().kind == Kind::Editor && self.selected().value.is_empty();
                 let keep = self.selected().kind.is_terminal()
                     && matches!(
                         pane.kind,
@@ -1111,10 +1113,9 @@ impl Workspace {
                     ensure!(
                         self.selected().kind == Kind::Selector
                             || keep
-                            || (self.selected().kind == Kind::Editor
-                                && self.selected().value.is_empty()
+                            || (empty_editor
                                 && pane.kind == Kind::Editor
-                                && !pane.value.is_empty()),
+                                && (!pane.value.is_empty() || preset.cwd.is_some())),
                         "Choose a new panel or switch a terminal to Browser, Editor or Changes"
                     );
                     ensure!(pane.kind != Kind::Selector, "Select a panel type");
@@ -1136,7 +1137,12 @@ impl Workspace {
                 }
                 // Resolve duplicates here, while processing the request. Two rapid
                 // clicks and simultaneous agent requests may see the same UI snapshot.
+                // Opening a folder replaces this empty editor in the split,
+                // even if another tab is browsing the same directory.
+                let replacing_folder =
+                    choosing && empty_editor && pane.kind == Kind::Editor && pane.value.is_empty();
                 if !matches!(request.command, Action::Space(_))
+                    && !replacing_folder
                     && matches!(pane.kind, Kind::Editor | Kind::Review)
                     && let Some(existing) = space.tabs.iter().find_map(|tab| {
                         tab.root.find_pane(&|open| {
@@ -1530,6 +1536,32 @@ mod tests {
         assert_eq!(state.spaces[0].comments[0].replies.len(), 1);
         run(&mut state, &["delete-comment", &id])?;
         assert!(state.spaces[0].comments.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn opening_a_folder_stays_in_the_originating_split() -> Result<()> {
+        let mut state = Workspace::new("/project");
+        run(&mut state, &["tab", "editor", "--cwd", "/other"])?;
+        run(&mut state, &["tab", "shell"])?;
+        let shell = state.selected().id.clone();
+        run(&mut state, &["split", "editor", "--value", "main.rs"])?;
+        let panel = state.selected().id.clone();
+        let tab = state.spaces[0].active.clone();
+        let choose = [
+            "--from", &panel, "choose", "editor", "--value", "", "--cwd", "/other",
+        ];
+        assert!(run(&mut state, &choose).is_err());
+        assert_eq!(state.selected().value, "main.rs");
+        run(&mut state, &["--from", &panel, "navigate", ""])?;
+        run(&mut state, &choose)?;
+        assert_eq!(state.selected().kind, Kind::Editor);
+        assert_eq!(state.selected().cwd, "/other");
+        assert!(state.selected().value.is_empty());
+        assert_eq!(state.spaces[0].active, tab);
+        assert_eq!(state.spaces[0].tabs.len(), 3);
+        run(&mut state, &["focus", &shell])?;
+        assert_eq!(state.spaces[0].active, tab);
         Ok(())
     }
 

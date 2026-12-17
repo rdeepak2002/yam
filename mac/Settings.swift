@@ -288,23 +288,10 @@ struct SettingsSheet: View {
                 ("Find in files", "⇧⌘F"),
                 ("Go to file", "⇧⌘O")
             ])
-            shortcutSection("Editor", [
-                ("Save file", "⌘S"), ("Find in file", "⌘F"), ("Indent", "Tab"), ("Unindent", "⇧Tab"),
-                ("Undo", "⌘Z"), ("Redo", "⇧⌘Z")
-            ])
-            if workspace.settings.vimEnabled {
-                shortcutSection("Vim", [
-                    ("Focus tree or editor", "⌃N"), ("Move five rows", "5j or 5k"),
-                    ("Go to row 12", "12G"), ("Open file or toggle folder", "o or ↩"),
-                    ("Expand or collapse", "l or h"), ("Insert, visual, normal", "i, v, Esc")
-                ])
+            ForEach(EditorKeyGroup.groups(vim: workspace.settings.vimEnabled,
+                                          mappings: workspace.settings.vimMappings ?? "")) { group in
+                shortcutSection(group.title, group.rows)
             }
-            shortcutSection("Code intelligence", [
-                ("Go to declaration", "⌘B"), ("Find usages", "⌥F7"),
-                ("Go to implementation", "⌃⌘B"), ("Go to type declaration", "⌃⌘T"),
-                ("Parameter info", "⌃⌘P"), ("Code back and forward", "⌃⌘← or ⌃⌘→"),
-                ("Code completion", "⌃Space"), ("Quick documentation", "⌃J")
-            ])
         }.padding(5)
     }
 
@@ -312,7 +299,8 @@ struct SettingsSheet: View {
         VStack(alignment: .leading, spacing: 7) {
             Text(title).fontWeight(.semibold)
             Divider()
-            ForEach(keys, id: \.0) { label, key in
+            ForEach(keys.indices, id: \.self) { i in
+                let (label, key) = keys[i]
                 HStack {
                     Text(label)
                     Spacer()

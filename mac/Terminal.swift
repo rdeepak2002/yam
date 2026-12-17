@@ -311,12 +311,22 @@ final class TerminalView: NSView {
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        if let accept = workspace?.windowDrop.finder(sender) { return accept ? .copy : [] }
         guard !ended, !transferring, sender.draggingSourceOperationMask.contains(.copy),
               sender.draggingPasteboard.availableType(from: TerminalImages.dragTypes) != nil else { return [] }
         return .copy
     }
 
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        draggingEntered(sender)
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        workspace?.windowDrop.exitFinder()
+    }
+
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        if let accepted = workspace?.windowDrop.finder(sender, perform: true) { return accepted }
         let board = sender.draggingPasteboard
         if board.name == .drag {
             if deliveredDrag == board.changeCount { return true }
@@ -464,7 +474,7 @@ final class TerminalView: NSView {
             if initial { try? await Task.sleep(for: .milliseconds(80)) }
         }
         guard self.surface == surface, let pixels = layer?.contents as? IOSurface else { return nil }
-        return CIImage(ioSurface: pixels)
+        return CIImage(ioSurface: IOSurfaceRef(pixels))
     }
 
     func sendKey(_ key: TerminalKey) {

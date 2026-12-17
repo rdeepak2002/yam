@@ -14,6 +14,9 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
     let project: ProjectService
     var text = ""
     private var closingRevision: Int?
+    private var pendingFolder: String?
+    weak var previewView: NSView?
+    var media: MediaKind? { MediaKind(pane.source) }
     private var original = ""
     private var baseHash = ""
     private var revision: String?
@@ -53,13 +56,17 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
             for key in keys where window.firstResponder === tree { tree.keyDown(with: key) }
             return
         }
+        if isSelected, let previewView, let window = previewView.window {
+            window.makeFirstResponder(previewView)
+            return
+        }
         guard isSelected, let editor, let window = editor.window else { return }
         if let point = takeJump() { editor.jump(line: point.line, column: point.column) }
         else { window.makeFirstResponder(editor) }
     }
 
     func load(discard: Bool = false) async {
-        guard !saving else { return }
+        guard !saving, media == nil else { return }
         let draft = (try? Data(contentsOf: draftURL)).flatMap { try? JSONDecoder().decode(Draft.self, from: $0) }
         guard !discard || !dirty || confirmReload() else { return }
         issue = nil
@@ -142,23 +149,24 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
     }
 
     /// Vim owns the document. Only YAM's panel controls close the split or tab.
-    func closeFile() {
-        guard let workspace, ready, !saving, !pane.source.isEmpty else { return }
+    func closeFile(replacingWith folder: String? = nil) {
+        guard let workspace, !saving, !pane.source.isEmpty, ready || folder != nil || media != nil else { return }
         if dirty {
             let alert = NSAlert()
             alert.messageText = "Save changes to “\(pane.display)” before closing the file?"
-            alert.informativeText = "The editor and project folder will stay open."
+            alert.informativeText = folder == nil ? "The editor and project folder will stay open." : "The new folder will open in this panel."
             alert.addButton(withTitle: "Save")
             alert.addButton(withTitle: "Cancel")
             alert.addButton(withTitle: "Discard Changes")
             switch alert.runModal() {
-            case .alertFirstButtonReturn: save(closeAfter: true); return
+            case .alertFirstButtonReturn: save(closeAfter: true, replacingWith: folder); return
             case .alertThirdButtonReturn: break
             default: return
             }
         }
         // An empty editor normally defaults to showing Files. Remember an
         // implicit hidden tree too, so :q never opens a sidebar unexpectedly.
+        pendingFolder = folder
         closingRevision = editor?.revision
         workspace.setTree(workspace.treeVisible(pane), for: pane)
         workspace.send(["--from", pane.id, "navigate", ""])
@@ -166,6 +174,8 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
 
     /// Wait for the workspace to confirm before releasing the document or its draft.
     func finishClosingFile(_ empty: Node) {
+        let folder = pendingFolder
+        pendingFolder = nil
         // A stale navigation event or an edit made while the command was
         // in flight must never discard text the user didn't confirm.
         if dirty && (closingRevision == nil || editor?.revision != closingRevision) {
@@ -193,13 +203,14 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
         problems = []
         diskNotice = nil
         pane = empty
-        workspace?.focusView(empty.id)
+        if let folder { workspace?.replaceFolder(empty, directory: folder) }
+        else { workspace?.focusView(empty.id) }
     }
 
-    func save(closeAfter: Bool = false) {
-        guard !saving else { return }
+    func save(closeAfter: Bool = false, replacingWith folder: String? = nil) {
+        guard !saving, media == nil else { return }
         guard dirty else {
-            if closeAfter { closeFile() }
+            if closeAfter { closeFile(replacingWith: folder) }
             return
         }
         let snapshot = text
@@ -217,7 +228,7 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
                 flush()
                 if closeAfter, !dirty, issue == nil {
                     saving = false
-                    closeFile()
+                    closeFile(replacingWith: folder)
                 }
             } catch { issue = error.localizedDescription }
         }
@@ -316,6 +327,16 @@ struct EditorView: View {
             .onChange(of: workspace.settings.vimMappings) { model.editor?.resetVim() }
     }
 
+    @ViewBuilder private var toolbar: some View {
+        if workspace.state?.tab.root.children == nil || workspace.zoom != nil {
+            GeometryReader { geometry in
+                EditorToolbar(model: model, node: model.pane, width: geometry.size.width, split: false)
+                    .padding(.horizontal, 10).frame(height: 30)
+            }.frame(height: 30).background(Ink.chrome)
+            Divider()
+        }
+    }
+
     private var document: some View {
         Group {
             if model.pane.source.isEmpty {
@@ -328,17 +349,17 @@ struct EditorView: View {
                             Button("Show Files") { workspace.setTree(true, for: model.pane) }
                         }
                         Button("Open Folder…") { workspace.openFolder(model.project.key) }
+                        EditorShortcutsButton(model: model)
                     }
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let kind = model.media {
+                VStack(spacing: 0) {
+                    toolbar
+                    MediaPreview(model: model, kind: kind).id(model.pane.id)
+                }
             } else if model.ready {
                 VStack(spacing: 0) {
-                    if workspace.state?.tab.root.children == nil || workspace.zoom != nil {
-                        GeometryReader { geometry in
-                            EditorToolbar(model: model, node: model.pane, width: geometry.size.width, split: false)
-                                .padding(.horizontal, 10).frame(height: 30)
-                        }.frame(height: 30).background(Ink.chrome)
-                        Divider()
-                    }
+                    toolbar
                     if let issue = model.issue {
                         Text(issue).foregroundStyle(Ink.amber).textSelection(.enabled).padding(8)
                     }
@@ -393,48 +414,54 @@ struct EditorToolbar: View {
             ToolButton("folder", "Toggle File Tree  ⌘⇧E", size: 22, selected: model.workspace?.treeVisible(node) == true) {
                 model.workspace?.toggleFiles(for: node)
             }
+            EditorShortcutsButton(model: model)
             Text(width < 195 && split ? node.display : pathLabel)
                 .lineLimit(1).truncationMode(.middle).help(node.directory + "/" + node.source)
-            if model.saving { ProgressView().controlSize(.mini) }
-            else if model.dirty { Circle().fill(Ink.amber).frame(width: 7, height: 7).help("Unsaved edits") }
-            if width >= 375 && !model.symbols.isEmpty {
-                Image(systemName: "chevron.right").font(.caption2).foregroundStyle(Ink.muted)
-                Menu("Symbols") { symbols }.menuStyle(.borderlessButton).fixedSize()
-            }
-            Spacer(minLength: 0)
-            if model.workspace?.settings.vimEnabled == true {
-                Text(width < 290 ? String(model.mode.rawValue.prefix(1)) : model.mode.rawValue)
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .padding(.horizontal, 5).padding(.vertical, 2).foregroundStyle(Ink.accent)
-                    .background(Ink.selected, in: RoundedRectangle(cornerRadius: 4))
-                    .help("Vim · i to insert, Esc for Normal, ⌃N for files")
-            }
-            if !model.problems.isEmpty {
-                Button { model.run(.diagnostics) } label: {
-                    Label(String(model.problems.count), systemImage: "exclamationmark.circle.fill")
-                        .foregroundStyle(Color.red)
-                }.buttonStyle(.plain).help(model.problems.first?.snippet ?? "Problems")
-            }
-            if width > 450 {
-                Text(model.position).foregroundStyle(Ink.muted).monospacedDigit()
-            }
-            if width >= 375 {
-                CodeMenu(model: model)
-                ToolButton("magnifyingglass", "Find  ⌘F", size: 22) { model.find() }
-                ToolButton("arrow.clockwise", "Reload from Disk", size: 22) { Task { await model.load(discard: true) } }
-                    .disabled(model.saving)
-                ToolButton("square.and.arrow.down", "Save  ⌘S", size: 22) { model.save() }
-                    .disabled(!model.dirty || model.saving)
+            if model.media == nil {
+                if model.saving { ProgressView().controlSize(.mini) }
+                else if model.dirty { Circle().fill(Ink.amber).frame(width: 7, height: 7).help("Unsaved edits") }
+                if width >= 375 && !model.symbols.isEmpty {
+                    Image(systemName: "chevron.right").font(.caption2).foregroundStyle(Ink.muted)
+                    Menu("Symbols") { symbols }.menuStyle(.borderlessButton).fixedSize()
+                }
+                Spacer(minLength: 0)
+                if model.workspace?.settings.vimEnabled == true {
+                    Text(width < 290 ? String(model.mode.rawValue.prefix(1)) : model.mode.rawValue)
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .padding(.horizontal, 5).padding(.vertical, 2).foregroundStyle(Ink.accent)
+                        .background(Ink.selected, in: RoundedRectangle(cornerRadius: 4))
+                        .help("Vim · ⌥⌘K for active shortcuts")
+                }
+                if !model.problems.isEmpty {
+                    Button { model.run(.diagnostics) } label: {
+                        Label(String(model.problems.count), systemImage: "exclamationmark.circle.fill")
+                            .foregroundStyle(Color.red)
+                    }.buttonStyle(.plain).help(model.problems.first?.snippet ?? "Problems")
+                }
+                if width > 450 {
+                    Text(model.position).foregroundStyle(Ink.muted).monospacedDigit()
+                }
+                if width >= 375 {
+                    CodeMenu(model: model)
+                    ToolButton("magnifyingglass", "Find  ⌘F", size: 22) { model.find() }
+                    ToolButton("arrow.clockwise", "Reload from Disk", size: 22) { Task { await model.load(discard: true) } }
+                        .disabled(model.saving)
+                    ToolButton("square.and.arrow.down", "Save  ⌘S", size: 22) { model.save() }
+                        .disabled(!model.dirty || model.saving)
+                } else {
+                    Menu {
+                        if !model.symbols.isEmpty { Menu("Symbols") { symbols } }
+                        CodeCommands(model: model)
+                        Divider()
+                        Button("Find  ⌘F") { model.find() }
+                        Button("Reload from Disk") { Task { await model.load(discard: true) } }.disabled(model.saving)
+                        Button("Save  ⌘S") { model.save() }.disabled(!model.dirty || model.saving)
+                    } label: { Image(systemName: "chevron.left.forwardslash.chevron.right") }
+                        .menuStyle(.borderlessButton).fixedSize().help("Editor tools and symbols")
+                }
             } else {
-                Menu {
-                    if !model.symbols.isEmpty { Menu("Symbols") { symbols } }
-                    CodeCommands(model: model)
-                    Divider()
-                    Button("Find  ⌘F") { model.find() }
-                    Button("Reload from Disk") { Task { await model.load(discard: true) } }.disabled(model.saving)
-                    Button("Save  ⌘S") { model.save() }.disabled(!model.dirty || model.saving)
-                } label: { Image(systemName: "chevron.left.forwardslash.chevron.right") }
-                    .menuStyle(.borderlessButton).fixedSize().help("Editor tools and symbols")
+                Spacer(minLength: 0)
+                ToolButton("xmark", "Close Preview", size: 22) { model.closeFile() }
             }
         }.frame(maxWidth: .infinity, alignment: .leading).font(.system(size: 12))
     }

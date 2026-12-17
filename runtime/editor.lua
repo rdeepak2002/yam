@@ -40,7 +40,7 @@ api.nvim_create_autocmd('BufWriteCmd', {buffer = buffer, callback = host('save')
 local commands = {
     w = 'save', write = 'save', ['w!'] = 'save', q = 'quit', quit = 'quit',
     ['q!'] = 'quit', wq = 'writeQuit', ['wq!'] = 'writeQuit', x = 'writeQuit',
-    exit = 'writeQuit', NERDTreeToggle = 'files', NERDTreeFocus = 'files',
+    exit = 'writeQuit', NERDTreeToggle = 'files', NERDTreeFocus = 'focusFiles',
     e = 'reload', ['e!'] = 'reload', edit = 'reload', vs = 'right', vsplit = 'right',
     sp = 'down', split = 'down', bn = 'next', bp = 'previous',
 }

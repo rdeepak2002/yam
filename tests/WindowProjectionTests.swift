@@ -2,13 +2,30 @@ import AppKit
 
 @main
 enum WindowProjectionTests {
-    static func main() {
+    @MainActor static func main() {
+        final class UnclippedStrip: NSView {
+            override var visibleRect: CGRect { CGRect(x: 0, y: -723, width: 1059, height: 759) }
+        }
+        let strip = UnclippedStrip(frame: CGRect(x: 0, y: 723, width: 1059, height: 36))
+        precondition(AppDropLayout.visibleBounds(of: strip) == strip.bounds)
+        precondition(AppDropLayout.Zone.tab.operation(empty: true) == "tab")
+        precondition(AppDropLayout.Zone.tab.operation(empty: false) == "tab")
+        precondition(AppDropLayout.Zone.panel.operation(empty: false) == "split")
+        precondition(AppDropLayout.Zone.panel.operation(empty: true) == "choose")
         let pane = CGRect(x: -302, y: 20, width: 584, height: 676)
         precondition(WindowProjection.fitsInPlace(pane, inside: pane))
         precondition(WindowProjection.fitsInPlace(pane.offsetBy(dx: 1, dy: -1), inside: pane))
         precondition(!WindowProjection.fitsInPlace(pane.insetBy(dx: 8, dy: 0), inside: pane))
         precondition(!WindowProjection.fitsInPlace(pane.offsetBy(dx: 0, dy: 22), inside: pane))
         precondition(!WindowProjection.fitsInPlace(.zero, inside: .zero))
+        let layout = AppDropLayout(tabs: CGRect(x: -720, y: 680, width: 600, height: 35),
+                                   workspace: CGRect(x: -720, y: 100, width: 600, height: 615))
+        precondition(layout.destination(at: CGPoint(x: -701, y: 680))?.zone == .tab)
+        precondition(layout.destination(at: CGPoint(x: -121, y: 679))?.zone == .panel)
+        precondition(layout.destination(at: CGPoint(x: -200, y: 100))?.frame.height == 580)
+        for point in [CGPoint(x: -721, y: 500), CGPoint(x: -400, y: 715), CGPoint(x: -300, y: 99)] {
+            precondition(layout.destination(at: point) == nil)
+        }
         let primary = CGRect(x: 0, y: 0, width: 1728, height: 1117)
         let upperLeft = CGRect(x: -1100, y: 1300, width: 600, height: 400)
         let source = WindowProjection.screenFrame(upperLeft, primary: primary)

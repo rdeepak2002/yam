@@ -1,4 +1,5 @@
 """YAM's project service. Runs on the machine that owns the files."""
+import base64
 import hashlib
 import json
 import os
@@ -45,6 +46,24 @@ def read(path):
 def revision(path):
     info = path.stat()
     return f"{info.st_dev}:{info.st_ino}:{info.st_size}:{info.st_mtime_ns}:{info.st_ctime_ns}"
+
+
+def media(path, request):
+    if not path.is_file():
+        raise ValueError("Choose a regular file to preview.")
+    stamp = revision(path)
+    size = path.stat().st_size
+    if "offset" not in request:
+        return dict(mediaPath=str(path), size=size, revision=stamp)
+    offset = int(request["offset"])
+    if not 0 <= offset < size or stamp != request.get("revision"):
+        raise ValueError("The file changed. Reload the preview.")
+    with path.open("rb") as stream:
+        stream.seek(offset)
+        data = stream.read(768 * 1024)
+    if not data or revision(path) != stamp:
+        raise ValueError("The file changed. Reload the preview.")
+    return dict(chunk=base64.b64encode(data).decode("ascii"))
 
 
 def document(path, request):
@@ -279,6 +298,8 @@ def handle(root, request):
             except (OSError, ValueError):
                 changed[name] = {}
         return dict(folders=changed)
+    if op == "media":
+        return media(path, request)
     if op == "files":
         return dict(revision=revision(path), items=entries(root, path))
     if op in ("read", "save"):

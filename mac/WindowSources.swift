@@ -159,7 +159,7 @@ struct WindowChooser: View {
             HStack {
                 Button("Refresh") { Task { await load() } }
                 if !tabs && !operation.contains(":") {
-                    Text("You can also drag a window by its title bar onto YAM’s drop target.")
+                    Text("Drag a window by its title bar onto the tab strip for a new tab, or below it for a new panel.")
                         .font(.caption).foregroundStyle(Ink.muted)
                 }
                 Spacer()

@@ -34,6 +34,7 @@ struct WorkspaceView: View {
                     }
                     VStack(spacing: 0) {
                         tabStrip(state)
+                            .background(AppDropRegion(drop: workspace.windowDrop, tabs: true).allowsHitTesting(false))
                         animation("panels")
                         if let id = workspace.zoom, let leaf = state.tab.root.leaves.first(where: { $0.id == id }) {
                             Pane(node: leaf, workspace: workspace)
@@ -41,6 +42,7 @@ struct WorkspaceView: View {
                             PaneTree(node: state.tab.root, workspace: workspace).id(state.tab.root.id)
                         }
                     }
+                    .background(AppDropRegion(drop: workspace.windowDrop, tabs: false).allowsHitTesting(false))
                     .clipShape(RoundedRectangle(cornerRadius: Ink.codeStyle ? 0 : 7))
                     .overlay(alignment: .top) {
                         if workspace.modifier == .option {
@@ -105,6 +107,7 @@ struct WorkspaceView: View {
                 ProjectSearch(workspace: workspace, key: ProjectKey(pane), mode: mode)
             }
         }
+        .sheet(isPresented: $workspace.editorShortcuts) { EditorShortcuts(workspace: workspace) }
         .sheet(isPresented: $workspace.settingsOpen) { SettingsSheet(workspace: workspace) }
         .alert("YAM", isPresented: Binding(get: { workspace.error != nil }, set: { _ in workspace.error = nil })) {
             Button("OK") { workspace.error = nil }
@@ -372,14 +375,6 @@ struct SpaceRow: View {
                         .contentShape(Rectangle())
                 }.buttonStyle(.plain).help(space.name + (index < 9 ? "  ⌘\(index + 1)" : ""))
             }.padding(.trailing, 6)
-                .background(SpaceDropRegion(workspace: workspace, id: space.id).allowsHitTesting(false))
-                .overlay {
-                    if workspace.receivingWindow {
-                        RoundedRectangle(cornerRadius: 7).stroke(Ink.accent.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                            .background(Ink.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 7))
-                            .allowsHitTesting(false)
-                    }
-                }
                 .reorderHandle(space.id, in: workspace.state?.spaces.map(\.id) ?? [], order: order, workspace: workspace)
                 .contextMenu {
                     Button("Rename Space…    ⇧⌘R") { workspace.rename(space.id, space.name) }

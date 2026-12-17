@@ -1,5 +1,6 @@
 """Exercise the bundled project worker through the UI's actual Rust entry point."""
 import argparse
+import base64
 import json
 import os
 import shlex
@@ -63,6 +64,15 @@ def test(host, cwd):
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
             try:
                 assert {"src", "main.rs"} <= {i["path"] for i in send("files")["items"]}
+                media = send("media", path="binary")
+                assert media["size"] == 4 and media["mediaPath"].endswith("/binary")
+                chunk = send("media", path="binary", offset="1", revision=media["revision"])
+                assert base64.b64decode(chunk["chunk"]) == b"abc"
+                assert "error" in send("media", path="binary", offset="0", revision="stale")
+                for offset in ("-1", "4", "err"):
+                    assert "error" in send("media", path="binary", offset=offset, revision=media["revision"])
+                for path in ("jump/hosts", "../main.rs", ".git/config", "/etc/hosts", "src"):
+                    assert "error" in send("media", path=path)
                 assert "error" in send("read", path="jump/hosts")
                 assert "error" in send("read", path="../main.rs")
                 assert "error" in send("read", path="binary")

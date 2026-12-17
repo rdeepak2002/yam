@@ -16,9 +16,10 @@ swift_test() {
     xcrun swiftc -swift-version 6 "$@" "tests/${name}Tests.swift" -o ".build/$name-tests"
     ".build/$name-tests"
 }
-for module in ChromeGroup WindowProjection Access Vim Patch AgentActivity AgentListSizing CodeNavigation TerminalImages; do
+for module in ChromeGroup WindowProjection Access Patch AgentActivity AgentListSizing CodeNavigation TerminalImages; do
     swift_test "$module" "mac/$module.swift"
 done
+swift_test Vim mac/Vim.swift mac/EditorKeys.swift
 swift_test MobileTerminalText shared/MobileTerminalText.swift
 swift_test TerminalTranscript ios/TerminalTranscript.swift shared/MobileTerminalText.swift
 mobile=(shared/Palette.swift shared/MobileLink.swift mac/MobileServer.swift ios/MobileSession.swift ios/DemoWorkspace.swift)

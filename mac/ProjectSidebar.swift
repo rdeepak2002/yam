@@ -40,6 +40,9 @@ struct ProjectSidebar: View {
                 Text("Files").fontWeight(.semibold)
                 if focused && !digits.isEmpty { Text(digits).foregroundStyle(Ink.accent) }
                 Spacer()
+                if compact, let model, pane.source.isEmpty || workspace.state?.tab.root.children == nil || workspace.zoom != nil {
+                    EditorShortcutsButton(model: model)
+                }
                 ToolButton("folder.badge.plus", "Open Folder…") { workspace.openFolder(key) }
                 if workspace.settings.editor?.custom == true {
                     ToolButton("square.and.pencil", "Open Project in Editor") { workspace.openFile(key) }

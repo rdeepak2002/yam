@@ -15,6 +15,21 @@ struct VimTests {
         let vim = Vim()
         let mappings = "nnoremap H ^\nnnoremap L $\ninoremap jk <Esc>\nnnoremap <Space> :NERDTreeToggle<CR>\n:!ignored"
         precondition(VimBindings(mappings).unsupported == [5])
+        let custom = mappings + "\nnnoremap j k\nnnoremap g :w<CR>\nnnoremap <Space> :NERDTreeFocus<CR>"
+        let groups = EditorKeyGroup.groups(vim: true, mappings: custom)
+        func has(_ group: String, _ action: String, _ key: String) -> Bool {
+            groups.contains { $0.title == group && $0.rows.contains { $0 == (action, key) } }
+        }
+        precondition(has("Custom Vim mappings · Normal", "Focus the file tree", "Space"))
+        precondition(has("Custom Vim mappings · Insert", "Return to Normal mode", "jk"))
+        precondition(has("Custom Vim mappings · Normal", "Move up  (k)", "j"))
+        precondition(!has("Vim · Normal", "Move down", "j"))
+        precondition(!has("Vim · Normal", "First line", "gg"))
+        precondition(has("File tree", "First or last row", "gg   G"))
+        precondition(EditorKeyGroup.groups(vim: true, mappings: custom, search: "ignored").isEmpty)
+        let basic = EditorKeyGroup.groups(vim: false, mappings: custom)
+        precondition(basic.first?.rows.first?.1 == "⌃N" && !basic.contains { $0.title.contains("Vim") })
+        if case .focusFiles = vim.handle(" ", in: input, mappings: custom) {} else { preconditionFailure() }
         func keys(_ values: String) {
             for value in values {
                 if case .native = vim.handle(String(value), in: input, mappings: mappings) {

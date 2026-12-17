@@ -119,3 +119,35 @@ struct WindowGesture {
         }
     }
 }
+
+/// The two visible destinations, in AppKit screen coordinates (Y increases upward).
+struct AppDropLayout {
+    enum Zone {
+        case tab, panel
+
+        func operation(empty: Bool) -> String {
+            switch self {
+            case .tab: "tab"
+            case .panel: empty ? "choose" : "split"
+            }
+        }
+    }
+
+    // AppKit can report the entire unclipped ancestor as visible, even
+    // when the view itself is only the height of the tab strip.
+    @MainActor static func visibleBounds(of view: NSView) -> CGRect {
+        view.bounds.intersection(view.visibleRect)
+    }
+
+    let tabs: CGRect
+    let workspace: CGRect
+
+    func destination(at point: CGPoint) -> (zone: Zone, frame: CGRect)? {
+        let strip = tabs.intersection(workspace)
+        guard !strip.isEmpty, workspace.contains(point) else { return nil }
+        if strip.contains(point) { return (.tab, strip) }
+        let body = CGRect(x: workspace.minX, y: workspace.minY, width: workspace.width,
+                          height: strip.minY - workspace.minY)
+        return body.contains(point) ? (.panel, body) : nil
+    }
+}

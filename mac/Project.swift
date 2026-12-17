@@ -22,9 +22,9 @@ struct FileItem: Decodable, Identifiable, Equatable, Sendable {
     var name: String { (path as NSString).lastPathComponent }
     var symbol: String {
         if folder == true { return "folder" }
+        if let kind = MediaKind(path) { return kind.symbol }
         switch (path as NSString).pathExtension.lowercased() {
         case "md", "txt": return "doc.text"
-        case "jpg", "png", "jpeg", "gif": return "photo"
         case "toml", "json", "yml", "yaml": return "slider.horizontal.3"
         default: return "chevron.left.forwardslash.chevron.right"
         }
@@ -37,6 +37,8 @@ struct ProjectReply: Decodable, Sendable {
         let items: [FileItem]?
     }
     var error, text, hash, repo, revision: String?
+    var mediaPath, chunk: String?
+    var size: Int?
     var folders: [String: Listing]?
     var agents: [String]?
     var items: [FileItem]?
@@ -169,10 +171,16 @@ extension Workspace {
         settings.fileTrees = trees
     }
 
+    func focusTree(_ pane: Node) {
+        setTree(true, for: pane)
+        focus(pane.id)
+    }
+
     func toggleTreeFocus(_ pane: Node) {
         guard let model = editors[pane.id] else { return }
         if let tree = model.tree, tree.window?.firstResponder === tree {
-            if model.editor?.window == nil { setTree(false, for: pane) }
+            if pane.source.isEmpty { return }
+            if model.editor?.window == nil && model.previewView?.window == nil { setTree(false, for: pane) }
             model.wantsTree = false
         } else { setTree(true, for: pane) }
         focusView(pane.id)
@@ -237,11 +245,25 @@ extension Workspace {
             send(["--from", key.pane, "space-cwd", target])
         } else if purpose == .review {
             send(["--from", key.pane, pane.type == "selector" ? "choose" : "tab", "review", "--cwd", target])
+        } else if pane.type == "editor" {
+            guard let model = editor(for: pane), model.pane.directory == key.directory else { return }
+            if pane.directory == target {
+                focusTree(pane)
+            } else if pane.source.isEmpty {
+                replaceFolder(pane, directory: target)
+            } else {
+                model.closeFile(replacingWith: target)
+            }
         } else if pane.type == "selector" {
             send(["--from", key.pane, "cwd", target])
         } else {
             send(["--from", key.pane, "tab", "editor", "--cwd", target])
         }
+    }
+
+    func replaceFolder(_ pane: Node, directory: String) {
+        guard pane.type == "editor", pane.source.isEmpty else { return }
+        send(["--from", pane.id, "choose", "editor", "--value", "", "--cwd", directory])
     }
 
     func openFile(_ key: ProjectKey, _ item: FileItem? = nil, builtIn: Bool = false, compact: Bool = false) {

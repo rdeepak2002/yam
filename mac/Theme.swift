@@ -22,6 +22,12 @@ struct Theme: Equatable, Codable {
     var autoUpdate: Bool?
     var useCustom: Bool?
     var active: ThemeScript? { useCustom == false ? nil : script }
+    var resolvedAppearance: Appearance {
+        guard let active else { return appearance }
+        let quest = active.publisher == .whisker || active.path == "builtin:skyport" || active.path == ThemeScript.whisker.path
+        return quest ? .dark : appearance
+    }
+
     var baseStyle: Style { active == nil ? style : .intellij }
 
     mutating func select(_ next: ThemeScript?) {
@@ -106,6 +112,7 @@ final class ThemeStore {
 struct ThemePreferences: View {
     @ObservedObject var workspace: Workspace
     @State private var installing = false
+    @State private var hoveringCreate = false
     private var theme: Binding<Theme> {
         Binding(get: { workspace.settings.theme ?? Theme() }, set: { workspace.settings.theme = $0 })
     }
@@ -145,9 +152,17 @@ struct ThemePreferences: View {
                             }
                         }
                 }
-                Link(destination: URL(string: "https://rdeepak2002.github.io/yam-site/#themes")!) {
+                Button {
+                    NSWorkspace.shared.open(URL(string: "https://rdeepak2002.github.io/yam-site/#themes")!)
+                } label: {
                     Label("Create a theme", systemImage: "arrow.up.right.square")
-                }.help("See how custom themes work")
+                        .padding(.vertical, 2).padding(.horizontal, 3)
+                }
+                .buttonStyle(.bordered)
+                .background(Ink.accent.opacity(hoveringCreate ? 0.22 : 0), in: RoundedRectangle(cornerRadius: 7))
+                .overlay(RoundedRectangle(cornerRadius: 7).stroke(Ink.accent.opacity(hoveringCreate ? 0.95 : 0.35)))
+                .onHover { hoveringCreate = $0 }
+                .help("Open the theme guide in your browser")
                 if let issue = workspace.themeRunner.issue, theme.wrappedValue.script != nil {
                     Text(issue).foregroundStyle(Ink.amber).fixedSize(horizontal: false, vertical: true)
                 } else if let script = theme.wrappedValue.script {
@@ -168,7 +183,7 @@ struct ThemePreferences: View {
             }
             Text(theme.wrappedValue.active == nil
                  ? "System follows your Mac. Changes apply to YAM, the built-in editor and running terminals. Embedded apps keep their own appearance."
-                 : "Whisker Quest follows your appearance. Other custom themes may use a fixed palette.")
+                 : "Whisker Quest keeps its dark palette in every appearance. Other custom themes can choose their own colors.")
                 .foregroundStyle(Ink.muted).font(.callout).fixedSize(horizontal: false, vertical: true)
         }.padding(6)
     }

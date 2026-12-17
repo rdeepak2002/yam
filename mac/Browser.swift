@@ -46,6 +46,12 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, NSTextField
         address.setContentHuggingPriority(.defaultLow, for: .horizontal)
         address.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         bar.addArrangedSubview(address)
+        let external = NSButton(image: NSImage(systemSymbolName: "arrow.up.right.square",
+            accessibilityDescription: "Open in Default Browser")!, target: self, action: #selector(openExternal))
+        external.isBordered = false
+        external.toolTip = "Open in Default Browser"
+        external.widthAnchor.constraint(equalToConstant: 23).isActive = true
+        bar.addArrangedSubview(external)
         web.navigationDelegate = self
         web.uiDelegate = self
         web.allowsBackForwardNavigationGestures = true
@@ -131,6 +137,12 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, NSTextField
         status.stringValue = "Loading \(value)…"
         web.load(URLRequest(url: target))
     }
+    @objc private func openExternal() {
+        guard let url = web.url, ["http", "https"].contains(url.scheme?.lowercased()),
+              url.host != nil, url.user == nil, url.password == nil else { return }
+        NSWorkspace.shared.open(url)
+    }
+
     @objc private func back() { web.goBack() }
     @objc private func forward() { web.goForward() }
     @objc private func reload() {
@@ -164,10 +176,27 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, NSTextField
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         if (error as NSError).code != NSURLErrorCancelled { status.stringValue = error.localizedDescription }
     }
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
+        if action.navigationType == .linkActivated, action.modifierFlags.contains(.command),
+           let url = action.request.url, let address = route.logical(url.absoluteString) {
+            workspace?.send(["--from", pane.id, "tab", "browser", "--value", address])
+            decisionHandler(.cancel)
+        } else { decisionHandler(.allow) }
+    }
+
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if let url = navigationAction.request.url {
-            workspace?.send(["--from", pane.id, "tab", "browser", "--value", url.absoluteString])
+        // Drive and other sites routinely use target=_blank for ordinary
+        // results. Keep the pane's history, request body and SSH route.
+        guard navigationAction.targetFrame == nil, let url = navigationAction.request.url,
+              ["http", "https"].contains(url.scheme?.lowercased()),
+              url.host != nil, url.user == nil, url.password == nil else { return nil }
+        if navigationAction.modifierFlags.contains(.command),
+           let address = route.logical(url.absoluteString) {
+            workspace?.send(["--from", pane.id, "tab", "browser", "--value", address])
+        } else {
+            webView.load(navigationAction.request)
         }
         return nil
     }

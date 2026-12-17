@@ -5,7 +5,6 @@ import SwiftUI
 @MainActor
 final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let workspace = Workspace()
-    let windowDrop = WindowDrop()
     var window: NSWindow!
     var monitor: Any?
     private var appearanceObserver: NSKeyValueObservation?
@@ -45,7 +44,8 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.alphaValue = 0.999
         window.backgroundColor = NSColor(Ink.chrome)
         window.isReleasedWhenClosed = false
-        let content = NSHostingView(rootView: Startup(workspace: workspace))
+        let content = WorkspaceHost(rootView: Startup(workspace: workspace))
+        content.registerForDraggedTypes([.fileURL])
         content.sizingOptions = []
         window.contentView = content
         window.center()
@@ -64,7 +64,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
         signalSource.resume()
         termination = signalSource
         window.makeKeyAndOrderFront(nil)
-        windowDrop.start(workspace)
+        workspace.windowDrop.start(workspace)
         positionControls()
         if ProcessInfo.processInfo.environment["YAM_PRINT_WINDOW"] == nil {
             NSApp.activate(ignoringOtherApps: true)
@@ -156,7 +156,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        windowDrop.stop()
+        workspace.windowDrop.stop()
         workspace.stop()
     }
     func applicationDidBecomeActive(_ notification: Notification) {
@@ -288,7 +288,11 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
             } else if model.treeKeys.count < 20 { model.treeKeys.append(event) }
             return true
         }
-        if key == "n", mods == .control, workspace.settings.vimEnabled, state.pane.type == "editor" {
+        if key == "k", mods == [.command, .option], state.pane.type == "editor" {
+            workspace.editorShortcuts = true
+            return true
+        }
+        if key == "n", mods == .control, state.pane.type == "editor" {
             workspace.toggleTreeFocus(state.pane)
             return true
         }
@@ -343,7 +347,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 return true
             }
             if key == "b" { workspace.send(["--from", state.pane.id, "tab", "browser"]); return true }
-            if key == "e" { workspace.toggleFiles() } else { workspace.openReview() }
+            if key == "e" { workspace.toggleFiles(for: state.pane.type == "editor" ? state.pane : nil) } else { workspace.openReview() }
             return true
         }
         if mods == [.command, .shift], key == "o" || key == "f" {

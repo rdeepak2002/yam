@@ -40,6 +40,9 @@ with subprocess.Popen(["nvim", "-u", "NONE", "-i", "NONE", "-n", "--headless",
         assert drive("x")["text"] == "🎧ix\r\nstereo\r\n"
         assert drive("0", "j")["cursor"] == 8
         assert drive(":", "w", "<CR>")["action"] == "save"
+        assert drive(*":NERDTreeFocus", "<CR>")["action"] == "focusFiles"
+        assert drive(*":NERDTreeToggle", "<CR>")["action"] == "files"
+
         assert drive("f", "r")["cursor"] == 11
         assert drive("Z", "Z")["action"] == "writeQuit"
         for keys in (":q", ":q!", ":quit"):

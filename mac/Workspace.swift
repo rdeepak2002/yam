@@ -328,7 +328,7 @@ final class Workspace: ObservableObject {
 
     func applyAppearance() {
         let theme = settings.theme ?? Theme()
-        NSApp.appearance = theme.appearance.native
+        NSApp.appearance = theme.resolvedAppearance.native
         applyPalette()
         themeRunner.refresh(self)
     }
@@ -378,8 +378,8 @@ final class Workspace: ObservableObject {
     @Published var collapsed = Set<String>() { didSet { scheduleLayoutSave() } }
     @Published var zoom: String? { didSet { scheduleLayoutSave() } }
     @Published var installedAgents = ["local": AgentDiscovery.local()]
-    let dropRegions = NSMapTable<NSString, NSView>.strongToWeakObjects()
-    @Published var receivingWindow = false
+    let windowDrop = WindowDrop()
+    @Published var editorShortcuts = false
     @Published var selectorChoices = [String: PanelOption]()
     var chooserTarget: String?
     @Published var chooser: String? { didSet { if chooser == nil { chooserTarget = nil } } }

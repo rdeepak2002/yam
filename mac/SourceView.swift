@@ -147,6 +147,7 @@ final class CodeTextView: NSTextView, @MainActor NSTextStorageDelegate {
             case .handled: return
             case .save: model.save(); return
             case .files: model.workspace?.toggleFiles(for: model.pane); return
+            case .focusFiles: model.workspace?.focusTree(model.pane); return
             case .find: model.find(); return
             case .native: break
             }

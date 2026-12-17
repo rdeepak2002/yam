@@ -57,11 +57,7 @@ struct DragRegion: NSViewRepresentable {
     final class DragView: NSView {
         weak var workspace: Workspace?
         private func app(_ sender: NSDraggingInfo) -> URL? {
-            guard workspace?.settings.access.windows == true,
-                  let items = sender.draggingPasteboard.pasteboardItems, items.count == 1,
-                  let path = items[0].string(forType: .fileURL), let url = URL(string: path),
-                  url.isFileURL, url.pathExtension.lowercased() == "app" else { return nil }
-            return url
+            workspace?.settings.access.windows == true ? applicationURL(sender) : nil
         }
         override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
             app(sender) == nil ? [] : .copy
