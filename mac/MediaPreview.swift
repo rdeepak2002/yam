@@ -39,8 +39,7 @@ final class PreviewFile: Sendable {
         if let temporary { try? FileManager.default.removeItem(at: temporary) }
     }
 
-    static func open(_ path: String, in project: ProjectService) async throws -> PreviewFile {
-        let reply = try await project.request("media", ["path": path])
+    static func open(_ path: String, metadata reply: ProjectReply, in project: ProjectService) async throws -> PreviewFile {
         try Task.checkCancellation()
         guard let size = reply.size, size > 0, let revision = reply.revision else {
             throw ProjectError("The file is empty or unavailable.")
@@ -85,9 +84,8 @@ final class PreviewFile: Sendable {
 }
 
 struct MediaPreview: View {
-    let model: EditorModel
+    @ObservedObject var model: EditorModel
     let kind: MediaKind
-    @State private var attempt = 0
     @State private var error: String?
     @State private var content: PreviewContent?
 
@@ -95,23 +93,54 @@ struct MediaPreview: View {
         Group {
             if let content {
                 PreviewSurface(content: content, model: model)
+                    .id(ObjectIdentifier(content))
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel(kind == .video ? "Video preview" : kind == .pdf ? "PDF preview" : "Image preview")
             } else {
-                ProjectNotice(error: error, loading: "Opening preview…") { attempt += 1 }
+                ProjectNotice(error: error, loading: "Opening preview…") { model.previewRefresh &+= 1 }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .task(id: attempt) {
+        .task(id: model.previewRefresh) {
             error = nil
-            do {
-                let file = try await PreviewFile.open(model.pane.source, in: model.project)
-                let next = try await PreviewContent(file: file, kind: kind)
-                try Task.checkCancellation()
-                content = next
-            } catch {
-                if !Task.isCancelled { self.error = error.localizedDescription }
-            }
+            let path = model.pane.source
+            var revision: String?
+            repeat {
+                do {
+                    let metadata = try await model.project.request("media", ["path": path])
+                    try Task.checkCancellation()
+                    if revision == nil || revision != metadata.revision {
+                        let file = try await PreviewFile.open(path, metadata: metadata, in: model.project)
+                        // A bad image or video should not be fetched again until
+                        // its revision changes or the user explicitly retries.
+                        revision = metadata.revision
+                        let next = try await PreviewContent(file: file, kind: kind)
+                        try Task.checkCancellation()
+                        guard path == model.pane.source else { return }
+                        if let old = content?.view as? PDFView, let page = old.currentPage,
+                           let index = old.document?.index(for: page), index != NSNotFound {
+                            next.restorePage(index)
+                        }
+                        self.error = nil
+                        content?.pause()
+                        content = next
+                    }
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    // Stop playback if the underlying file disappears.
+                    // A missing file can return with the same revision.
+                    if content != nil {
+                        content?.pause()
+                        content = nil
+                        revision = nil
+                    }
+                    self.error = error.localizedDescription
+                }
+                repeat {
+                    do { try await Task.sleep(for: .seconds(model.pane.machine == "local" ? 1 : 2)) }
+                    catch { return }
+                } while NSApp.isHidden
+            } while !Task.isCancelled && path == model.pane.source
         }
         .onDisappear {
             content?.pause()
@@ -125,6 +154,11 @@ private final class PreviewContent {
     let file: PreviewFile
     let view: NSView
     func pause() { (view as? AVPlayerView)?.player?.pause() }
+    func restorePage(_ index: Int) {
+        guard let pdf = view as? PDFView, let document = pdf.document,
+              let page = document.page(at: min(index, document.pageCount - 1)) else { return }
+        pdf.go(to: page)
+    }
 
     init(file: PreviewFile, kind: MediaKind) async throws {
         self.file = file

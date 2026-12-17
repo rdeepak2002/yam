@@ -95,6 +95,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func windowDidBecomeKey(_ notification: Notification) {
         (window.firstResponder as? TerminalView)?.setFocused(true)
         workspace.reconcileTerminalFocus()
+        workspace.reconcileEditorFocus(in: window)
     }
     func windowDidResignKey(_ notification: Notification) {
         tabChord = false
@@ -278,6 +279,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
             workspace.modifier = mods
             return false
         }
+        if state.pane.type == "editor" { workspace.reconcileEditorFocus(in: window) }
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         if let model = workspace.editors[state.pane.id], model.wantsTree,
            mods.isSubset(of: [.shift]), !(window.firstResponder is TreeKeyView) {

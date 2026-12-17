@@ -361,30 +361,32 @@ fn run_attached(
 }
 
 fn submit_event(root: &Path, id: &str, remote: bool, mut args: Vec<String>) -> Result<String> {
+    use clap::Parser;
     let creates = matches!(
         args[0].as_str(),
-        "preview" | "browser" | "app" | "split" | "space" | "tab"
+        "preview" | "browser" | "app" | "split" | "space" | "tab" | "open"
     );
     if remote {
         let allowed = match args[0].as_str() {
             "title" | "notify" | "cwd" | "clear" | "preview" => true,
             "browser" => args.len() == 2,
-            "app" => {
-                use clap::Parser;
-                crate::workspace::Request::try_parse_from(
-                    std::iter::once("yam").chain(args.iter().map(String::as_str)),
-                )
-                .is_ok_and(|r| {
-                    matches!(
-                        r.command,
-                        Action::App {
-                            file: None,
-                            url: None,
-                            ..
-                        }
-                    ) && r.from.is_none()
-                })
-            }
+            "app" => crate::workspace::Request::try_parse_from(
+                std::iter::once("yam").chain(args.iter().map(String::as_str)),
+            )
+            .is_ok_and(|r| {
+                matches!(
+                    r.command,
+                    Action::App {
+                        file: None,
+                        url: None,
+                        ..
+                    }
+                ) && r.from.is_none()
+            }),
+            "open" => crate::workspace::Request::try_parse_from(
+                std::iter::once("yam").chain(args.iter().map(String::as_str)),
+            )
+            .is_ok_and(|r| matches!(r.command, Action::Open { .. }) && r.from.is_none()),
             "split" | "space" | "tab" => !args.iter().any(|arg| {
                 arg.starts_with("--local")
                     || arg.starts_with("--ssh")
@@ -403,7 +405,10 @@ fn submit_event(root: &Path, id: &str, remote: bool, mut args: Vec<String>) -> R
         return Ok(id.to_owned());
     }
     let state: Workspace = serde_json::from_value(response["state"].clone())?;
-    Ok(state.selected().id.clone())
+    let request = crate::workspace::Request::try_parse_from(
+        std::iter::once("yam").chain(args.iter().map(String::as_str)),
+    )?;
+    server::confirmed_pane(root, &request, &state)
 }
 
 pub fn attach(root: &Path, pane: &Pane) -> Result<()> {

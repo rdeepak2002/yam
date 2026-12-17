@@ -50,10 +50,12 @@ struct EditorKeyGroup: Identifiable {
             })
             section("Custom Vim mappings · Insert", bindings.escape.sorted().map { ("Return to Normal mode", display($0)) })
         }
-        var tree: [Row] = [("Select a row", "↑   ↓"), ("Expand or collapse", "→   ←"), ("Open file or toggle folder", "Return")]
+        var tree: [Row] = [("Select a row", "↑   ↓"), ("Expand or collapse", "→   ←"),
+                           ("Open here or toggle folder", "Return"), ("Open in a new tab", "⌘ Click")]
         if vim {
             tree += [("Move up or down", "k   j"), ("Move five rows", "5k   5j"), ("Collapse or expand", "h   l"),
-                     ("Open selection", "o   t"), ("First or last row", "gg   G"), ("Go to row 12", "12G"), ("Filter filenames", "/")]
+                     ("Open here", "o"), ("Open in a new tab", "t"), ("First or last row", "gg   G"),
+                     ("Go to row 12", "12G"), ("Filter filenames", "/")]
         }
         section("File tree", tree)
         section("Editing", [

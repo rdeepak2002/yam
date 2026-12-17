@@ -39,6 +39,14 @@ enum CodeNavigationTests {
         precondition(history.move(.forward, from: a, open: open) == b)
         history.record(b)
         precondition(history.move(.forward, from: a, open: open) == nil)
+        history.record(a)
+        history.record(b)
+        history.record(c)
+        precondition(history.move(.back, from: a, open: open) == c)
+        history.forgetDocument(in: "local")
+        precondition(history.move(.forward, from: c, open: open) == nil)
+        precondition(history.move(.back, from: c, open: open) == b)
+        precondition(history.move(.back, from: b, open: open) == nil)
         for line in 1...150 { history.record(entry("ssh", line: line)) }
         for line in (51...150).reversed() {
             precondition(history.move(.back, from: a, open: open) == entry("ssh", line: line))

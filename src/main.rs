@@ -77,7 +77,7 @@ fn main() -> Result<()> {
             session::attach(&root, pane)
         }
         _ => {
-            let request = Request::parse();
+            let mut request = Request::parse();
             if let Action::App {
                 file: Some(file), ..
             } = &request.command
@@ -123,6 +123,7 @@ fn main() -> Result<()> {
             if request.from.is_none()
                 && let Ok(id) = env::var("YAM_PANE")
             {
+                request.from = Some(id.clone());
                 args.splice(0..0, ["--from".into(), id]);
             }
             let mut response = server::submit(&root, &args)?;
@@ -130,7 +131,7 @@ fn main() -> Result<()> {
                 reply(&serde_json::to_string_pretty(&response["state"])?)
             } else {
                 let state: Workspace = serde_json::from_value(response["state"].take())?;
-                reply(&state.selected().id)
+                reply(&server::confirmed_pane(&root, &request, &state)?)
             }
         }
     }

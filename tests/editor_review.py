@@ -67,12 +67,23 @@ def check(app, root):
                 Quartz.CGEventPostToPid(yam.pid, event)
             time.sleep(.08)
 
-        def loaded_editor():
+        def wait_for_editor():
             # The toolbar mounts before the asynchronous file read finishes.
-            # Send keys only after the document itself owns keyboard focus.
-            focused = attribute(window, 'FocusedUIElement')
-            return (focused and attribute(focused, 'Role') == 'AXTextArea' and
-                    attribute(focused, 'Value') == file.read_text())
+            # Look for the document first, then require keyboard focus on it.
+            expected = file.read_text()
+
+            def loaded(item):
+                return (item and attribute(item, 'Role') == 'AXTextArea' and
+                        attribute(item, 'Value') == expected)
+
+            wait_for(lambda: any(loaded(item) for item in descendants(window)), 'visible file text')
+            yam.require_foreground()
+            wait_for(lambda: loaded(attribute(window, 'FocusedUIElement')), 'focused editor with file')
+
+        def composer_has_focus(text):
+            field = attribute(window, 'FocusedUIElement')
+            return (field and attribute(field, 'Role') in ('AXTextField', 'AXTextArea') and
+                    attribute(field, 'Value') == text)
 
         def ex(command):
             key(41, Quartz.kCGEventFlagMaskShift, ':')
@@ -90,12 +101,19 @@ def check(app, root):
 
         args = ('editor', '--value', file.name, '--cwd', str(project))
         panel = yam('tab', *args)
-        wait_for(loaded_editor, 'focused editor with loaded file')
-        ex('q')
-        wait_for(closed_file, 'close file while keeping the tab')
-        wait_for(lambda: element('Show Files') and element('Open Folder…'), 'empty editor')
-        panel = yam('choose', *args)
-        wait_for(loaded_editor, 'focused editor with reopened file')
+        wait_for_editor()
+        # Reopening in a reused pane and replacing an empty editor both
+        # have to return keyboard focus after AppKit removes the old view.
+        for command in ('choose', 'open', 'open', 'choose'):
+            ex('q')
+            wait_for(closed_file, 'close file while keeping the tab')
+            wait_for(lambda: element('Show Files') and element('Open Folder…'), 'empty editor')
+            if command == 'choose':
+                panel = yam('choose', *args)
+            else:
+                assert yam('open', '--pane', panel, file.name) == panel
+            wait_for_editor()
+        print('Vim close and reopen kept focus across four document loads', flush=True)
         key(14, Quartz.kCGEventFlagMaskCommand | Quartz.kCGEventFlagMaskShift)
         time.sleep(.3)
         key(53)
@@ -129,11 +147,13 @@ def check(app, root):
         wait_for(lambda: thread()['replies'], 'new reply')
         press('Reply actions', 'AXMenuButton')
         press('Edit…', 'AXMenuItem')
+        # The edit field can mount while the menu is still relinquishing focus.
+        wait_for(lambda: composer_has_focus('x'), 'editable reply with original text')
         key(0, Quartz.kCGEventFlagMaskCommand)
         key(7, char='x')
         key(7, char='x')
         press('Save changes')
-        assert thread()['replies'][0]['body'] == 'xx'
+        wait_for(lambda: thread()['replies'][0]['body'] == 'xx', 'edited reply saved')
         press('Resolve')
         # The service acknowledges a resolution before the inline card
         # disappears. Wait for the UI to commit it before opening history.

@@ -403,6 +403,11 @@ final class Workspace: ObservableObject {
     }
     var languageWorkers = [LanguageKey: ProjectService]()
     var codeHistory = [String: CodeHistory]()
+    func forgetDocument(in pane: String) {
+        if jumps[pane] != nil { jumps.removeValue(forKey: pane) }
+        if settings.selections?[pane] != nil { settings.selections?[pane] = nil }
+        for space in codeHistory.keys { codeHistory[space]?.forgetDocument(in: pane) }
+    }
     var trustedProjects = Set<ProjectFolder>()
     @Published var jumps: [String: SourceLocation] = [:]
     var pendingJump: (host: String, directory: String, path: String, point: SourceLocation)?
@@ -612,10 +617,8 @@ final class Workspace: ObservableObject {
         views = views.filter { ids.contains($0.key) }
         retireLanguageWorkers(keeping: ids)
         editors = editors.filter { ids.contains($0.key) }
-        for pane in panes where pane.type == "editor" && pane.source.isEmpty {
-            if let model = editors[pane.id], !model.pane.source.isEmpty {
-                model.finishClosingFile(pane)
-            }
+        for pane in panes where pane.type == "editor" {
+            editors[pane.id]?.finishNavigation(pane)
         }
         if !codeHistory.isEmpty {
             let spaces = Set(next.spaces.map(\.id))
@@ -706,6 +709,21 @@ final class Workspace: ObservableObject {
             do { try await Task.sleep(for: .seconds(7)) } catch { return }
             self?.banner = nil
         }
+    }
+
+    // AppKit can remove the previous document after SwiftUI has already
+    // asked the new one to take focus. Repair only an empty responder chain.
+    func reconcileEditorFocus(in window: NSWindow) {
+        guard window.isKeyWindow, window.attachedSheet == nil,
+              let pane = state?.pane, pane.type == "editor",
+              window.firstResponder == nil || window.firstResponder === window ||
+              window.firstResponder === window.contentView || window.firstResponder === views[pane.id],
+              !searching, !settingsOpen, !editorShortcuts, chooser == nil,
+              projectSearch == nil, originalView == nil,
+              let model = editors[pane.id], model.ready, !model.wantsTree,
+              let text = model.editor, text.window === window,
+              !text.isHiddenOrHasHiddenAncestor else { return }
+        model.focusEditor()
     }
 
     // Window activation, SwiftUI mounting and tmux attachment can finish

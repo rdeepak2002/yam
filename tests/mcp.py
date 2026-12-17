@@ -77,6 +77,9 @@ class Tools(unittest.TestCase):
             with self.assertRaises(ValueError):
                 mcp.visual_command(name, args)
         cases = [("inspect", {"from": "another"}), ("send", {}), ("app", {"name": "--from"}),
+                 ("open", {"pane": pane, "file": "../other"}), ("open", {"pane": pane, "file": "/tmp/other"}),
+                 ("open", {"pane": "not-a-pane", "file": "a.pdf"}),
+                 ("open", {"pane": pane, "file": "a.pdf", "from": pane}),
                  ("preview", {"url": "file:///etc/hosts"}), ("preview", {"url": "https://example.org/"}),
                  ("preview", {"url": "http://secret@localhost/"}), ("cwd", {"path": "."}),
                  ("panel", {"kind": "command"}), ("panel", {"kind": "shell", "file": "x"}),

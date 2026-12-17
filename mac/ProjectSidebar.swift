@@ -38,6 +38,7 @@ struct ProjectSidebar: View {
         VStack(spacing: 5) {
             HStack(spacing: 3) {
                 Text("Files").fontWeight(.semibold)
+                    .contextMenu { Button("Refresh Files") { refreshing &+= 1 } }
                 if focused && !digits.isEmpty { Text(digits).foregroundStyle(Ink.accent) }
                 Spacer()
                 if compact, let model, pane.source.isEmpty || workspace.state?.tab.root.children == nil || workspace.zoom != nil {
@@ -47,7 +48,6 @@ struct ProjectSidebar: View {
                 if workspace.settings.editor?.custom == true {
                     ToolButton("square.and.pencil", "Open Project in Editor") { workspace.openFile(key) }
                 }
-                ToolButton("arrow.clockwise", "Refresh", size: 22) { refreshing += 1 }
                 ToolButton("xmark", "Hide File Tree  ⌘⇧E", size: 22) { workspace.setTree(false, for: pane) }
             }.frame(height: 32).padding(.leading, 8)
             HStack {
@@ -120,7 +120,7 @@ struct ProjectSidebar: View {
         }
     }
 
-    private func activate(_ item: FileItem) {
+    private func activate(_ item: FileItem, newTab: Bool = false) {
         cursor = item.id
         if item.folder == true {
             focusTree()
@@ -129,7 +129,7 @@ struct ProjectSidebar: View {
                 if entries[item.path] == nil { Task { await loadFolder(item.path) } }
             }
             remember()
-        } else { open(item) }
+        } else { open(item, newTab: newTab) }
     }
 
     private func handle(_ event: NSEvent, _ items: [FileItem], _ index: Int) -> Bool {
@@ -163,7 +163,8 @@ struct ProjectSidebar: View {
         case "k": select(index - count)
         case "g": select(count - 1)
         case "G": select(digits.isEmpty ? items.count - 1 : count - 1)
-        case "o", "t": activate(item)
+        case "o": activate(item)
+        case "t": activate(item, newTab: true)
         case "l":
             if item.folder == true && expanded.contains(item.path) {
                 if items.indices.contains(index + 1), items[index + 1].path.hasPrefix(item.path + "/") { select(index + 1) }
@@ -187,14 +188,23 @@ struct ProjectSidebar: View {
         }
     }
 
-    private func open(_ item: FileItem, builtIn: Bool = false) {
-        workspace.openFile(key, item, builtIn: builtIn, compact: compact)
+    private func open(_ item: FileItem, builtIn: Bool = false, newTab: Bool = false) {
+        let native = builtIn || MediaKind(item.path) != nil || workspace.settings.editor?.custom != true
+        if native && !newTab {
+            model?.openFromTree(item, compact: compact)
+        } else {
+            workspace.openFile(key, item, builtIn: native, compact: compact, newTab: newTab)
+        }
     }
 
     private func row(_ item: FileItem, offset: Int, index: Int) -> some View {
         let folder = item.folder == true
         let active = focused ? index == offset : pane.source == item.path
-        return Button { activate(item) } label: {
+        return Button {
+            let event = NSApp.currentEvent
+            let newTab = event?.type == .leftMouseUp && event?.modifierFlags.contains(.command) == true
+            activate(item, newTab: newTab)
+        } label: {
             HStack(spacing: 5) {
                 if vim {
                     Text(String(focused && offset != index ? abs(offset - index) : offset + 1))
@@ -220,13 +230,15 @@ struct ProjectSidebar: View {
                 .background(active ? Ink.selected : .clear, in: RoundedRectangle(cornerRadius: 4))
                 .contentShape(Rectangle())
         }.buttonStyle(.plain).help(item.path)
+            .accessibilityIdentifier("project.row.\(item.id)")
             .contextMenu {
                 if folder {
                     Button("Open as Project") {
                         workspace.openFolder(key, directory: key.directory + "/" + item.path)
                     }
                 } else {
-                    Button("Open in Built-in Editor") { open(item, builtIn: true) }
+                    Button("Open in This Panel") { open(item, builtIn: true) }
+                    Button("Open in New Tab") { open(item, builtIn: true, newTab: true) }
                 }
                 Button("Copy Relative Path") {
                     NSPasteboard.general.clearContents()
@@ -250,7 +262,9 @@ struct ProjectSidebar: View {
         guard !searching, pane.type == "editor" else { return }
         var parent = ""
         for name in pane.source.split(separator: "/").dropLast() {
-            parent = parent.isEmpty ? String(name) : parent + "/" + name
+            let child = parent.isEmpty ? String(name) : parent + "/" + name
+            guard entries[parent]?.contains(where: { $0.path == child && $0.folder == true }) == true else { break }
+            parent = child
             expanded.insert(parent)
             if entries[parent] == nil { await loadFolder(parent) }
         }
@@ -275,21 +289,33 @@ struct ProjectSidebar: View {
         while !Task.isCancelled {
             do {
                 try await Task.sleep(for: .seconds(key.host == "local" ? 1 : 3))
-                guard entries[""] != nil, !NSApp.isHidden else { continue }
-                let visible = flatten(entries[""] ?? []).filter { expanded.contains($0.path) }
-                let names = [""] + visible.prefix(255).map(\.path)
-                let stamps = Dictionary(uniqueKeysWithValues: names.map { ($0, revisions[$0] ?? "") })
-                let encoded = String(decoding: try JSONEncoder().encode(stamps), as: UTF8.self)
-                let result = try await project.request("folders", ["revisions": encoded])
-                try Task.checkCancellation()
-                for (path, listing) in result.folders ?? [:] where (revisions[path] ?? "") == stamps[path] {
-                    entries[path] = listing.items
-                    revisions[path] = listing.revision
-                    if listing.items == nil { expanded.remove(path) }
+                guard !NSApp.isHidden else { continue }
+                if error != nil {
+                    try await Task.sleep(for: .seconds(2))
+                    await load()
+                    continue
+                }
+                guard let root = entries[""] else { continue }
+                // Keep each remote round trip bounded, even with a large tree.
+                let visible = flatten(root).filter { $0.folder == true && expanded.contains($0.path) }
+                let names = [""] + visible.map(\.path)
+                for start in stride(from: 0, to: names.count, by: 256) {
+                    let batch = names[start..<min(names.count, start + 256)]
+                    let stamps = Dictionary(uniqueKeysWithValues: batch.map { ($0, revisions[$0] ?? "") })
+                    let encoded = String(decoding: try JSONEncoder().encode(stamps), as: UTF8.self)
+                    let result = try await project.request("folders", ["revisions": encoded])
+                    try Task.checkCancellation()
+                    for (path, listing) in result.folders ?? [:] where (revisions[path] ?? "") == stamps[path] {
+                        if path.isEmpty && listing.items == nil { throw ProjectError("Waiting for the project folder.") }
+                        entries[path] = listing.items
+                        revisions[path] = listing.revision
+                        if listing.items == nil { expanded.remove(path) }
+                    }
                 }
             } catch {
                 if Task.isCancelled { return }
-                try? await Task.sleep(for: .seconds(4))
+                self.error = error.localizedDescription
+                try? await Task.sleep(for: .seconds(3))
             }
         }
     }

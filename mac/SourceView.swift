@@ -56,6 +56,17 @@ final class CodeTextView: NSTextView, @MainActor NSTextStorageDelegate {
     var nativeOnly = false
     private var lines = SourceLines()
 
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard let window else { return }
+        // makeNSView may run several layout passes before this view is mounted.
+        DispatchQueue.main.async { [weak self, weak window] in
+            guard let self, let window, self.window === window,
+                  let model = self.model, model.editor === self, model.isSelected else { return }
+            model.workspace?.reconcileEditorFocus(in: window)
+        }
+    }
+
     func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions,
                      range editedRange: NSRange, changeInLength delta: Int) {
         if editedMask.contains(.editedCharacters) { lines.invalidate(from: editedRange.location) }

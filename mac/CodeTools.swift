@@ -257,6 +257,8 @@ struct CodeMenu: View {
     var body: some View {
         Menu {
             CodeCommands(model: model)
+            Divider()
+            Button("Reload from Disk") { Task { await model.load(discard: true) } }.disabled(model.saving)
         } label: { Image(systemName: "chevron.left.forwardslash.chevron.right") }
             .menuStyle(.borderlessButton).fixedSize()
             .accessibilityLabel("Code Intelligence")

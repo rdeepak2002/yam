@@ -10,6 +10,8 @@ import uuid
 
 
 tools = {
+    "open": ("Open a file in an existing editor or PDF pane without changing focus. "
+             "Use its pane ID from inspect and a file relative to that pane's folder.", "pane"),
     "panel": ("Open an editor file, changes for review, shell, or agent on this pane's machine. "
               "Use placement right (default), down, tab or space. Use preview for web apps and app for Mac apps.", None),
     "browser": ("Open a requested HTTPS website directly on the Mac, including from SSH. "
@@ -51,6 +53,9 @@ def describe(name, description, key):
             "file": {"type": "string", "description": "Project-relative file path for editor only."},
         }
         required = ["kind"]
+    if name == "open":
+        properties["file"] = {"type": "string", "minLength": 1, "maxLength": 4096}
+        required.append("file")
     if name == "control":
         properties.update(action={"type": "string", "enum": list(FIELDS)},
                           x={"type": "integer", "minimum": 0}, y={"type": "integer", "minimum": 0},
@@ -63,6 +68,15 @@ def describe(name, description, key):
             "required": required, "additionalProperties": False}}
 
 
+def project_file(path):
+    if not isinstance(path, str) or not 0 < len(path) <= 4096 or "\0" in path:
+        raise ValueError("Expected a project file")
+    file = PurePosixPath(path)
+    if file.is_absolute() or not file.parts or ".." in file.parts or ".git" in file.parts:
+        raise ValueError("Use a path relative to the project directory")
+    return str(file)
+
+
 def panel(args):
     if not isinstance(args, dict) or set(args) - {"kind", "placement", "file"}:
         raise ValueError("Expected kind, optional placement and optional file")
@@ -73,13 +87,9 @@ def panel(args):
     if place == "down":
         command.append("--down")
     if "file" in args:
-        path = args["file"]
-        if kind != "editor" or not isinstance(path, str) or not 0 < len(path) <= 4096 or "\0" in path:
+        if kind != "editor":
             raise ValueError("Only editor accepts a file")
-        file = PurePosixPath(path)
-        if file.is_absolute() or not file.parts or ".." in file.parts or ".git" in file.parts:
-            raise ValueError("Use a path relative to the project directory")
-        command.append("--value=" + str(file))
+        command.append("--value=" + project_file(args["file"]))
     return command
 
 
@@ -143,6 +153,11 @@ def invoke(driver, local, name, args):
         key = None
     elif name == "panel":
         command = [str(driver), *panel(args)]
+    elif name == "open":
+        if not isinstance(args, dict) or set(args) != {"pane", "file"} or not isinstance(args["pane"], str):
+            raise ValueError("Expected pane and file")
+        command = [str(driver), "open", "--pane", str(uuid.UUID(args["pane"])), "--", project_file(args["file"])]
+        key = None
     elif name == "app" and isinstance(args, dict) and "name" in args:
         command = [str(driver), name]
         if args.keys() - {"name", "pid", "window_id", "window_title", "new"} or type(args.get("new", False)) is not bool:
@@ -184,6 +199,8 @@ def invoke(driver, local, name, args):
     result = subprocess.run(command, capture_output=True, text=True, timeout=18)
     if result.returncode:
         raise ValueError(result.stderr.strip() or "YAM request failed")
+    if name == "open":
+        return "YAM set the file in pane " + result.stdout.strip()
     if name in ("app", "preview", "panel", "browser"):
         return "YAM opened or selected pane " + result.stdout.strip()
     if name == "cwd":

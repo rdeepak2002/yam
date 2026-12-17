@@ -27,7 +27,10 @@ preset = json.loads((root / "preset.json").read_text())
 def emit(args):
     if preset["local"]:
         executable = os.environ["YAM_EXECUTABLE"]
-        os.execv(executable, [executable, "--from", pane, *args])
+        # Let the CLI apply its normal default without duplicating an
+        # explicit --from supplied by a local caller.
+        os.environ["YAM_PANE"] = pane
+        os.execv(executable, [executable, *args])
     controls.enqueue(args)
 
 
@@ -259,7 +262,7 @@ def main(args):
             if not folder.is_dir():
                 sys.exit("Directory unavailable on this machine. Create the folder first.")
             args[1] = str(folder.resolve(strict=True))
-        if not preset["local"] and args[0] in ("cwd", "split", "tab", "space", "app", "preview", "browser", "title", "notify", "clear"):
+        if not preset["local"] and args[0] in ("cwd", "split", "tab", "space", "app", "open", "preview", "browser", "title", "notify", "clear"):
             controls.request(args)
         else:
             emit(args)

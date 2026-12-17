@@ -322,7 +322,16 @@ def exercise(host):
                 assert left["id"] == pane and left["cwd"].endswith("/tmp") and right["cwd"] == left["cwd"]
                 assert right["kind"] == "editor" and right["host"] == (host or "local")
                 assert right["value"] == "demo.rs"
-                cli("send", pane, "yam split editor --value demo.rs; echo panel-''again", "--enter")
+                tool("open", {"pane": right["id"], "file": "updated report.pdf"}, right["id"])
+                assert json.loads(cli("--from", pane, "inspect"))["tabs"][-1]["panes"][-1]["file"] == "updated report.pdf"
+                # Both the local driver and the SSH request channel must print the
+                # pane we can subsequently inspect, including when a split is reused.
+                probe = ('import json,subprocess; cmd=lambda *a: subprocess.check_output(["yam",*a],text=True).strip(); '
+                         'p=cmd("open","--pane","' + right["id"] + '","demo.rs"); '
+                         'q=cmd("split","editor","--value","demo.rs"); '
+                         'assert p==q and any(v["id"]==q and v["file"]=="demo.rs" for t in json.loads(cmd("inspect"))["tabs"] for v in t["panes"]); '
+                         'print("panel-"+"again")')
+                cli("send", pane, "python3 -c " + shlex.quote(probe), "--enter")
                 wait_for(lambda: "panel-again" in capture(), "pane reuse")
                 assert json.loads(cli("list"))["spaces"][0]["tabs"][-1]["root"]["children"][1]["id"] == right["id"]
                 cli("close", right["id"])

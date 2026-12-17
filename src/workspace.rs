@@ -63,6 +63,7 @@ pub struct Preset {
 #[derive(Debug, Parser)]
 #[command(name = "yam", about = "Control a running YAM workspace")]
 pub struct Request {
+    /// Origin pane (defaults to YAM_PANE, then the focused pane). For navigate this is the pane to change.
     #[arg(long, global = true)]
     pub from: Option<String>,
     #[command(subcommand)]
@@ -257,7 +258,16 @@ pub enum Action {
     },
     Space(Preset),
     Tab(Preset),
+    /// Split the origin pane or reuse a matching editor/review. Prints its ID in the origin space.
     Split(Preset),
+    /// Open a project-relative file in an existing editor or PDF pane without moving focus. Prints the target ID.
+    Open {
+        /// Editor ID from yam inspect, in the origin pane's space.
+        #[arg(long)]
+        pane: String,
+        /// Path relative to that editor's folder, on that editor's machine.
+        file: String,
+    },
     /// Fill a selector or switch panels while preserving the terminal in an adjacent tab.
     Choose(Preset),
     /// Select a machine for an empty panel. Running sessions cannot be retargeted.
@@ -321,6 +331,7 @@ pub enum Action {
     Browser {
         url: String,
     },
+    /// Change the --from pane's value and print that pane's ID. For files prefer open --pane ID FILE.
     Navigate {
         value: String,
     },
@@ -780,6 +791,17 @@ impl Workspace {
             .iter()
             .flat_map(|space| &space.tabs)
             .find_map(|tab| tab.root.pane(key))
+    }
+
+    pub fn pane_in_space(&self, origin: &str, target: &str) -> Result<&Pane> {
+        self.spaces
+            .iter()
+            .find(|space| space.tabs.iter().any(|t| t.root.pane(origin).is_some()))
+            .context("Origin pane closed or unknown")?
+            .tabs
+            .iter()
+            .find_map(|t| t.root.pane(target))
+            .context("Choose a pane in the origin space with yam inspect")
     }
 
     fn pane_mut(&mut self, key: &str) -> Result<&mut Pane> {
@@ -1325,6 +1347,30 @@ impl Workspace {
                 if if_message.as_ref().is_none_or(|expected| expected == alert) {
                     alert.clear();
                 }
+            }
+            Action::Open { pane, file } => {
+                let target = self.pane_in_space(&key, pane)?;
+                ensure!(
+                    target.kind == Kind::Editor,
+                    "Choose an editor or PDF pane from yam inspect"
+                );
+                let origin = self.pane(&key).context("Unknown origin pane")?;
+                ensure!(
+                    origin.host == "local" || origin.host == target.host,
+                    "An SSH agent can only open files on its own machine"
+                );
+                let path = Path::new(file);
+                ensure!(
+                    file.len() <= 4096
+                        && !file.contains('\0')
+                        && path.file_name().is_some()
+                        && !path.is_absolute()
+                        && !path.components().any(
+                            |c| c == std::path::Component::ParentDir || c.as_os_str() == ".git"
+                        ),
+                    "Use a file path relative to the target editor's project"
+                );
+                self.pane_mut(pane)?.value.clone_from(file);
             }
             Action::Navigate { value } => self.pane_mut(&key)?.value.clone_from(value),
             Action::Reattach { value } => {

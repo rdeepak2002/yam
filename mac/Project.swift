@@ -166,6 +166,7 @@ extension Workspace {
     func setTree(_ visible: Bool, for pane: Node) {
         editors[pane.id]?.wantsTree = visible
         editors[pane.id]?.treeKeys.removeAll()
+        guard settings.fileTrees?[pane.id] != visible else { return }
         var trees = settings.fileTrees ?? [:]
         trees[pane.id] = visible
         settings.fileTrees = trees
@@ -252,7 +253,7 @@ extension Workspace {
             } else if pane.source.isEmpty {
                 replaceFolder(pane, directory: target)
             } else {
-                model.closeFile(replacingWith: target)
+                model.closeFile(replacingWith: .folder(target))
             }
         } else if pane.type == "selector" {
             send(["--from", key.pane, "cwd", target])
@@ -266,7 +267,8 @@ extension Workspace {
         send(["--from", pane.id, "choose", "editor", "--value", "", "--cwd", directory])
     }
 
-    func openFile(_ key: ProjectKey, _ item: FileItem? = nil, builtIn: Bool = false, compact: Bool = false) {
+    func openFile(_ key: ProjectKey, _ item: FileItem? = nil, builtIn: Bool = false, compact: Bool = false,
+                  newTab: Bool = false) {
         let prefs = settings.editor ?? EditorPreference()
         let path = item?.path ?? ""
         let title = item?.name ?? (prefs.program as NSString).lastPathComponent
@@ -290,7 +292,7 @@ extension Workspace {
         if !compact, let origin, origin.type == "editor", treeVisible(origin) {
             showTreeForFile = (key.host, key.directory, path)
         }
-        let fill = origin?.type == "editor" && origin?.source.isEmpty == true && !path.isEmpty
+        let fill = !newTab && origin?.type == "editor" && origin?.source.isEmpty == true && !path.isEmpty
         send(["--from", key.pane, fill ? "choose" : "tab", "editor", "--value", path, "--cwd", key.directory])
     }
 

@@ -74,6 +74,11 @@ struct CodeHistory {
     private var back = [Entry]()
     private var forward = [Entry]()
 
+    mutating func forgetDocument(in pane: String) {
+        back.removeAll { $0.pane == pane }
+        forward.removeAll { $0.pane == pane }
+    }
+
     mutating func record(_ entry: Entry) {
         forward.removeAll()
         if back.last != entry { back.append(entry) }

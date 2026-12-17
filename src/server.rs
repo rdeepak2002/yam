@@ -125,6 +125,26 @@ fn event_for(
     request.set_defaults(&root.join("settings.json"))?;
     let mut next = state.clone();
     next.apply(&request)?;
+    if !from_gui
+        && matches!(
+            request.command,
+            Action::Open { .. } | Action::Navigate { .. }
+        )
+    {
+        let id = match &request.command {
+            Action::Open { pane, .. } => pane,
+            _ => request.from.as_ref().unwrap_or(&state.selected().id),
+        };
+        if let Some(old) = state.pane(id)
+            && old.kind == crate::workspace::Kind::Editor
+            && next.pane(id).is_some_and(|p| p.value != old.value)
+        {
+            ensure!(
+                !root.join(format!("draft-{id}.json")).try_exists()?,
+                "The editor has unsaved changes. Save or discard them before switching files."
+            );
+        }
+    }
     if matches!(request.command, crate::workspace::Action::Close { .. })
         && !state.spaces.iter().any(|s| s.id == next.active)
     {
@@ -419,6 +439,38 @@ fn run_service(root: PathBuf, mut state: Workspace, socket: UnixListener) -> Res
     Ok(())
 }
 
+/// Use the committed target, independent of keyboard focus. For splits,
+/// re-read the same snapshot as inspect to catch a closed or displaced result.
+pub fn confirmed_pane(root: &Path, request: &Request, state: &Workspace) -> Result<String> {
+    use crate::workspace::Action;
+    let selected = &state.selected().id;
+    let origin = request.from.as_ref().unwrap_or(selected);
+    let (target, value) = match &request.command {
+        Action::Open { pane, file } => (pane, file),
+        Action::Navigate { value } => (origin, value),
+        Action::Split(_) => {
+            let current = load(root)?;
+            let result = current
+                .pane_in_space(origin, selected)
+                .context("Split is no longer in the origin space. Check yam inspect")?;
+            ensure!(
+                state.selected().kind == result.kind
+                    && (result.kind != crate::workspace::Kind::Editor
+                        || state.selected().value == result.value),
+                "Split changed before confirmation. Check yam inspect"
+            );
+            return Ok(result.id.clone());
+        }
+        _ => return Ok(selected.clone()),
+    };
+    let pane = state.pane_in_space(origin, target)?;
+    ensure!(
+        &pane.value == value,
+        "Navigation did not reach the requested target"
+    );
+    Ok(pane.id.clone())
+}
+
 pub fn submit(root: &Path, args: &[String]) -> Result<Value> {
     let mut stream = UnixStream::connect(root.join("yam.sock")).context("Open YAM first")?;
     if args.first().is_some_and(|s| s == "_panel") {
@@ -439,6 +491,84 @@ mod tests {
 
     fn apply(root: &Path, state: &mut Workspace, line: &str) -> Result<Option<Value>> {
         event_for(root, state, line, false)
+    }
+
+    #[test]
+    fn targeted_files_and_split_receipts_are_scoped_and_independent_of_focus() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let mut state = initialize(root)?;
+        apply(root, &mut state, r#"["tab","shell"]"#)?;
+        let caller = state.selected().id.clone();
+        let split = ["--from", &caller, "split", "editor", "--value", "first.pdf"];
+        let request = Request::try_parse_from(std::iter::once("yam").chain(split))?;
+        apply(root, &mut state, &json!(split).to_string())?;
+        let editor = confirmed_pane(root, &request, &state)?;
+        assert_ne!(editor, caller);
+        let snapshot = state.clone();
+        apply(root, &mut state, &json!(["focus", caller]).to_string())?;
+        assert_eq!(confirmed_pane(root, &request, &snapshot)?, editor);
+        let open = [
+            "--from",
+            &caller,
+            "open",
+            "--pane",
+            &editor,
+            "new report.pdf",
+        ];
+        let change = Request::try_parse_from(std::iter::once("yam").chain(open))?;
+        let draft = root.join(format!("draft-{editor}.json"));
+        fs::write(&draft, b"edits")?;
+        assert!(apply(root, &mut state, &json!(open).to_string()).is_err());
+        assert_eq!(state.pane(&editor).unwrap().value, "first.pdf");
+        fs::remove_file(draft)?;
+        apply(root, &mut state, &json!(open).to_string())?;
+        assert_eq!(confirmed_pane(root, &change, &state)?, editor);
+        assert_eq!(state.selected().id, caller);
+        assert_eq!(
+            inspect(root, &caller)?["tabs"][1]["panes"][1]["file"],
+            "new report.pdf"
+        );
+        assert!(confirmed_pane(root, &request, &snapshot).is_err());
+        for path in ["", "..", "../private", "/etc/hosts", ".git/config"] {
+            assert!(
+                apply(
+                    root,
+                    &mut state,
+                    &json!(["open", "--pane", editor, path]).to_string()
+                )
+                .is_err()
+            );
+        }
+        assert!(
+            apply(
+                root,
+                &mut state,
+                &json!(["open", "--pane", caller, "file"]).to_string()
+            )
+            .is_err()
+        );
+        apply(root, &mut state, r#"["tab","shell","--ssh","other"]"#)?;
+        assert!(
+            apply(
+                root,
+                &mut state,
+                &json!(["open", "--pane", editor, "file"]).to_string()
+            )
+            .is_err()
+        );
+        apply(root, &mut state, r#"["space","shell"]"#)?;
+        assert!(
+            apply(
+                root,
+                &mut state,
+                &json!(["open", "--pane", editor, "file"]).to_string()
+            )
+            .is_err()
+        );
+        apply(root, &mut state, &json!(["close", editor]).to_string())?;
+        assert!(confirmed_pane(root, &request, &snapshot).is_err());
+        Ok(())
     }
 
     #[test]

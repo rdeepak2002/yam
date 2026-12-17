@@ -13,8 +13,16 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
     @Published private(set) var pane: Node
     let project: ProjectService
     var text = ""
-    private var closingRevision: Int?
-    private var pendingFolder: String?
+    enum Destination {
+        case empty, folder(String), file(FileItem, compact: Bool)
+        var path: String {
+            if case let .file(item, _) = self { return item.path }
+            return ""
+        }
+    }
+    private var pendingNavigation: (destination: Destination, revision: Int?)?
+    private var documentGeneration = 0
+    @Published var previewRefresh = 0
     weak var previewView: NSView?
     var media: MediaKind? { MediaKind(pane.source) }
     private var original = ""
@@ -66,13 +74,19 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
     }
 
     func load(discard: Bool = false) async {
-        guard !saving, media == nil else { return }
+        guard !saving, media == nil, !pane.source.isEmpty else { return }
+        let generation = documentGeneration
         let draft = (try? Data(contentsOf: draftURL)).flatMap { try? JSONDecoder().decode(Draft.self, from: $0) }
         guard !discard || !dirty || confirmReload() else { return }
-        issue = nil
+        let editRevision = editor?.revision
+        if discard { issue = nil }
         do {
             let reply = try await project.request("read", ["path": pane.source])
             try Task.checkCancellation()
+            guard generation == documentGeneration, !saving else { return }
+            // The user can keep typing while an SSH reload is in flight.
+            if discard && (editor?.revision != editRevision || editor?.hasMarkedText() == true) { return }
+            issue = nil
             revision = reply.revision
             diskNotice = nil
             original = reply.text ?? ""
@@ -96,20 +110,32 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
                 colorize()
             }
             ready = true
-        } catch { if !Task.isCancelled { issue = error.localizedDescription } }
+        } catch { if !Task.isCancelled && generation == documentGeneration { issue = error.localizedDescription } }
+    }
+
+    // An agent may open a generated file before the first build completes.
+    func waitForDocument() async {
+        let generation = documentGeneration
+        while !Task.isCancelled && !ready && documentGeneration == generation {
+            if !NSApp.isHidden { await load() }
+            if ready { return }
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+        }
     }
 
     /// The worker checks metadata on the project host. An unchanged file
     /// costs one stamp, even on SSH. A new inode also detects atomic saves.
     func watch() async {
-        while !Task.isCancelled {
+        let generation = documentGeneration
+        while !Task.isCancelled && generation == documentGeneration {
             do {
                 try await Task.sleep(for: .seconds(pane.machine == "local" ? 1 : 2))
+                guard generation == documentGeneration else { return }
                 guard ready, !saving, editor?.window != nil, !NSApp.isHidden else { continue }
                 let prior = revision
                 let result = try await project.request("read", ["path": pane.source, "revision": prior ?? ""])
                 try Task.checkCancellation()
-                guard revision == prior, !saving else { continue }
+                guard generation == documentGeneration, revision == prior, !saving else { continue }
                 guard let content = result.text, let hash = result.hash else { continue }
                 revision = result.revision
                 if content.utf8.elementsEqual(text.utf8) {
@@ -132,7 +158,7 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
                     colorize()
                 }
             } catch {
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, generation == documentGeneration else { return }
                 revision = nil
                 diskNotice = "Waiting for \(pane.display) on \(project.key.label). \(error.localizedDescription)"
                 try? await Task.sleep(for: .seconds(4))
@@ -148,42 +174,60 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
         return alert.runModal() == .alertSecondButtonReturn
     }
 
-    /// Vim owns the document. Only YAM's panel controls close the split or tab.
-    func closeFile(replacingWith folder: String? = nil) {
-        guard let workspace, !saving, !pane.source.isEmpty, ready || folder != nil || media != nil else { return }
+    func openFromTree(_ item: FileItem, compact: Bool) {
+        guard let workspace else { return }
+        if item.path == pane.source {
+            if compact { workspace.setTree(false, for: pane) }
+            wantsTree = false
+            if let point = item.location { workspace.jumps[pane.id] = point }
+            workspace.focus(pane.id)
+        } else {
+            closeFile(replacingWith: .file(item, compact: compact))
+        }
+    }
+
+    /// Wait for the controller to persist the next path before releasing this document.
+    func closeFile(replacingWith destination: Destination = .empty) {
+        guard let workspace, !saving, pane.source != destination.path else { return }
+        if !ready && !pane.source.isEmpty && media == nil && FileManager.default.fileExists(atPath: draftURL.path) {
+            issue = "Let the saved draft finish loading before switching files."
+            return
+        }
         if dirty {
             let alert = NSAlert()
             alert.messageText = "Save changes to “\(pane.display)” before closing the file?"
-            alert.informativeText = folder == nil ? "The editor and project folder will stay open." : "The new folder will open in this panel."
+            switch destination {
+            case .empty: alert.informativeText = "The editor and project folder will stay open."
+            case .folder: alert.informativeText = "The new folder will open in this panel."
+            case .file(let file, _): alert.informativeText = "“\(file.name)” will open in this panel."
+            }
             alert.addButton(withTitle: "Save")
             alert.addButton(withTitle: "Cancel")
             alert.addButton(withTitle: "Discard Changes")
             switch alert.runModal() {
-            case .alertFirstButtonReturn: save(closeAfter: true, replacingWith: folder); return
+            case .alertFirstButtonReturn: save(closeAfter: true, replacingWith: destination); return
             case .alertThirdButtonReturn: break
             default: return
             }
         }
-        // An empty editor normally defaults to showing Files. Remember an
-        // implicit hidden tree too, so :q never opens a sidebar unexpectedly.
-        pendingFolder = folder
-        closingRevision = editor?.revision
-        workspace.setTree(workspace.treeVisible(pane), for: pane)
-        workspace.send(["--from", pane.id, "navigate", ""])
+        pendingNavigation = (destination, editor?.revision)
+        if case .file = destination, !isSelected { workspace.focus(pane.id) }
+        workspace.send(["--from", pane.id, "navigate", "--", destination.path])
     }
 
-    /// Wait for the workspace to confirm before releasing the document or its draft.
-    func finishClosingFile(_ empty: Node) {
-        let folder = pendingFolder
-        pendingFolder = nil
+    func finishNavigation(_ next: Node) {
+        guard let workspace, next.source != pane.source else { return }
+        let pending = pendingNavigation?.destination.path == next.source ? pendingNavigation : nil
+        if pending != nil { pendingNavigation = nil }
         // A stale navigation event or an edit made while the command was
         // in flight must never discard text the user didn't confirm.
-        if dirty && (closingRevision == nil || editor?.revision != closingRevision) {
-            closingRevision = nil
-            workspace?.send(["--from", pane.id, "navigate", pane.source])
+        if saving || (dirty && (pending?.revision == nil || editor?.revision != pending?.revision)) {
+            pendingNavigation = nil
+            workspace.send(["--from", pane.id, "navigate", "--", pane.source])
             return
         }
-        closingRevision = nil
+        documentGeneration &+= 1
+        let treeWasVisible = workspace.treeVisible(pane)
         dismissResults()
         diagnosticsTask?.cancel()
         tintTask?.cancel()
@@ -192,9 +236,12 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
         editor?.delegate = nil
         editor?.model = nil
         sourceScroll = nil
+        previewView = nil
         dirty = false
         flush()
         ready = false
+        issue = nil
+        position = "1:1"
         text = ""
         original = ""
         baseHash = ""
@@ -202,15 +249,27 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
         symbols = []
         problems = []
         diskNotice = nil
-        pane = empty
-        if let folder { workspace?.replaceFolder(empty, directory: folder) }
-        else { workspace?.focusView(empty.id) }
+        workspace.forgetDocument(in: pane.id)
+        pane = next
+        switch pending?.destination {
+        case .file(let item, let compact):
+            workspace.setTree(!compact, for: next)
+            wantsTree = false
+            if let point = item.location { workspace.jumps[next.id] = point }
+        case .folder(let folder):
+            workspace.replaceFolder(next, directory: folder)
+            return
+        case .empty, nil:
+            workspace.setTree(treeWasVisible, for: next)
+            wantsTree = next.source.isEmpty && treeWasVisible
+        }
+        workspace.focusView(next.id)
     }
 
-    func save(closeAfter: Bool = false, replacingWith folder: String? = nil) {
+    func save(closeAfter: Bool = false, replacingWith destination: Destination = .empty) {
         guard !saving, media == nil else { return }
         guard dirty else {
-            if closeAfter { closeFile(replacingWith: folder) }
+            if closeAfter { closeFile(replacingWith: destination) }
             return
         }
         let snapshot = text
@@ -228,7 +287,7 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
                 flush()
                 if closeAfter, !dirty, issue == nil {
                     saving = false
-                    closeFile(replacingWith: folder)
+                    closeFile(replacingWith: destination)
                 }
             } catch { issue = error.localizedDescription }
         }
@@ -317,7 +376,7 @@ struct EditorView: View {
                     }
                 }
                 if !show || !narrow {
-                    document.frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+                    document.id(model.pane.source).frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
                 }
             }
         }.background(Ink.base).font(.system(size: 12)).foregroundStyle(Ink.text)
@@ -355,7 +414,7 @@ struct EditorView: View {
             } else if let kind = model.media {
                 VStack(spacing: 0) {
                     toolbar
-                    MediaPreview(model: model, kind: kind).id(model.pane.id)
+                    MediaPreview(model: model, kind: kind)
                 }
             } else if model.ready {
                 VStack(spacing: 0) {
@@ -383,7 +442,7 @@ struct EditorView: View {
                 }
             } else {
                 ProjectNotice(error: model.issue, loading: "Opening \(model.pane.display) on \(model.project.key.label)…") { attempt += 1 }
-                    .task(id: attempt) { await model.load() }
+                    .task(id: attempt) { await model.waitForDocument() }
             }
         }.background(Ink.base).font(.system(size: 12)).foregroundStyle(Ink.text)
     }
@@ -417,6 +476,13 @@ struct EditorToolbar: View {
             EditorShortcutsButton(model: model)
             Text(width < 195 && split ? node.display : pathLabel)
                 .lineLimit(1).truncationMode(.middle).help(node.directory + "/" + node.source)
+                .contextMenu {
+                    if model.media != nil {
+                        Button("Reload Preview") { model.previewRefresh &+= 1 }
+                    } else if !node.source.isEmpty {
+                        Button("Reload from Disk") { Task { await model.load(discard: true) } }.disabled(model.saving)
+                    }
+                }
             if model.media == nil {
                 if model.saving { ProgressView().controlSize(.mini) }
                 else if model.dirty { Circle().fill(Ink.amber).frame(width: 7, height: 7).help("Unsaved edits") }
@@ -444,8 +510,6 @@ struct EditorToolbar: View {
                 if width >= 375 {
                     CodeMenu(model: model)
                     ToolButton("magnifyingglass", "Find  ⌘F", size: 22) { model.find() }
-                    ToolButton("arrow.clockwise", "Reload from Disk", size: 22) { Task { await model.load(discard: true) } }
-                        .disabled(model.saving)
                     ToolButton("square.and.arrow.down", "Save  ⌘S", size: 22) { model.save() }
                         .disabled(!model.dirty || model.saving)
                 } else {

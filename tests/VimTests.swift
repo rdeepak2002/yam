@@ -26,6 +26,8 @@ struct VimTests {
         precondition(!has("Vim · Normal", "Move down", "j"))
         precondition(!has("Vim · Normal", "First line", "gg"))
         precondition(has("File tree", "First or last row", "gg   G"))
+        precondition(has("File tree", "Open here", "o"))
+        precondition(has("File tree", "Open in a new tab", "t"))
         precondition(EditorKeyGroup.groups(vim: true, mappings: custom, search: "ignored").isEmpty)
         let basic = EditorKeyGroup.groups(vim: false, mappings: custom)
         precondition(basic.first?.rows.first?.1 == "⌃N" && !basic.contains { $0.title.contains("Vim") })
