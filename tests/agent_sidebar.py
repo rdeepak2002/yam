@@ -1,14 +1,15 @@
 """Opt-in Mac regression for the desktop Agents list.
 
 Run python3 tests/agent_sidebar.py dist/YAM.app with PyObjC and Accessibility.
+Use --battle-only to check native Claude detection and the battle without sending mouse events.
 Only the isolated YAM process receives mouse events. The foreground processes
 are inert local fixtures so the test never sends an agent prompt.
 """
+import argparse
 import json
 from pathlib import Path
 import shlex
 import subprocess
-import sys
 import tempfile
 import time
 
@@ -25,7 +26,7 @@ def geometry(item, key):
     return ax.AXValueGetValue(value, ax.AXValueGetType(value), None)[1]
 
 
-def check(app, root, themed):
+def check(app, root, themed, battle_only=False):
     theme = dict(appearance="Dark" if themed else "Light", style="IntelliJ")
     if themed:
         theme.update(autoUpdate=False, useCustom=True, script=dict(
@@ -37,7 +38,7 @@ def check(app, root, themed):
     row = 60 if themed else 48
     pair = row * 2 + 2
     manual = pair + 164
-    for launch in range(2):
+    for launch in range(1 if battle_only else 2):
         home = root / f"workspace-{themed}-{launch}"
         with desktop(app, home, theme=theme, layout=layout) as yam:
             application = ax.AXUIElementCreateApplication(yam.pid)
@@ -120,8 +121,18 @@ def check(app, root, themed):
 
             def exercise():
                 assert not handle()
-                first = agent("claude")
+                first = agent("claude.exe" if themed else "claude")
                 expect(manual if launch else row)
+                if themed:
+                    wait_for(lambda: find("Claude Code, Working"), "active native Claude", 12)
+                    def battle():
+                        return any((attribute(item, "Value") or "").startswith("BATTLE")
+                                   for item in descendants(window) if attribute(item, "Role") == "AXStaticText")
+
+                    wait_for(battle, "Whisker Quest battle log", 12)
+                    print("Native Claude registered as working and entered battle.", flush=True)
+                    if battle_only:
+                        return
                 second = agent("codex")
                 expect(manual if launch else pair)
                 print("Restored" if launch else "Initial", theme["appearance"], height(), flush=True)
@@ -228,6 +239,10 @@ def check(app, root, themed):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("app", type=Path)
+    parser.add_argument("--battle-only", action="store_true")
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         # The activity observer recognizes executable names on each pane's tty.
@@ -235,6 +250,17 @@ if __name__ == "__main__":
                        input="#include <unistd.h>\nint main(void) { pause(); }", text=True, check=True)
         for name in ("codex", "pi", "gemini"):
             (root / name).hardlink_to(root / "claude")
-        for themed in (True, False):
-            check(Path(sys.argv[1]).resolve(), root, themed)
-    print("Agents drag, clamp, collapse, empty, overflow, reset and restore passed.")
+        subprocess.run(["xcrun", "clang", "-x", "c", "-", "-o", root / "claude.exe"],
+                       input=r"""
+#include <stdio.h>
+#include <unistd.h>
+int main(void) {
+    puts("✻ Moonwalking… (39s · ↓ 3.3k tokens)\n❯\n▶▶ auto mode on (shift+tab to cycle) · esc to interrupt");
+    fflush(stdout);
+    pause();
+}
+""", text=True, check=True)
+        check(args.app.resolve(), root, True, args.battle_only)
+        if not args.battle_only:
+            check(args.app.resolve(), root, False)
+            print("Agents drag, clamp, collapse, empty, overflow, reset and restore passed.")

@@ -185,21 +185,23 @@ def check_images(machine, pane, host):
     assert paste([header, header], data + data[:12]).returncode
     assert paste([dict(header, sha256="0" * 64)], data).returncode
     assert paste([dict(header, ext="../txt")], data).returncode
-    result = paste([header, dict(header, ext="swift")], data * 2)
+    result = paste([header, dict(header, ext="swift"), dict(header, ext="pdf")], data * 3)
     assert not result.returncode, result.stderr
-    first, second = json.loads(result.stdout)
+    first, second, pdf = json.loads(result.stdout)
     inspect = """
 import hashlib, pathlib, sys
-first, second = map(pathlib.Path, sys.argv[1:3])
+first, second, pdf = map(pathlib.Path, sys.argv[1:4])
 assert first.suffix == ".png" and second.suffix == ".swift" and first.parent == second.parent
+assert pdf.suffix == ".pdf" and pdf.parent == first.parent
+assert first.parent.parent.name == ".yam-session-" + sys.argv[5]
 assert list(first.parent.parent.glob('paste-*')) == [first.parent]
 assert first.parent.stat().st_mode & 0o777 == 0o700
-for path in (first, second):
+for path in (first, second, pdf):
     assert path.stat().st_mode & 0o777 == 0o600
-    assert hashlib.sha256(path.read_bytes()).hexdigest() == sys.argv[3]
+    assert hashlib.sha256(path.read_bytes()).hexdigest() == sys.argv[4]
 """
     # In the installer suite python3 is inside the sealed app bundle.
-    observed = machine("python3", "-B", "-c", inspect, first, second, digest)
+    observed = machine("python3", "-B", "-c", inspect, first, second, pdf, digest, pane)
     assert not observed.returncode, observed.stderr
 
 

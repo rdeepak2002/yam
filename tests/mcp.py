@@ -63,6 +63,16 @@ class Tools(unittest.TestCase):
             for where in ("tab", "space"):
                 self.assertEqual(mcp.panel({"kind": kind, "placement": where}), [where, kind])
 
+    def test_double_click(self):
+        pane = str(uuid.uuid4())
+        schema = mcp.describe("control", *mcp.tools["control"])["inputSchema"]
+        self.assertIn("double_click", schema["properties"]["action"]["enum"])
+        args = dict(pane=pane, action="double_click", x=237, y=347)
+        self.assertEqual(mcp.visual_command("control", args), ["control", pane, "double_click", "237", "347"])
+        for invalid in [dict(x=-1), dict(y=True), dict(x=0.2), dict(text="unexpected"), dict(y=4097)]:
+            with self.assertRaises(ValueError):
+                mcp.visual_command("control", {**args, **invalid})
+
     def test_only_scoped_requests(self):
         pane = str(uuid.uuid4())
         for name, args in [

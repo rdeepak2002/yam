@@ -100,6 +100,9 @@ final class EmbeddedWindow: NSView {
     private var gesture = WindowGesture()
     private var chromeDragStart: Int?
     private var chromeRelease: (event: CGEvent, task: Task<Void, Never>)?
+    private var awaitingChromeFocus = false
+    private var initialKeys = [NSEvent]()
+    private var typingUntil = ContinuousClock.now
     private var sheet: WindowTarget?
     private var sheetBlocked = false
     private var checkingMenu = false
@@ -277,6 +280,7 @@ final class EmbeddedWindow: NSView {
     }
 
     private func show(_ text: String, canRetry: Bool) {
+        if canRetry { discardInitialKeys() }
         message.stringValue = text
         message.isHidden = text.isEmpty
         choose.isHidden = !canRetry || pane.type != "window"
@@ -373,6 +377,13 @@ final class EmbeddedWindow: NSView {
               route?.available != false else { return }
         suspend()
         show("Connecting to \(source?.application ?? pane.display)…", canRetry: false)
+        awaitingChromeFocus = source?.bundle == Permission.chromeID ||
+            (route != nil && workspace?.settings.browserEngine(pane.id) == .chrome) ||
+            (pane.source.hasPrefix("app:") && BrowserEngine.matching(String(pane.source.dropFirst(4))) == .chrome)
+        if awaitingChromeFocus, workspace?.state?.pane.id == pane.id, let window,
+           window.attachedSheet == nil, window.firstResponder === window {
+            window.makeFirstResponder(self)
+        }
         let token = generation
         operation = Task { [weak self] in
             guard let self else { return }
@@ -447,10 +458,7 @@ final class EmbeddedWindow: NSView {
                         self.firstFrameTimeout?.cancel()
                         self.firstFrameTimeout = nil
                         self.show("", canRetry: false)
-                        if self.source?.tabID != nil, self.workspace?.takeAddressFocus(self.pane.id) == true,
-                           self.window?.firstResponder === self {
-                            self.placement?.selectChromeAddress()
-                        }
+                        self.prepareChromeInput()
                         if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
                             let fade = CABasicAnimation(keyPath: "opacity")
                             fade.fromValue = 0
@@ -552,7 +560,8 @@ final class EmbeddedWindow: NSView {
 
     private func checkTab() throws {
         guard var item = source, item.tabID != nil else { return }
-        if try chrome.sample(&item), window?.firstResponder === self, workspace?.state?.pane.id == pane.id {
+        if try chrome.sample(&item), window?.firstResponder === self, window?.isKeyWindow == true,
+           workspace?.state?.pane.id == pane.id, .now >= typingUntil {
             placement?.selectChromeAddress()
         }
         if source?.tabID != item.tabID || source?.page != item.page { persist(item) }
@@ -629,10 +638,14 @@ final class EmbeddedWindow: NSView {
                 }
                 _ = updateSheet(for: source)
                 if workspace?.directView === self, !canPresentInPlace(source) { workspace?.cover(source.pid) }
-                updateDocument()
-                do { try checkTab() } catch {
-                    recover(error.localizedDescription)
-                    return
+                // Synchronous Chrome scripting and AX tree walks can stall the
+                // main event loop. Defer metadata only, never liveness or fit.
+                if source.bundle != Permission.chromeID || .now >= typingUntil {
+                    updateDocument()
+                    do { try checkTab() } catch {
+                        recover(error.localizedDescription)
+                        return
+                    }
                 }
                 if workspace?.settings.fitApps == true {
                     placement?.invalidateIfMoved(current)
@@ -685,6 +698,8 @@ final class EmbeddedWindow: NSView {
     }
 
     private func suspend() {
+        discardInitialKeys()
+        typingUntil = .now
         if workspace?.directView === self { workspace?.cover() }
         orderCheck?.cancel()
         gesture = WindowGesture()
@@ -809,6 +824,7 @@ final class EmbeddedWindow: NSView {
         }
         guard let destination = gesture.destination(event.type, button: button, at: point, in: target) else { return }
         if down {
+            discardInitialKeys()
             window?.makeFirstResponder(self)
             guard WindowInput.supported else {
                 show("This macOS version requires native input. Use the pane gear to show the original window.", canRetry: true)
@@ -935,7 +951,51 @@ final class EmbeddedWindow: NSView {
         scheduleFit()
     }
 
+    private func discardInitialKeys() {
+        awaitingChromeFocus = false
+        initialKeys.removeAll()
+    }
+
+    func cancelPendingTyping() { initialKeys.removeAll() }
+
+    override func resignFirstResponder() -> Bool {
+        cancelPendingTyping()
+        return super.resignFirstResponder()
+    }
+
+    private func prepareChromeInput() {
+        defer { cancelPendingTyping() }
+        guard awaitingChromeFocus, let source, source.bundle == Permission.chromeID,
+              source.owner != nil, let placement,
+              let workspace, workspace.state?.pane.id == pane.id,
+              let window, window.isKeyWindow, window.firstResponder === self,
+              window.attachedSheet == nil, !isHiddenOrHasHiddenAncestor else { return }
+        awaitingChromeFocus = false
+        let requested = workspace.takeAddressFocus(pane.id)
+        let blank = placement.isChromeNewTab
+        guard requested || blank,
+              placement.selectChromeAddress(selectAll: requested && !blank) else { return }
+        // Only replay into the confirmed address bar of a blank tab. Never
+        // let keys typed during capture startup reach a web page or dialog.
+        // The connection's first-frame timeout and suspend() own the
+        // queue lifetime. A cold stream can take several seconds to start.
+        guard blank, !initialKeys.isEmpty, updateSheet(for: source), sheet == nil else { return }
+        for event in initialKeys { keyboard(event) }
+    }
+
     func intercept(_ event: NSEvent) -> Bool {
+        if awaitingChromeFocus, event.type != .flagsChanged {
+            if !display.isHidden { prepareChromeInput() }
+            else if workspace?.state?.pane.id == pane.id, window?.isKeyWindow == true,
+                    event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
+                    let text = event.characters, !text.isEmpty,
+                    text.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) && !(0xF700...0xF8FF).contains($0.value) }) {
+                if initialKeys.count < 256 { initialKeys.append(event) }
+                return true
+            } else if event.type == .keyDown {
+                cancelPendingTyping()
+            }
+        }
         guard workspace?.settings.forwardsKeys(pane.id) == true, !display.isHidden, stream != nil else { return false }
         keyboard(event)
         return true
@@ -943,6 +1003,10 @@ final class EmbeddedWindow: NSView {
 
     private func keyboard(_ event: NSEvent) {
         guard let source, stream != nil, !display.isHidden else { return }
+        if source.bundle == Permission.chromeID, event.type == .keyDown {
+            typingUntil = .now + .milliseconds(300)
+            interactiveUntil = typingUntil
+        }
         if event.type == .keyDown && !event.isARepeat,
            .now >= nextSheetCheck || event.keyCode == 36 || event.keyCode == 53,
            !updateSheet(for: source) { return }

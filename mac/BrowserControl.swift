@@ -13,8 +13,9 @@ extension BrowserView {
         var values: [String: Any] = ["action": args.first ?? "", "x": 0, "y": 0, "value": "",
                                     "deadline": expires * 1000]
         switch args.first {
-        case "click" where args.count == 3:
-            guard let x = Int(args[1]), let y = Int(args[2]), (0..<width).contains(x), (0..<height).contains(y) else {
+        case "click", "double_click":
+            guard args.count == 3, let x = Int(args[1]), let y = Int(args[2]),
+                  (0..<width).contains(x), (0..<height).contains(y) else {
                 throw AgentPanelTools.Failure(reason: "Click inside the screenshot.")
             }
             values["x"] = (Double(x) + 0.5) / Double(width)
@@ -33,7 +34,8 @@ extension BrowserView {
                                                          contentWorld: .defaultClient)
         guard let message = response as? String else { throw AgentPanelTools.Failure(reason: "No page response.") }
         if message.hasPrefix("Error: ") { throw AgentPanelTools.Failure(reason: String(message.dropFirst(7))) }
-        if args.first == "click", let x = values["x"] as? Double, let y = values["y"] as? Double {
+        if let action = args.first, ["click", "double_click"].contains(action),
+           let x = values["x"] as? Double, let y = values["y"] as? Double {
             showAgentClick(x: x, y: y)
         }
         return message
@@ -65,47 +67,84 @@ extension BrowserView {
         window.scrollBy({top: value, behavior: 'instant'});
         return 'Scrolled. Take a new screenshot.';
     }
-    const sensitive = el => el.matches('input[type=password],input[type=file],input[autocomplete=one-time-code]');
-    if (action === 'click') {
-        const px = x * innerWidth, py = y * innerHeight;
-        const target = document.elementFromPoint(px, py);
-        if (!target || target.closest('iframe,frame,:disabled,[inert]') || sensitive(target) ||
-            (target.closest('label')?.control && sensitive(target.closest('label').control)))
-            return 'Error: Choose an enabled control on the main page.';
-        const focus = target.closest('input,textarea,select,button,a[href],[tabindex],[contenteditable]');
-        if (focus) focus.focus({preventScroll:true});
-        else document.activeElement?.blur();
-        const options = {bubbles:true, cancelable:true, composed:true, clientX:px, clientY:py, view:window};
-        for (const type of ['mousedown','mouseup','click']) {
-            if (!target.isConnected) break;
-            target.dispatchEvent(new MouseEvent(type, options));
+    const sensitive = el => el.matches('input[type=password],input[type=file],input[autocomplete~=one-time-code i]');
+    const blocked = el => !el || el.closest(':disabled,[inert]') || sensitive(el);
+    const frameError = 'Error: This editor is in a restricted frame. Use a same-origin editor in this pane.';
+    let doc = document;
+    if (action === 'click' || action === 'double_click') {
+        let px = x * innerWidth, py = y * innerHeight;
+        let target = doc.elementFromPoint(px, py);
+        while (target?.matches('iframe,frame')) {
+            if (blocked(target) || !target.contentDocument) return frameError;
+            const rect = target.getBoundingClientRect();
+            px = (px - rect.left) * target.offsetWidth / rect.width - target.clientLeft;
+            py = (py - rect.top) * target.offsetHeight / rect.height - target.clientTop;
+            doc = target.contentDocument;
+            target = doc.elementFromPoint(px, py);
         }
-        return 'Clicked. Check the result with screenshot.';
+        const control = target?.closest('label')?.control;
+        if (blocked(target) || (control && blocked(control)))
+            return 'Error: Choose an enabled control on the page.';
+        const view = doc.defaultView;
+        const send = (type, detail, buttons) => target.dispatchEvent(new view.MouseEvent(type, {
+            bubbles:true, cancelable:true, composed:true, clientX:px, clientY:py, view, detail, buttons
+        }));
+        const count = action === 'double_click' ? 2 : 1;
+        for (let detail = 1; detail <= count; ++detail) {
+            if (!target.isConnected || doc.defaultView?.document !== doc || blocked(target)) break;
+            const previous = doc.activeElement;
+            if (send('mousedown', detail, 1) && doc.activeElement === previous) {
+                const focus = target.closest('input,textarea,select,button,a[href],[tabindex],[contenteditable]');
+                if (focus) focus.focus({preventScroll:true});
+                else if (!previous?.matches('iframe,frame')) previous?.blur();
+            }
+            if (target.isConnected) send('mouseup', detail, 0);
+            if (target.isConnected) send('click', detail, 0);
+            if (detail === 2 && target.isConnected) send('dblclick', 2, 0);
+        }
+        return count === 2 ? 'Double-click sent. Check the result with screenshot.' : 'Clicked. Check the result with screenshot.';
     }
-    const el = document.activeElement;
-    if (!el || sensitive(el) || el.matches('iframe,frame,:disabled,[inert]'))
-        return 'Error: Choose an ordinary text field or control first.';
-    const editable = el.isContentEditable || el.matches('textarea,input:not([type]),input[type=text],input[type=search],input[type=url],input[type=email],input[type=tel],input[type=number]');
+    // Canvas editors can keep a caret in an offscreen editing frame. Follow
+    // only the browser's current focus chain. Never search for a hidden field.
+    let el = doc.activeElement;
+    while (el?.matches('iframe,frame')) {
+        if (blocked(el) || !el.contentDocument) return frameError;
+        doc = el.contentDocument;
+        el = doc.activeElement;
+    }
+    if (blocked(el)) return 'Error: Choose an enabled, non-sensitive field or control first.';
+    const editable = el.isContentEditable || doc.designMode === 'on' ||
+        el.matches('textarea,input:not([type]),input[type=text],input[type=search],input[type=url],input[type=email],input[type=tel],input[type=number]');
     if (action === 'type') {
-        if (!editable || el.readOnly || !document.execCommand('insertText', false, value))
-            return 'Error: Click an editable text field first.';
-        return 'Inserted text.';
+        if (!editable || el.readOnly) return 'Error: Click a text field or double_click the cell to edit it first.';
+        // WebKit can issue a second replacement edit for smart quotes. Keep
+        // this single insertion literal and restore the original attribute.
+        const spelling = el.getAttribute('spellcheck');
+        try {
+            el.spellcheck = false;
+            if (!doc.execCommand('insertText', false, value))
+                return 'Error: This editor did not accept text. Check the caret.';
+        } finally {
+            if (spelling === null) el.removeAttribute('spellcheck');
+            else el.setAttribute('spellcheck', spelling);
+        }
+        return 'Text sent. Verify the edit with screenshot before repeating it.';
     }
-    const send = type => el.dispatchEvent(new KeyboardEvent(type,
+    const send = type => el.dispatchEvent(new doc.defaultView.KeyboardEvent(type,
         {key:value,code:value,bubbles:true,composed:true,cancelable:true}));
-    if (send('keydown') && el === document.activeElement) {
+    if (send('keydown') && el === doc.activeElement) {
         if (value === 'Enter') {
             if (el.matches('button,a[href],input[type=submit]')) el.click();
             else if (el.matches('input') && el.form) el.form.requestSubmit();
-            else if (editable) document.execCommand('insertLineBreak');
-        } else if (value === 'Backspace' && editable) document.execCommand('delete');
+            else if (editable) doc.execCommand('insertLineBreak');
+        } else if (value === 'Backspace' && editable) doc.execCommand('delete');
         else if (value === 'Tab') {
-            const nodes = [...document.querySelectorAll('a[href],button,input,select,textarea,[tabindex],[contenteditable]')]
+            const nodes = [...doc.querySelectorAll('a[href],button,input,select,textarea,[tabindex],[contenteditable]')]
                 .filter(n => n.tabIndex >= 0 && !n.disabled && n.getClientRects().length && !sensitive(n));
             nodes[(nodes.indexOf(el) + 1) % nodes.length]?.focus();
         } else if (value.startsWith('Arrow') && editable) {
             const direction = ['ArrowLeft','ArrowUp'].includes(value) ? 'backward' : 'forward';
-            window.getSelection()?.modify('move',direction,['ArrowUp','ArrowDown'].includes(value) ? 'line' : 'character');
+            doc.getSelection()?.modify('move',direction,['ArrowUp','ArrowDown'].includes(value) ? 'line' : 'character');
         }
     }
     send('keyup');

@@ -26,6 +26,17 @@ struct ChromeGroupTests {
         }
         precondition(ChromeGroup.safeAddress(demo) == demo)
         precondition(ChromeGroup.safeAddress("chrome://newtab/") == "")
+        for document in ["chrome://newtab/", "chrome://new-tab-page/", "about:blank"] {
+            precondition(ChromeGroup.isNewTab(document: document, title: nil))
+        }
+        let extensionPage = "chrome-extension://test/newtab.html"
+        let customTitle = "New Tab - Google Chrome - Work"
+        precondition(ChromeGroup.isNewTab(document: extensionPage, title: customTitle))
+        precondition(ChromeGroup.isNewTab(document: nil, title: "New Tab"))
+        precondition(!ChromeGroup.isNewTab(document: demo, title: customTitle))
+        precondition(!ChromeGroup.isNewTab(document: extensionPage, title: "Other extension"))
+        precondition(!ChromeGroup.isNewTab(document: nil, title: nil))
+        precondition(!ChromeGroup.isNewTab(document: "", title: "Form"))
         print("Chrome group reconstruction, ownership, order, selection and URL checks passed")
     }
 }

@@ -15,7 +15,9 @@ def check_claude_settings(root, args):
     path = Path(args[args.index("--settings") + 1])
     assert path.parent == root / "claude-settings" and path.is_file()
     assert path.stat().st_mode & 0o077 == path.parent.stat().st_mode & 0o077 == 0
-    hooks = json.loads(path.read_text())["hooks"]
+    settings = json.loads(path.read_text())
+    assert set(settings) == {"hooks"}, "YAM must leave the user's model and permission settings alone"
+    hooks = settings["hooks"]
     for event, activity in (("UserPromptSubmit", "started"), ("Stop", "claude-finished"),
                             ("Notification", "claude-input")):
         assert shlex.split(hooks[event][0]["hooks"][0]["command"]) == [
@@ -181,6 +183,15 @@ def exercise(driver, recovery, controls, harness):
             fake.chmod(0o700)
             assert "Check " + kind in launch(kind, "--model 'incomplete")
             assert not record.exists() and not probe.exists()
+            launch(kind, "")
+            defaults = json.loads(probe.read_text())
+            assert not {"--model", "--permission-mode", "--dangerously-skip-permissions",
+                        "--yolo", "--dangerously-bypass-approvals-and-sandbox"}.intersection(defaults)
+            if kind == "codex":
+                launch(kind, "--yolo")
+                opted_in = json.loads(probe.read_text())
+                assert opted_in[0] == "--yolo" and opted_in.count("--yolo") == 1
+            record.unlink(missing_ok=True)
             flags = "--profile 'with spaces' '$HOME' '$(echo test)'"
             launch(kind, flags)
             argv = json.loads(probe.read_text())
@@ -196,11 +207,26 @@ def exercise(driver, recovery, controls, harness):
             if kind == "claude":
                 check_claude_settings(root, argv)
                 check_claude_settings(root, resumed)
+            if kind == "codex":
+                launch(kind, "--yolo")
+                opted_in = json.loads(probe.read_text())
+                assert opted_in[0] == "--yolo" and opted_in[-2:] == ["resume", previous]
             fake.unlink()
             record.unlink()
             assert "Unable to launch" in launch(kind, "")
             assert not record.exists()
-        print("Launch options, resume IDs, malformed quoting and missing harnesses passed")
+        # Exercise both tmux's direct name and an interpreter's foreground tty.
+        subprocess.run([sys.executable, "-EsB", "-c", r"""
+from unittest.mock import patch
+from driver import foreground_agent
+for name in ("claude", "claude.exe", "/path with spaces/bin/claude.exe"):
+    assert foreground_agent(name, "/dev/ttys001") == ("Claude Code", None)
+assert foreground_agent("claude-helper", "/dev/ttys001") == ("", None)
+with patch("driver.subprocess.run") as ps:
+    ps.return_value.stdout = " 1 2 1 claude.exe\n 2 2 3 /usr/bin/claude.exe\n"
+    assert foreground_agent("python3", "/dev/ttys001") == ("Claude Code", 3)
+"""], cwd=tools, env=env, check=True)
+        print("Launch options, resume IDs, malformed quoting, foreground agent names and missing harnesses passed")
         for shell in ("bash", "zsh"):
             if path := shutil.which(shell):
                 terminal_agents(root, path)

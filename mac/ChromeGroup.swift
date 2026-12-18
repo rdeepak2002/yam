@@ -20,6 +20,15 @@ struct ChromeGroup: Codable, Equatable {
         return url.absoluteString
     }
 
+    /// An extension can replace the new tab page. Never use a page's
+    /// title alone when Chrome reports a regular document URL.
+    static func isNewTab(document: String?, title: String?) -> Bool {
+        if let document, !document.isEmpty, safeAddress(document) == "" { return true }
+        guard document?.isEmpty != false || document?.hasPrefix("chrome-extension://") == true,
+              let title else { return false }
+        return title == "New Tab" || title == "New Tab - Google Chrome" || title.hasPrefix("New Tab - Google Chrome - ")
+    }
+
     mutating func observe(order: [Int], selected: Int, address: String?, tunneled: Bool) {
         guard selected > 0, order.contains(selected) else { return }
         let prior = pages

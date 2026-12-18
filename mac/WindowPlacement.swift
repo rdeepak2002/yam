@@ -116,9 +116,14 @@ final class WindowPlacement {
         return WindowTarget(id: id, frame: rect)
     }
 
+    var isChromeNewTab: Bool {
+        ChromeGroup.isNewTab(document: attribute(kAXDocumentAttribute), title: title)
+    }
+
     // Search only this window's browser chrome, never the web page. A
     // process-wide Command-L could reach an unrelated Chrome window.
-    func selectChromeAddress() {
+    @discardableResult
+    func selectChromeAddress(selectAll: Bool = false) -> Bool {
         var queue = [(element, false)]
         var fields = [AXUIElement]()
         var index = 0
@@ -131,17 +136,22 @@ final class WindowPlacement {
                 queue += children(node).map { ($0, toolbar || role == "AXToolbar") }
             }
         }
-        guard fields.count == 1, let field = fields.first else { return }
+        guard fields.count == 1, let field = fields.first else { return false }
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(field, kAXFocusedAttribute as CFString, &value) == .success,
-              value as? Bool == false,
-              AXUIElementSetAttributeValue(field, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success,
+              let focused = value as? Bool else { return false }
+        if focused { return true }
+        guard AXUIElementSetAttributeValue(field, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success,
+              AXUIElementCopyAttributeValue(field, kAXFocusedAttribute as CFString, &value) == .success,
+              value as? Bool == true else { return false }
+        guard selectAll,
               AXUIElementCopyAttributeValue(field, kAXNumberOfCharactersAttribute as CFString, &value) == .success,
-              let length = value as? Int, length > 0 else { return }
+              let length = value as? Int, length > 0 else { return true }
         var range = CFRange(location: 0, length: length)
         if let selection = AXValueCreate(.cfRange, &range) {
             AXUIElementSetAttributeValue(field, kAXSelectedTextRangeAttribute as CFString, selection)
         }
+        return true
     }
     private func children(_ node: AXUIElement) -> [AXUIElement] {
         var value: CFArray?

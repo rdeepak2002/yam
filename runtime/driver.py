@@ -80,12 +80,14 @@ set -g allow-passthrough on
                          "-s", "main", "-c", str(folder), str(driver), "_launch"])
 
 
-agents = {"codex": "Codex", "claude": "Claude Code", "pi": "Pi",
+# The npm launcher for native Claude Code reports claude.exe even on macOS.
+# tmux and ps may report different names for the same foreground process.
+agents = {"codex": "Codex", "claude": "Claude Code", "claude.exe": "Claude Code", "pi": "Pi",
           "aider": "Aider", "gemini": "Gemini", "opencode": "OpenCode"}
 
 
 def foreground_agent(name, tty):
-    name = name.lower()
+    name = Path(name).name.lower()
     if name != "codex" and name in agents:
         return agents[name], None
     if not name.startswith(("python", "node", "bun", "deno", "codex")) or not tty.startswith("/dev/"):

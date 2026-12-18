@@ -99,6 +99,7 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
     func windowDidResignKey(_ notification: Notification) {
         tabChord = false
+        (window.firstResponder as? EmbeddedWindow)?.cancelPendingTyping()
         (window.firstResponder as? TerminalView)?.setFocused(false)
         if !workspace.modifier.isEmpty { workspace.modifier = [] }
     }

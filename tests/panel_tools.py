@@ -3,6 +3,7 @@ import argparse
 import base64
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -13,9 +14,40 @@ from urllib.parse import parse_qs, urlsplit
 from terminal_focus import desktop, wait_for
 
 
+# A canvas uses an offscreen editing host in another document. Its input
+# event, rather than the tool response, is the evidence that typing worked.
+EDITOR = b"""
+<canvas style="position:fixed;top:0;left:0;width:25%;height:25%"></canvas>
+<iframe id="keyboard" style="position:fixed;left:-500px"></iframe>
+<iframe sandbox srcdoc="<input>" style="position:fixed;left:30%;top:0;width:20%;height:25%"></iframe>
+<iframe srcdoc="<input type=password style='position:fixed;inset:0;width:100%;height:100%'>"
+        style="position:fixed;left:55%;top:0;width:20%;height:25%"></iframe>
+<label style="position:fixed;left:80%;top:0;width:20%;height:25%">File<input type=file hidden></label>
+<script>
+const canvas = document.querySelector("canvas");
+const clicks = [];
+canvas.onmousedown = event => { if (event.buttons === 1) clicks.push(event.detail); };
+canvas.ondblclick = event => {
+    if (event.detail !== 2 || clicks.join() !== "1,2") return;
+    const editor = document.querySelector("#keyboard").contentDocument.body;
+    editor.contentEditable = "true";
+    editor.addEventListener("input", () => {
+        canvas.getContext("2d").fillText(editor.textContent, 12, 24);
+        fetch("/edit?q=" + encodeURIComponent(editor.textContent));
+    });
+    editor.focus();
+};
+</script>"""
+
+
 class Form(BaseHTTPRequestHandler):
     def do_GET(self):
         request = urlsplit(self.path)
+        if request.path == "/edit":
+            self.server.edit = parse_qs(request.query).get("q")
+            self.send_response(204)
+            self.end_headers()
+            return
         if request.path == "/result":
             self.server.result = parse_qs(request.query).get("q")
         body = b"""<!doctype html><meta charset=utf-8><title>Panel fixture</title>
@@ -23,7 +55,7 @@ class Form(BaseHTTPRequestHandler):
         height:40%; width:40%; color:#173acc; border:5px solid navy; font:18px sans-serif}</style>
         <form action="/result"><input placeholder="Find" name="q"></form>"""
         if request.path == "/result":
-            body = body.replace(b"Find", b"Search complete").replace(b"#f9f9ff", b"#a5e6ca")
+            body = body.replace(b"Find", b"Search complete").replace(b"#f9f9ff", b"#a5e6ca") + EDITOR
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
         self.send_header("Content-Length", str(len(body)))
@@ -53,9 +85,7 @@ def exercise(app, root, server, host, mode=None):
                 wait_for((Path.home() / driver).exists, "YAM adapter", timeout=60)
             # Cold hosted runners can take more than 30s to start the
             # terminal alone. Require an actual HTTP response before input.
-            yam.require_foreground()
             wait_for(server.loaded.is_set, "local WebKit page", timeout=90)
-            yam.require_foreground()
 
             def call(tool, pane=target, error=None, **args):
                 params = dict(name=tool, arguments=dict(pane=pane, **args))
@@ -99,6 +129,7 @@ def exercise(app, root, server, host, mode=None):
 
             if mode:
                 call("control", action="click", x=10, y=10, error="restricted")
+                call("control", action="double_click", x=10, y=10, error="restricted")
                 if mode == "off":
                     call("screenshot", error="restricted")
                 else:
@@ -108,7 +139,10 @@ def exercise(app, root, server, host, mode=None):
                 return
             call("control", action="click", x=10, y=10, error="screenshot")
             def initial_frame():
-                yam.require_foreground()
+                # Hosted runners can leave WebKit suspended on a cold start.
+                # On a developer Mac the pane must also work in the background.
+                if os.environ.get("GITHUB_ACTIONS") == "true":
+                    yam.require_foreground()
                 return snapshot()
 
             w, h, _ = wait_for(initial_frame, "WebKit capture", timeout=90)
@@ -123,6 +157,15 @@ def exercise(app, root, server, host, mode=None):
             wait_for(lambda: server.result == [query], "literal form submission")
             call("control", action="key", key="Enter", error="screenshot")
             wait_for(lambda: (frame := snapshot()) and frame[2] != before, "updated result image")
+            w, h, _ = wait_for(snapshot, "editor ready")
+            for x, reason in [(40, "restricted frame"), (65, "enabled"), (90, "enabled")]:
+                call("control", action="double_click", x=w * x // 100, y=h // 8, error=reason)
+            call("control", action="double_click", x=w // 8, y=h // 8)
+            wait_for(snapshot, "caret in the editing frame")
+            cell = "Company & Role <a> 'π'"
+            call("control", action="type", text=cell)
+            wait_for(lambda: server.edit == [cell], "canvas editor input via its focused frame")
+            print("Verified double-click, frame editing, sandbox, password and upload restrictions.")
             if not host:
                 path = Path(subprocess.check_output([Path.home() / driver, "screenshot", target], text=True, timeout=20).strip())
                 try:
@@ -151,7 +194,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="yam-panel-", dir="/tmp") as folder, \
             ThreadingHTTPServer(("127.0.0.1", 0), Form) as server:
         server.loaded = threading.Event()
-        server.result = None
+        server.result = server.edit = None
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             exercise(args.app.resolve(), Path(folder), server, args.ssh)

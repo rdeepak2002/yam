@@ -13,6 +13,7 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, NSTextField
     private var titleObserver: NSKeyValueObservation?
     private var urlObserver: NSKeyValueObservation?
     private var persistedURL: String
+    private weak var uploadPanel: NSOpenPanel?
 
     init(_ pane: Node, workspace: Workspace) {
         persistedURL = pane.source
@@ -99,6 +100,7 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, NSTextField
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if window == nil { uploadPanel?.cancel(nil) }
         if window != nil, workspace?.newBrowser == pane.id { workspace?.focusView(pane.id) }
     }
 
@@ -116,6 +118,7 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, NSTextField
     }
 
     func stop(preserving: Bool) {
+        uploadPanel?.cancel(nil)
         if preserving { recordLocation() }
         urlObserver?.invalidate()
         titleObserver?.invalidate()
@@ -162,9 +165,40 @@ final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, NSTextField
             workspace?.send(["--from", pane.id, "navigate", value])
         }
     }
+    // On macOS WebKit treats an absent open-panel delegate as a cancelled upload.
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
+                 initiatedByFrame frame: WKFrameInfo,
+                 completionHandler: @escaping @MainActor @Sendable ([URL]?) -> Void) {
+        guard let host = webView.window, host.attachedSheet == nil, uploadPanel == nil,
+              !webView.isHiddenOrHasHiddenAncestor else {
+            completionHandler(nil)
+            return
+        }
+        let document = documentID
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = !parameters.allowsDirectories
+        panel.canChooseDirectories = parameters.allowsDirectories
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.canCreateDirectories = false
+        if !frame.securityOrigin.host.isEmpty {
+            panel.message = "Choose what to share with \(frame.securityOrigin.host)"
+        }
+        uploadPanel = panel
+        panel.beginSheetModal(for: host) { [weak self] response in
+            self?.uploadPanel = nil
+            guard response == .OK, let self, self.documentID == document,
+                  self.web.window === host, !self.web.isHiddenOrHasHiddenAncestor else {
+                completionHandler(nil)
+                return
+            }
+            completionHandler(panel.urls)
+        }
+    }
+
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         status.stringValue = ""
         documentID = UUID()
+        uploadPanel?.cancel(nil)
     }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         if (error as NSError).code != NSURLErrorCancelled { status.stringValue = error.localizedDescription }
