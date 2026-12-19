@@ -153,6 +153,8 @@ extension CodeTextView {
         vim.reset()
         model?.mode = .normal
         model?.vimPrompt = ""
+        model?.updateCursor(at: selectedRange().location)
+        enclosingScrollView?.verticalRulerView?.needsDisplay = true
         needsDisplay = true
     }
 
@@ -197,6 +199,9 @@ extension CodeTextView {
             if reply.mode == "V" { range = text.lineRange(for: range) }
         }
         setSelectedRange(range)
+        // An AppKit selection is ordered. Visual mode can move the caret
+        // to either end without changing that range (Vim's o command).
+        if reply.anchor != nil { model.updateCursor(at: cursor) }
         if scroll, let layoutManager, let container = textContainer, let clip = enclosingScrollView?.contentView {
             let top = point(reply.top)
             if top < text.length {

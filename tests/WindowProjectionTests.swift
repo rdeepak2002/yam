@@ -86,6 +86,17 @@ enum WindowProjectionTests {
         precondition(gesture.destination(.leftMouseUp, button: 0, at: control, in: parent) == nil)
         precondition(gesture.destination(.scrollWheel, button: 0, at: margin, in: parent) == nil)
         precondition(gesture.destination(.scrollWheel, button: 0, at: control, in: parent) == parent)
+        var hover = ScrollHover()
+        precondition(hover.needsMove(at: center, in: parent, phase: .began, time: 0))
+        for tick in 1...120 {
+            precondition(!hover.needsMove(at: center, in: parent, phase: .changed, time: Double(tick) / 120))
+        }
+        precondition(!hover.needsMove(at: center, in: parent, phase: [], time: 1.02))
+        precondition(hover.needsMove(at: center, in: parent, phase: .began, time: 1.03))
+        precondition(hover.needsMove(at: control, in: parent, phase: .changed, time: 1.04))
+        precondition(hover.needsMove(at: center, in: parent, phase: [], time: 1.05))
+        precondition(hover.needsMove(at: center, in: sheet, phase: [], time: 1.06))
+        precondition(hover.needsMove(at: center, in: sheet, phase: [], time: 2.0))
         // A sheet appears after the initial press. A second button can
         // interact with it, but the original gesture belongs to its parent.
         precondition(gesture.destination(.leftMouseDown, button: 0, at: control, in: parent) == parent)

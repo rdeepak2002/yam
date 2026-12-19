@@ -63,6 +63,8 @@ Run `python3 tests/project.py` after `cargo build --locked`. Add `--ssh your-ali
 
 Turn on **Use Vim key bindings** under General when using the built-in editor. AppKit still owns text input, selection and undo. The mode indicator appears next to the cursor position. Normal and Visual mode support motions such as `h j k l`, `w b e`, `0 ^ $`, `gg` and `G`. Try `v` to select, `y` to copy, `p` to paste, `dd` to delete a line, `u` to undo and ⌃R to redo. Use `i`, `a` or `o` to start typing and Escape to finish.
 
+Vim uses hybrid line numbers in all modes. The current line shows its absolute number, and the other lines show their distance from it. The gutter and position readout follow the active end of a Visual selection, even if `o` swaps the ends without changing the selected range. The ordinary editor uses absolute numbers.
+
 Normal mode draws a block cursor. ⌃D and ⌃U move by half a viewport. Try `:w`, `:wq` or `:q` and Return. When installed in Homebrew or ~/.local/bin, Neovim interprets keys in an in-memory document. It receives no project path. Native mode supplies a smaller set when Neovim is unavailable. The code editor keeps the file tree and guards writes with its existing local or SSH conflict checks.
 
 ```mermaid

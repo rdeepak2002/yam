@@ -90,6 +90,7 @@ final class EmbeddedWindow: NSView {
     private var check: Task<Void, Never>?
     private var firstFrameTimeout: Task<Void, Never>?
     private var fallback: Task<Void, Never>?
+    private var idleDelay: Task<Void, Error>?
     private var generation = UUID()
     private let chrome: ChromePane
     private var sourceRect: CGRect = .zero {
@@ -102,7 +103,7 @@ final class EmbeddedWindow: NSView {
     private var chromeRelease: (event: CGEvent, task: Task<Void, Never>)?
     private var awaitingChromeFocus = false
     private var initialKeys = [NSEvent]()
-    private var typingUntil = ContinuousClock.now
+    private var interactiveUntil = ContinuousClock.now
     private var sheet: WindowTarget?
     private var sheetBlocked = false
     private var checkingMenu = false
@@ -451,6 +452,7 @@ final class EmbeddedWindow: NSView {
                     DispatchQueue.main.async {
                         guard let self, self.generation == token else { return }
                         if live {
+                            self.idleDelay?.cancel()
                             self.fallback?.cancel()
                             self.fallback = nil
                         }
@@ -561,7 +563,7 @@ final class EmbeddedWindow: NSView {
     private func checkTab() throws {
         guard var item = source, item.tabID != nil else { return }
         if try chrome.sample(&item), window?.firstResponder === self, window?.isKeyWindow == true,
-           workspace?.state?.pane.id == pane.id, .now >= typingUntil {
+           workspace?.state?.pane.id == pane.id, .now >= interactiveUntil {
             placement?.selectChromeAddress()
         }
         if source?.tabID != item.tabID || source?.page != item.page { persist(item) }
@@ -589,17 +591,28 @@ final class EmbeddedWindow: NSView {
             // Allow a normal stream to win without a second capture. A
             // stalled stream otherwise adds this wait on every tab return.
             do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            let snapshots = source.bundle == Permission.chromeID ? WindowSnapshot() : nil
             var failures = 0
             while !Task.isCancelled {
+                let start = ContinuousClock.now
                 guard let self, generation == token, let sink, let window,
                       !window.isMiniaturized, !NSApp.isHidden,
                       source.owner != nil, source.frame != nil else { return }
                 let size = capturePixels
-                let config = configuration(size)
                 do {
-                    let frame = try await SCScreenshotManager.captureSampleBuffer(
-                        contentFilter: filter, configuration: config)
-                    guard !Task.isCancelled, generation == token else { return }
+                    let frame: WindowSnapshot.Frame
+                    if let snapshot = await snapshots?.capture(window: source.window, pixels: size) {
+                        frame = snapshot
+                    } else {
+                        guard !Task.isCancelled, generation == token, source.frame != nil,
+                              source.owner != nil else { return }
+                        guard size == capturePixels else { continue }
+                        let sample = try await SCScreenshotManager.captureSampleBuffer(
+                            contentFilter: filter, configuration: configuration(size))
+                        frame = WindowSnapshot.Frame(sample: sample)
+                    }
+                    guard !Task.isCancelled, generation == token, !window.isMiniaturized,
+                          !NSApp.isHidden, !isHiddenOrHasHiddenAncestor else { return }
                     if size == capturePixels, source.owner != nil, source.frame != nil {
                         sink.enqueueSnapshot(frame)
                     }
@@ -612,9 +625,21 @@ final class EmbeddedWindow: NSView {
                         return
                     }
                 }
-                let interacting = ContinuousClock.now < interactiveUntil && workspace?.directView !== self
-                let delay = failures == 0 && window.occlusionState.contains(.visible) ? (interacting ? 16 : 100) : 650
-                do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
+                do {
+                    if failures != 0 || !window.occlusionState.contains(.visible) {
+                        try await Task.sleep(for: .milliseconds(650))
+                    } else if .now < interactiveUntil && workspace?.directView !== self {
+                        // Pace from request start. Never queue captures or add
+                        // another full frame delay to a slow window read.
+                        try await Task.sleep(until: start + .milliseconds(17), clock: .continuous)
+                    } else {
+                        let delay = Task { try await Task.sleep(for: .milliseconds(100)) }
+                        idleDelay = delay
+                        try? await delay.value
+                        guard generation == token else { return }
+                        idleDelay = nil
+                    }
+                } catch { return }
             }
         }
     }
@@ -640,7 +665,7 @@ final class EmbeddedWindow: NSView {
                 if workspace?.directView === self, !canPresentInPlace(source) { workspace?.cover(source.pid) }
                 // Synchronous Chrome scripting and AX tree walks can stall the
                 // main event loop. Defer metadata only, never liveness or fit.
-                if source.bundle != Permission.chromeID || .now >= typingUntil {
+                if source.bundle != Permission.chromeID || .now >= interactiveUntil {
                     updateDocument()
                     do { try checkTab() } catch {
                         recover(error.localizedDescription)
@@ -699,7 +724,7 @@ final class EmbeddedWindow: NSView {
 
     private func suspend() {
         discardInitialKeys()
-        typingUntil = .now
+        interactiveUntil = .now
         if workspace?.directView === self { workspace?.cover() }
         orderCheck?.cancel()
         gesture = WindowGesture()
@@ -717,6 +742,8 @@ final class EmbeddedWindow: NSView {
         fitTask?.cancel()
         operation?.cancel()
         check?.cancel()
+        idleDelay?.cancel()
+        idleDelay = nil
         fallback?.cancel()
         fallback = nil
         firstFrameTimeout?.cancel()
@@ -777,8 +804,6 @@ final class EmbeddedWindow: NSView {
         }
     }
 
-    private var interactiveUntil = ContinuousClock.now
-
     private func pointer(_ event: NSEvent) {
         guard let source, stream != nil, !display.isHidden, event.cgEvent != nil,
               sourceRect.width > 0, sourceRect.height > 0 else { return }
@@ -803,7 +828,10 @@ final class EmbeddedWindow: NSView {
         let local = convert(event.locationInWindow, from: nil)
         let button = event.type == .scrollWheel || event.type == .mouseMoved ? 0 : event.buttonNumber
         let down = [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(event.type)
-        if event.type != .mouseMoved { interactiveUntil = .now + .milliseconds(400) }
+        if event.type != .mouseMoved {
+            interactiveUntil = .now + .milliseconds(400)
+            idleDelay?.cancel()
+        }
         if down && !updateSheet(for: source) { return }
         guard let point = projection.point(local) else { return }
         let target = sheet ?? WindowTarget(id: source.window, frame: sourceRect)
@@ -1004,8 +1032,8 @@ final class EmbeddedWindow: NSView {
     private func keyboard(_ event: NSEvent) {
         guard let source, stream != nil, !display.isHidden else { return }
         if source.bundle == Permission.chromeID, event.type == .keyDown {
-            typingUntil = .now + .milliseconds(300)
-            interactiveUntil = typingUntil
+            interactiveUntil = .now + .milliseconds(300)
+            idleDelay?.cancel()
         }
         if event.type == .keyDown && !event.isARepeat,
            .now >= nextSheetCheck || event.keyCode == 36 || event.keyCode == 53,

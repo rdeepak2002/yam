@@ -3,6 +3,13 @@ import Foundation
 @main
 enum CodeNavigationTests {
     static func main() {
+        func labels(at cursor: Int?) -> [Int] {
+            (1...5).map { SourceLines.displayNumber($0, relativeTo: cursor) }
+        }
+        precondition(labels(at: nil) == [1, 2, 3, 4, 5])
+        precondition(labels(at: 1) == [1, 1, 2, 3, 4])
+        precondition(labels(at: 3) == [2, 1, 3, 1, 2])
+        precondition(labels(at: 5) == [4, 3, 2, 1, 5])
         var lines = SourceLines()
         let source = NSMutableString(string: "a🎧\r\nmix\n")
         precondition(lines.location(at: 8, in: source) == SourceLocation(line: 2, column: 3))

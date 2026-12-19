@@ -52,6 +52,7 @@ final class Vim {
     private var count = 0
     private var anchor: Int?
     private var cursor = 0
+    var visualCursor: Int? { anchor == nil ? nil : cursor }
     private var register = ""
     private var wholeLines = false
     private var prior: (String, Int, TimeInterval)?

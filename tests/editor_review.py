@@ -32,6 +32,8 @@ def descendants(item):
 def check(app, root):
     project = root / "Sample"
     project.mkdir()
+    rows = project / "rows.txt"
+    rows.write_text("one\ntwo\nthree\nfour\n")
     file = project / "hello.py"
     file.write_text('print("one")\n')
 
@@ -67,10 +69,10 @@ def check(app, root):
                 Quartz.CGEventPostToPid(yam.pid, event)
             time.sleep(.08)
 
-        def wait_for_editor():
+        def wait_for_editor(document=file):
             # The toolbar mounts before the asynchronous file read finishes.
             # Look for the document first, then require keyboard focus on it.
-            expected = file.read_text()
+            expected = document.read_text()
 
             def loaded(item):
                 return (item and attribute(item, 'Role') == 'AXTextArea' and
@@ -100,7 +102,24 @@ def check(app, root):
             return any(t['root']['id'] == panel and not t['root'].get('value') for t in tabs)
 
         args = ('editor', '--value', file.name, '--cwd', str(project))
-        panel = yam('tab', *args)
+        panel = yam('tab', 'editor', '--value', rows.name, '--cwd', str(project))
+        wait_for_editor(rows)
+
+        def at_line(number):
+            # The gutter and the position readout share the active cursor.
+            wait_for(lambda: any(attribute(item, 'Role') == 'AXStaticText' and
+                                 attribute(item, 'Value') == f'{number}:1' for item in descendants(window)),
+                     f'cursor on line {number}')
+
+        key(9, char='v')
+        key(38, char='j')
+        key(38, char='j')
+        at_line(3)  # The AppKit selection still starts on line 1.
+        key(53)
+        key(5, char='g')
+        key(5, char='g')
+        at_line(1)
+        assert yam('open', '--pane', panel, file.name) == panel
         wait_for_editor()
         # Reopening in a reused pane and replacing an empty editor both
         # have to return keyboard focus after AppKit removes the old view.

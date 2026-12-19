@@ -67,6 +67,13 @@ struct VimTests {
         precondition(input.selectedRange().location == 25)
         _ = vim.handle("<C-u>", in: input, mappings: mappings)
         precondition(input.selectedRange().location == 0)
+        keys("v2j")
+        precondition(input.selectedRange().location == 0 && vim.visualCursor == 10)
+        _ = vim.handle("<Esc>", in: input, mappings: mappings)
+        precondition(vim.visualCursor == nil)
+        keys("3Gvk")
+        precondition(vim.visualCursor == 5)
+        _ = vim.handle("<Esc>", in: input, mappings: mappings)
         for command in [":q", ":q!", ":quit"] {
             keys(command)
             if case .quit = vim.handle("<CR>", in: input, mappings: mappings) { }

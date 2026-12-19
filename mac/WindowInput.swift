@@ -13,6 +13,7 @@ final class WindowInput {
     }()
     static var supported: Bool { setLocalPoint != nil }
     private(set) var lastPoint: CGPoint?
+    private var scrollHover = ScrollHover()
     private var firstDrag: CGPoint?
     private var heldButtons = [Int64: CGEvent]()
     private var initialMotion: Task<Void, Never>?
@@ -56,13 +57,16 @@ final class WindowInput {
             forward(copy)
         }
         let relative = CGPoint(x: point.x - sourceRect.minX, y: sourceRect.maxY - point.y)
-        if down || event.type == .scrollWheel,
+        let wheel = event.type == .scrollWheel
+        if !wheel { scrollHover = ScrollHover() }
+        let enter = wheel && scrollHover.needsMove(at: point, in: WindowTarget(id: window, frame: sourceRect),
+                                                   phase: event.phase, time: event.timestamp)
+        if down || enter,
            let move = NSEvent.mouseEvent(with: .mouseMoved, location: relative, modifierFlags: event.modifierFlags,
                                          timestamp: event.timestamp, windowNumber: Int(window), context: nil,
                                          eventNumber: 0, clickCount: 0, pressure: 0)?.cgEvent?.copy() {
             post(move)
         }
-        let wheel = event.type == .scrollWheel
         guard let copy = NSEvent.mouseEvent(with: wheel ? .mouseMoved : event.type, location: relative, modifierFlags: event.modifierFlags,
                                timestamp: event.timestamp, windowNumber: Int(window), context: nil,
                                eventNumber: wheel ? 0 : event.eventNumber, clickCount: wheel ? 0 : event.clickCount,
@@ -162,6 +166,7 @@ final class WindowInput {
         initialMotion = nil
         latest = nil
         lastPoint = nil
+        scrollHover = ScrollHover()
         firstDrag = nil
         defer { heldButtons.removeAll() }
         guard !heldButtons.isEmpty, let source, source.frame != nil, source.owner != nil else { return }

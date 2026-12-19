@@ -84,6 +84,21 @@ struct WindowMove {
     }
 }
 
+/// Establish hover on entry. Interleaving a synthetic mouse move with
+/// every wheel delta forces browsers to hit-test a stationary pointer
+/// repeatedly, including during the momentum tail of a trackpad gesture.
+struct ScrollHover {
+    private var previous: (point: CGPoint, target: WindowTarget, time: TimeInterval)?
+
+    mutating func needsMove(at point: CGPoint, in target: WindowTarget, phase: NSEvent.Phase,
+                            time: TimeInterval) -> Bool {
+        defer { previous = (point, target, time) }
+        guard let previous, previous.point == point, previous.target == target else { return true }
+        // Traditional wheels may never supply a began phase.
+        return phase.contains(.began) || time - previous.time > 0.25
+    }
+}
+
 /// A press owns its drag and release, even across a divider or if the
 /// mouse-down opened a new sheet over the parent window.
 struct WindowGesture {

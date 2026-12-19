@@ -7,6 +7,12 @@ struct SourceLocation: Equatable, Sendable {
 /// One-based lines, zero-based UTF-16 columns. The gutter, caret readout,
 /// diagnostics and language queries all refer to the same text storage.
 struct SourceLines {
+    /// Both arguments are one-based. A nil cursor selects absolute numbering.
+    static func displayNumber(_ line: Int, relativeTo cursor: Int?) -> Int {
+        guard let cursor, cursor != line else { return line }
+        return abs(line - cursor)
+    }
+
     private var starts = [0]
     private var complete = false
 

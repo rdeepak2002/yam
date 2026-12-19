@@ -73,7 +73,9 @@ final class CodeTextView: NSTextView, @MainActor NSTextStorageDelegate {
     }
 
     func location(at offset: Int) -> SourceLocation {
-        lines.location(at: offset, in: string as NSString)
+        // Read TextKit's backing store directly. Gutter drawing calls this
+        // for every visible row, including continuations of wrapped lines.
+        lines.location(at: offset, in: textStorage?.mutableString ?? (string as NSString))
     }
 
     private var blockCaret: Bool {
@@ -148,6 +150,7 @@ final class CodeTextView: NSTextView, @MainActor NSTextStorageDelegate {
             }
             let action = vim.handle(key, in: self, mappings: settings.vimMappings ?? "")
             if model.mode != vim.mode { model.mode = vim.mode }
+            if let cursor = vim.visualCursor { model.updateCursor(at: cursor) }
             model.vimPrompt = vim.prompt
             needsDisplay = true
             switch action {
@@ -232,6 +235,7 @@ final class CodeTextView: NSTextView, @MainActor NSTextStorageDelegate {
         history.removeAllActions()
         let length = (content as NSString).length
         setSelectedRange(NSRange(location: min(position, length), length: 0))
+        model?.updateCursor(at: selectedRange().location)
         if let origin { clip?.scroll(to: origin) }
         enclosingScrollView?.verticalRulerView?.needsDisplay = true
     }
@@ -286,15 +290,29 @@ final class LineNumbers: NSRulerView {
             .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular),
             .foregroundColor: NSColor(Ink.muted)
         ]
-        let visible = layout.glyphRange(forBoundingRect: text.visibleRect, in: container)
-        let start = layout.characterRange(forGlyphRange: visible, actualGlyphRange: nil).location
-        var number = text.location(at: start).line
+        let cursor = text.model?.workspace?.settings.vimEnabled == true ? text.model?.cursor.line : nil
+        let current: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold),
+            .foregroundColor: NSColor(Ink.accent)
+        ]
         let origin = convert(text.textContainerOrigin, from: text).y
-        layout.enumerateLineFragments(forGlyphRange: visible) { bounds, _, _, _, _ in
-            let label = String(number) as NSString
-            label.draw(at: NSPoint(x: 47 - label.size(withAttributes: attrs).width, y: origin + bounds.minY + 1),
-                       withAttributes: attrs)
-            number += 1
+        func drawNumber(_ line: Int, at y: CGFloat) {
+            let label = String(SourceLines.displayNumber(line, relativeTo: cursor)) as NSString
+            let style = line == cursor ? current : attrs
+            let x = gutter.maxX - 7 - label.size(withAttributes: style).width
+            label.draw(at: NSPoint(x: x, y: origin + y + 1), withAttributes: style)
+        }
+        let area = text.visibleRect.offsetBy(dx: -text.textContainerOrigin.x, dy: -text.textContainerOrigin.y)
+        let visible = layout.glyphRange(forBoundingRect: area, in: container)
+        layout.enumerateLineFragments(forGlyphRange: visible) { bounds, _, _, glyphs, _ in
+            let point = text.location(at: layout.characterIndexForGlyph(at: glyphs.location))
+            if point.column == 0 { drawNumber(point.line, at: bounds.minY) }
+        }
+        // Empty documents and the insertion row after a final newline have no glyphs.
+        if let cursor, layout.extraLineFragmentTextContainer === container,
+           layout.extraLineFragmentRect.intersects(area),
+           text.location(at: layout.textStorage?.length ?? 0).line == cursor {
+            drawNumber(cursor, at: layout.extraLineFragmentRect.minY)
         }
     }
 }

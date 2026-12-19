@@ -10,12 +10,6 @@ final class WindowFrameSink: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
     private enum Source { case snapshot, stream }
     private var current: Source?
 
-    // Hand off a newly captured, immutable buffer to the serial video queue.
-    // The producer never reads or mutates a sample after this transfer.
-    private struct Snapshot: @unchecked Sendable {
-        let sample: CMSampleBuffer
-        init(_ sample: sending CMSampleBuffer) { self.sample = sample }
-    }
     init(renderer: AVSampleBufferVideoRenderer, queue: DispatchQueue, ready: @escaping @Sendable (Bool) -> Void,
          onStop: @escaping @Sendable (String) -> Void) {
         self.renderer = renderer
@@ -32,8 +26,7 @@ final class WindowFrameSink: NSObject, SCStreamOutput, SCStreamDelegate, @unchec
         if type == .screen { present(sampleBuffer, from: .stream) }
     }
 
-    func enqueueSnapshot(_ frame: sending CMSampleBuffer) {
-        let snapshot = Snapshot(frame)
+    func enqueueSnapshot(_ snapshot: WindowSnapshot.Frame) {
         queue.async { self.present(snapshot.sample, from: .snapshot) }
     }
 

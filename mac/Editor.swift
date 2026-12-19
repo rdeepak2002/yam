@@ -40,7 +40,7 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
     @Published var dirty = false
     @Published var saving = false
     @Published var symbols: [SourceSymbol] = []
-    @Published var position = "1:1"
+    @Published private(set) var cursor = SourceLocation(line: 1, column: 0)
     @Published var mode: Vim.Mode = .normal
     @Published var vimPrompt = ""
     weak var tree: TreeKeyView?
@@ -241,7 +241,7 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
         flush()
         ready = false
         issue = nil
-        position = "1:1"
+        cursor = SourceLocation(line: 1, column: 0)
         text = ""
         original = ""
         baseHash = ""
@@ -309,6 +309,7 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
     func textDidChange(_ notification: Notification) {
         guard let editor else { return }
         editor.revision &+= 1
+        updateCursor(at: editor.selectedRange().location)
         dismissResults()
         text = editor.string
         dirty = !text.utf8.elementsEqual(original.utf8)
@@ -324,11 +325,17 @@ final class EditorModel: NSObject, ObservableObject, NSTextViewDelegate {
     func textViewDidChangeSelection(_ notification: Notification) {
         guard let editor else { return }
         if workspace?.settings.vimEnabled == true { editor.needsDisplay = true }
-        let loc = editor.selectedRange().location
-        let source = editor.string as NSString
-        guard loc <= source.length else { return }
-        let point = editor.location(at: loc)
-        position = "\(point.line):\(1 + point.column)"
+        updateCursor(at: editor.selectedRange().location)
+    }
+
+    func updateCursor(at offset: Int) {
+        guard let editor, offset != NSNotFound else { return }
+        let point = editor.location(at: offset)
+        guard point != cursor else { return }
+        if point.line != cursor.line, workspace?.settings.vimEnabled == true {
+            editor.enclosingScrollView?.verticalRulerView?.needsDisplay = true
+        }
+        cursor = point
     }
     func colorize() {
         scheduleDiagnostics()
@@ -505,7 +512,8 @@ struct EditorToolbar: View {
                     }.buttonStyle(.plain).help(model.problems.first?.snippet ?? "Problems")
                 }
                 if width > 450 {
-                    Text(model.position).foregroundStyle(Ink.muted).monospacedDigit()
+                    Text(verbatim: "\(model.cursor.line):\(model.cursor.column + 1)")
+                        .foregroundStyle(Ink.muted).monospacedDigit()
                 }
                 if width >= 375 {
                     CodeMenu(model: model)

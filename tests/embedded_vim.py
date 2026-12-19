@@ -33,6 +33,10 @@ with subprocess.Popen(["nvim", "-u", "NONE", "-i", "NONE", "-n", "--headless",
         assert drive("w", "d", "i", "w")["text"] == body.replace("two", "", 1)
         assert drive("u")["text"] == body
         assert drive("v", "e")["anchor"] == 4
+        visual = drive("j")
+        assert visual["cursor"] > visual["anchor"]
+        swapped = drive("o")
+        assert (swapped["anchor"], swapped["cursor"]) == (visual["cursor"], visual["anchor"])
         assert drive("<Esc>", ":", "w", "q")["prompt"] == ":wq"
         assert drive("<CR>")["action"] == "writeQuit"
         assert drive(":", "!", "x", "<CR>")["action"] == "unsupported"

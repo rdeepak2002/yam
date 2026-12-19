@@ -16,7 +16,7 @@ swift_test() {
     xcrun swiftc -swift-version 6 "$@" "tests/${name}Tests.swift" -o ".build/$name-tests"
     ".build/$name-tests"
 }
-for module in ChromeGroup WindowProjection Access Patch AgentActivity AgentListSizing CodeNavigation TerminalImages; do
+for module in ChromeGroup WindowProjection WindowSnapshot Access Patch AgentActivity AgentListSizing CodeNavigation TerminalImages; do
     swift_test "$module" "mac/$module.swift"
 done
 swift_test Vim mac/Vim.swift mac/EditorKeys.swift
