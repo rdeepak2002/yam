@@ -52,6 +52,7 @@ hdiutil detach "$volume"
 # Exercise the packaged helpers in addition to the standalone development CLI.
 # These tests need the foreground. Keep them serial, with disposable
 # workspaces and a separate Chrome profile, before creating the release.
+python3 tests/window_lifecycle.py "$window_app" --capture-quit
 python3 tests/chrome_input.py "$window_app"
 python3 tests/panel_selector.py "$window_app"
 python3 tests/browser_upload.py "$app"

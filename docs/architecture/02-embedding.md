@@ -39,13 +39,17 @@ YAM checks the relative order of the two windows on attach and after interaction
 
 ### When the first frame never arrives
 
-On one Mac, ScreenCaptureKit accepted a stream and delivered neither an error nor a sample. After 250 ms without a usable stream frame, YAM requests one still at a time from the selected window. The default uses [ScreenCaptureKit single sample buffers](https://developer.apple.com/documentation/screencapturekit/scscreenshotmanager/capturesamplebuffer(contentfilter:configuration:completionhandler:)).
+A successful start can still produce zero frames. On one Mac, the per-user capture service exhausted its file descriptors and could no longer create the queues that deliver frames. See the [reproduction and measurements](../performance.md#capture-queue-exhaustion). After 250 ms without a usable stream frame, YAM requests one still at a time from the selected window. The default uses [ScreenCaptureKit single sample buffers](https://developer.apple.com/documentation/screencapturekit/scscreenshotmanager/capturesamplebuffer(contentfilter:configuration:completionhandler:)).
 
 For an attached Chrome window, repeated ScreenCaptureKit requests could take longer than a scroll gesture. Where the legacy Core Graphics `CGWindowListCreateImage` entry point is available and macOS screen capture access is already granted, YAM can instead read that single window by ID. A serial worker converts the image to a reusable video buffer with its RGB profile. The host checks the process, window, capture generation and size before presenting. If the function is missing or fails, YAM uses the default snapshot path.
 
 During interaction, the next request can start 17 ms after the previous request began, once the outstanding read finishes. Input interrupts the 100 ms idle delay. A failed read or an occluded window backs off for 650 ms. Scroll input retains its deltas, phases and momentum. YAM sends hover on entry or a target change and defers browser metadata queries during the gesture.
 
 The first displayed live frame cancels polling. Both paths use the same delivery queue, which rejects snapshots after video takes over. A tab switch or disconnect retires the renderer and invalidates outstanding requests. The eight-second no-picture message remains available if neither path can show the source. Switching to a different window still requires a new selection.
+
+### Stopping capture
+
+A tab switch immediately retires the old renderer. `WindowCapture` waits for the matching start to finish before asking ScreenCaptureKit to stop exactly once. A new view can start while the previous stop is in flight. On normal quit, YAM counts outstanding stops across all panes, including ones already removed from the workspace. It shares the existing two-second quit limit with native window restoration. A forced exit or a system service that never responds can still interrupt cleanup. YAM never restarts system services or changes process limits.
 
 ### Window identity
 

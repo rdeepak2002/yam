@@ -81,6 +81,7 @@ final class EmbeddedWindow: NSView {
     private let retry = NSButton(title: "Reconnect", target: nil, action: nil)
     private let choose = NSButton(title: "Choose Window or Tab…", target: nil, action: nil)
     private var stream: SCStream?
+    private var capture: WindowCapture?
     private let videoQueue = DispatchQueue(label: "dev.yam.capture")
     private var lastTarget: SCWindow?
     private var capturePixels = CGSize.zero
@@ -451,6 +452,7 @@ final class EmbeddedWindow: NSView {
                 let sink = WindowFrameSink(renderer: display.sampleBufferRenderer, queue: videoQueue, ready: { [weak self] live in
                     DispatchQueue.main.async {
                         guard let self, self.generation == token else { return }
+                        self.capture?.presented(live: live)
                         if live {
                             self.idleDelay?.cancel()
                             self.fallback?.cancel()
@@ -488,11 +490,10 @@ final class EmbeddedWindow: NSView {
                     suspend()
                     show("No live picture from \(source.application). Check that the window is visible and allows screen capture.", canRetry: true)
                 }
-                try await active.startCapture()
-                guard generation == token, !Task.isCancelled else {
-                    try? await active.stopCapture()
-                    return
-                }
+                let capture = WindowCapture(active)
+                self.capture = capture
+                try await capture.waitForStart()
+                guard generation == token, !Task.isCancelled else { return }
                 if firstFrameTimeout != nil { watchStartup(source, filter: filter, token: token) }
                 monitor(source)
             } catch {
@@ -748,7 +749,8 @@ final class EmbeddedWindow: NSView {
         fallback = nil
         firstFrameTimeout?.cancel()
         firstFrameTimeout = nil
-        if let active = stream { active.stopCapture(completionHandler: { _ in }) }
+        capture?.stop()
+        capture = nil
         sink?.retire()
         stream = nil
         sink = nil

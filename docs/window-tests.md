@@ -82,6 +82,7 @@ Track both axes with a nested split. Drag the vertical handle beside a Chrome wi
 - [x] Replace a YAM-launched process with a separately opened copy of the same app and title during downtime. Verify the previous ownership record is gone and the replacement stays open at its own frame after release.
 - [ ] Verify actual Window Server number reuse with a different document. Recheck hidden and minimized windows after a crash and a physical display disconnect. The geometry tests cover simulated display removal.
 - [ ] Reopen from disk after update and simulated laptop restart. Use an available document or an explicit reattachment path.
+- [x] Quit during attachment with `python3 tests/window_lifecycle.py PATH/TO/YAM.app --capture-quit`. Verify the host finishes stopping the stream before exit and restores the borrowed window. Crash simulations wait for settled capture or completed release.
 - [x] Measure idle costs, frame latency, divider redraws and file counts through repeated panel switches with `--measure`. See [results and limitations](performance.md#switching-back-to-a-live-window).
 - [x] Verify the rendered window independently with `--verify-frames`. The color bar changed six times in the attached panel, disappeared on another tab, returned when selected and changed again. Closing the panel removed the bar and restored the borrowed window. This requires local screen access for the observer.
 

@@ -24,7 +24,7 @@ def wait_for(check, description, timeout=6):
     raise AssertionError(f"Timed out waiting for {description}")
 
 
-def exercise(app, root, bundle, measure=False, verify_frames=False, targeting=False):
+def exercise(app, root, bundle, measure=False, verify_frames=False, targeting=False, capture_quit=False):
     binary = bundle / "Contents/MacOS/InputProbe"
     identifier = "dev.yam.test." + uuid.uuid4().hex
     binary.parent.mkdir(parents=True)
@@ -41,7 +41,7 @@ def exercise(app, root, bundle, measure=False, verify_frames=False, targeting=Fa
     if targeting:
         config["agentPanelAccess"] = "view"
     settings.write_text(json.dumps(config))
-    env = dict(os.environ, YAM_HOME=str(root), YAM_CWD=str(root), YAM_PRINT_WINDOW="1")
+    env = dict(os.environ, YAM_HOME=str(root), YAM_CWD=str(root), YAM_PRINT_WINDOW="1", YAM_TRACE_CAPTURE="1")
     env.pop("YAM_PANE", None)
 
     def yam(*args):
@@ -69,7 +69,29 @@ def exercise(app, root, bundle, measure=False, verify_frames=False, targeting=Fa
             host = subprocess.Popen([app / "Contents/MacOS/YAM"], env=env, stdout=log)
         wait_for((root / "yam.sock").exists, "YAM startup with existing permissions", 12)
 
-    def crash():
+    def captures():
+        result = {}
+        for line in (root / "host.log").read_text().splitlines():
+            if line.startswith("YAM_CAPTURE "):
+                _, token, event = line.split()
+                result.setdefault(token, []).append(event)
+        return result
+
+    def running_capture():
+        # A fitted window can still be waiting for its first frame.
+        for events in reversed(captures().values()):
+            if events[-1] not in ("stopped", "failed", "stop-error"):
+                return "started" in events and ("live" in events or "snapshot" in events)
+        return False
+
+    def drained():
+        history = captures()
+        return history and all(events[-1] == "stopped" for events in history.values())
+
+    def crash(*, inactive=False):
+        # These are recovery tests. Killing a host mid-start can strand
+        # capture queues in the user's replayd for the rest of the session.
+        wait_for(drained if inactive else running_capture, "capture settled before simulated crash")
         host.kill()
         host.wait(timeout=4)
         wait_for(lambda: not (root / "yam.sock").exists(), "workspace service exit")
@@ -193,8 +215,9 @@ def exercise(app, root, bundle, measure=False, verify_frames=False, targeting=Fa
 
             attached = yam("app", identifier)
             wait_for(lambda: frame()[-2:] != original[-2:], "fit before switching tabs")
+            wait_for(running_capture, "attached window before tab switch")
             yam("tab", "selector")
-            crash()
+            crash(inactive=True)
             start()
             yam("close", attached)
             wait_for(lambda: frame() == original, "original frame after a crash")
@@ -251,6 +274,18 @@ def exercise(app, root, bundle, measure=False, verify_frames=False, targeting=Fa
     subprocess.run([REGISTER, "-f", bundle], check=True)
     try:
         start()
+        if capture_quit:
+            with independent_window() as (borrowed, frame):
+                original = frame()
+                yam("app", identifier)
+                wait_for(captures, "capture startup")
+                host.terminate()
+                assert host.wait(timeout=4) == 0
+                assert drained(), captures()
+                assert borrowed.poll() is None
+                wait_for(lambda: frame() == original, "window restoration on quit")
+                print("Quit during attachment finished capture shutdown before exit")
+            return
         if targeting:
             check_targeting()
             return
@@ -259,6 +294,11 @@ def exercise(app, root, bundle, measure=False, verify_frames=False, targeting=Fa
             with independent_window("--meter") as (probe, frame):
                 profile(host, probe, identifier, root, yam, frame, wait_for,
                         measure=measure, verify_frames=verify_frames)
+                if measure and not verify_frames:
+                    wait_for(drained, "all measured streams to stop")
+                    history = captures()
+                    assert len(history) >= 32 and all("live" in events for events in history.values()), history
+                    print("Confirmed live frames inside YAM on all", len(history), "attachments")
             return
         check_fixed_window()
         check_borrowed_window()
@@ -304,4 +344,4 @@ if __name__ == "__main__":
             tempfile.TemporaryDirectory(prefix="probe-", dir=".build") as build:
         exercise(Path(sys.argv[1]).resolve(), Path(temp).resolve(), Path(build).resolve() / "InputProbe.app",
                  measure="--measure" in sys.argv[2:], verify_frames="--verify-frames" in sys.argv[2:],
-                 targeting="--targeting" in sys.argv[2:])
+                 targeting="--targeting" in sys.argv[2:], capture_quit="--capture-quit" in sys.argv[2:])

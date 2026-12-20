@@ -138,13 +138,14 @@ final class Application: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func readyToQuit() -> Bool {
         guard workspace.pendingNativeLaunches == 0 else { return false }
         workspace.stop()
-        return !WindowPlacement.restoring
+        return !WindowPlacement.restoring && !WindowCapture.draining
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !readyToQuit() else { return .terminateNow }
         // Let Launch Services finish reporting a newly created window before
-        // stop() closes it. A slow or unresponsive app must not block quit.
+        // stop() closes it, and let capture queues finish shutting down.
+        // Bound both waits so an unresponsive service cannot block quit.
         let deadline = ContinuousClock.now + .seconds(2)
         let timer = Timer(timeInterval: 0.05, repeats: true) { timer in
             let ready = MainActor.assumeIsolated { self.readyToQuit() }

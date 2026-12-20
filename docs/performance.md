@@ -86,6 +86,22 @@ On macOS 26.5.2 the stream observer timed out before receiving a sample. In two 
 
 The change shortened the blank interval on a switch. Individual color changes remained slow in this mode, with a higher p95 in the second run. When live frames arrive, YAM cancels the still requests.
 
+### Capture queue exhaustion
+
+On macOS 26.5.2, an independent test window alternated green and magenta. ScreenCaptureKit accepted the request, but the per-user `replayd` process logged `SCRemoteQueue_CreateSenderQueue` failures with error 24 (`EMFILE`). It held 254 descriptors, including 246 pipe ends, against a soft limit of 256. All three sender queues were null. After restarting only that service, the same binary and window produced the following results over two seconds.
+
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| Screen callbacks | 0 | 120 |
+| Buffers with an image | 0 | 64 |
+| Pipe descriptors after stop | 246 | 0 |
+
+Exiting a disposable client during startup left nine pipe descriptors per affected stream. Two such exits left 18. This reproduces one path to exhaustion. The original descriptors cannot be attributed to individual clients after they disconnect. With ordered shutdown, eight runs requesting exit between 0 and 125 ms after starting returned to zero pipes each time.
+
+Use `python3 tests/window_lifecycle.py PATH/TO/YAM.app --capture-quit` to check a normal quit during attachment. The test verifies that capture stopped before process exit and the borrowed window returned to its original bounds. Use `--measure` to check video delivery in both the pane and the observer. On the updated signed debug build, all 32 attachments displayed live video. The 24 marker changes took 35 ms at the median and 55 ms at p95. The service had zero pipe descriptors before and after the run.
+
+For diagnosis, set `YAM_TRACE_CAPTURE=1` when launching a test build. Look for `YAM_CAPTURE` lines on standard output. They identify each capture by a random ID and distinguish `started` from `live` and `snapshot`. The first live frame can precede the start completion. A static window alone does not establish a stall. Check a changing test window and the service log before drawing conclusions.
+
 ## Mobile preview traffic
 
 I measured one active Claude Code terminal and one local WebKit page in the same test workspace, connected to a Simulator over loopback. I requested each image, kept the SHA-256 digest, and requested that pane five more times without changing its contents. Each row counts the encoded JSON reply, including the two-panel list and activity metadata.
