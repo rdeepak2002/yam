@@ -28,7 +28,7 @@ def wait_for_terminal(yam, pane, *, require_focus=False):
 
 
 @contextmanager
-def desktop(app, root, **settings):
+def desktop(app, root, *, reactivate=True, **settings):
     env = dict(os.environ, YAM_HOME=str(root), YAM_CWD=str(root), YAM_TRACE_FOCUS="1", YAM_TRACE_CAPTURE="1")
     for key in ("YAM_PANE", "YAM_PRINT_WINDOW"):
         env.pop(key, None)
@@ -63,10 +63,7 @@ def desktop(app, root, **settings):
     def require_foreground():
         # The socket can be ready before activation, and starting WebKit
         # can move another app in front. Only request focus on hosted CI.
-        # Use a normal Launch Services request. macOS can reject setfront
-        # even when lsappinfo exits successfully. Verify the exact process
-        # afterwards since both test windows use the same app bundle.
-        if not frontmost() and os.environ.get("GITHUB_ACTIONS") == "true":
+        if reactivate and os.environ.get("GITHUB_ACTIONS") == "true" and not frontmost():
             front = app_id("front")
             if front:
                 subprocess.run(["lsappinfo", "info", "-only", "bundleID", front], timeout=3)
@@ -131,7 +128,9 @@ def check(app, root):
             wait_for(lambda: focused(False, width), "unfocused split terminal", timeout=15)
             yam("focus", pane)
             wait_for(lambda: focused(True, width), "refocused split terminal", timeout=15)
-            with desktop(app, root / "second"):
+            # "open -a" targets a bundle and can bring the first instance
+            # back just as the second one takes focus. Observe this handoff.
+            with desktop(app, root / "second", reactivate=False):
                 wait_for(lambda: focused(False, width), "terminal losing focus to another window", timeout=15)
             print("Terminal focus followed the selected split and the active Mac window")
         finally:
