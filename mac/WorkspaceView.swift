@@ -265,12 +265,6 @@ struct WorkspaceView: View {
                 .reorderViewport(stripOrder)
                 .onChange(of: state.space.active) { proxy.scrollTo(state.space.active) }
             }
-            if workspace.zoom != nil {
-                Button { workspace.zoom = nil } label: {
-                    Label("Restore split", systemImage: "arrow.down.right.and.arrow.up.left")
-                        .font(.system(size: 12)).foregroundStyle(Ink.accent)
-                }.buttonStyle(.plain).padding(.horizontal, 6)
-            }
             let project = state.project
             let pinned = state.space.directories?[project.host]
             let folder = pinned ?? project.directory
@@ -296,10 +290,10 @@ struct WorkspaceView: View {
                 .fixedSize().padding(.horizontal, 6)
                 .help("Folder for new panels on \(project.label)\n\(folder)")
             if workspace.openingReview != nil { ProgressView().controlSize(.small).help("Finding Git repository…") }
-            if state.tab.root.children == nil || workspace.zoom != nil {
+            if state.tab.root.children == nil {
                 MachineLabel(node: state.pane).padding(.horizontal, 8)
                 SplitControls(node: state.pane, workspace: workspace)
-            } else {
+            } else if workspace.zoom == nil {
                 ToolButton("chevron.left", "Previous Pane  ⌘[") { workspace.nextPane(-1) }
                 ToolButton("chevron.right", "Next Pane  ⌘]") { workspace.nextPane(1) }
             }

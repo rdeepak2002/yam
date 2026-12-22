@@ -3,7 +3,7 @@ import WebKit
 
 @MainActor
 final class BrowserView: NSView, WKNavigationDelegate, WKUIDelegate, NSTextFieldDelegate {
-    let web = WKWebView()
+    let web = WKWebView(frame: .zero, configuration: BrowserUserAgent.configuration())
     private(set) var documentID = UUID()
     private let address = NSTextField()
     private let status = NSTextField(labelWithString: "")

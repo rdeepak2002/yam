@@ -13,6 +13,7 @@ import time
 import ApplicationServices as ax
 import Quartz
 
+from agent_sidebar import geometry
 from editor_review import attribute, descendants
 from window_lifecycle import wait_for
 
@@ -157,6 +158,27 @@ def check(app, home, server):
             press(answer)
 
         open_row("doc.py", "print(123)\n")
+        # The editor is on the right. Restore belongs in its own header,
+        # even with the tab strip above it, and must leave both panes intact.
+        def zoom_buttons():
+            return [item for item in descendants(window)
+                    if attribute(item, "Description") == "Zoom Pane  ⌘↩"]
+
+        wait_for(lambda: len(zoom_buttons()) == 2, "both split pane controls")
+        zoom = max(zoom_buttons(), key=lambda item: geometry(item, "Position").x)
+        assert ax.AXUIElementPerformAction(zoom, "AXPress") == 0
+        restore = wait_for(lambda: element("Restore split  ⌘↩"), "expanded pane control")
+        shortcuts = wait_for(lambda: element("Editor Shortcuts  ⌥⌘K"), "expanded editor toolbar")
+        assert abs(geometry(restore, "Position").y - geometry(shortcuts, "Position").y) < 6
+        assert not element("Open in Default Browser")
+        assert ax.AXUIElementPerformAction(restore, "AXPress") == 0
+        wait_for(lambda: element("Open in Default Browser"), "restored browser")
+        assert not element("Restore split  ⌘↩") and element("print(123)\n")
+        restored = spaces()[0]["tabs"][0]
+        assert restored["active"] == editor and restored["id"] == tab
+        assert [p["id"] for p in restored["root"]["children"]] == [browser, editor]
+        print("Restore split shared the expanded editor header and preserved both panes", flush=True)
+
         subfolder = project / "builds"
         subfolder.mkdir()
         assert ax.AXUIElementPerformAction(file_button("builds"), "AXPress") == 0

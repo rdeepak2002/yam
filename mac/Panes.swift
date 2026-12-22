@@ -77,7 +77,7 @@ struct Pane: View {
     var selected: Bool { workspace.state?.pane.id == node.id }
     var body: some View {
         VStack(spacing: 0) {
-            if workspace.state?.tab.root.children != nil && workspace.zoom == nil {
+            if workspace.state?.tab.root.children != nil {
                 GeometryReader { geometry in header(width: geometry.size.width) }
                     .frame(height: 30)
                 Rectangle().fill(Ink.border).frame(height: 1)
@@ -102,9 +102,12 @@ struct Pane: View {
 
     private func header(width: CGFloat) -> some View {
         let compact = width < (node.isTerminal ? 405 : 345)
+        let expanded = workspace.zoom == node.id
+        let showRestoreLabel = expanded && width >= 520
         return HStack(spacing: 7) {
                 if let model = workspace.editor(for: node), !node.source.isEmpty {
-                    EditorToolbar(model: model, node: node, width: width - (compact ? 118 : 168), split: true)
+                    EditorToolbar(model: model, node: node, width: width - (compact ? 118 : 168)
+                                  - (showRestoreLabel ? 100 : 0), split: true)
                 } else {
                     PaneSymbol(icon: node.symbol, source: workspace.source(for: node))
                         .foregroundStyle(selected ? Ink.accent : Ink.muted)
@@ -127,14 +130,29 @@ struct Pane: View {
                         }
                         Button("Split Right") { workspace.create("split", from: node.id) }
                         Button("Split Down") { workspace.create("down", from: node.id) }
-                        Button("Zoom Pane") { workspace.focus(node.id); workspace.zoom = node.id }
+                        if !expanded {
+                            Button("Zoom Pane") { workspace.focus(node.id); workspace.zoom = node.id }
+                        }
                     } label: { Image(systemName: "ellipsis") }
                         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 } else {
                     SplitControls(node: node, workspace: workspace)
-                    ToolButton(workspace.zoom == nil ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left", "Toggle Zoom  ⌘↩", size: 22) {
+                }
+                if showRestoreLabel {
+                    Button { workspace.zoom = nil } label: {
+                        Label("Restore split", systemImage: "arrow.down.right.and.arrow.up.left")
+                            .font(.system(size: 12, weight: .medium)).fixedSize()
+                    }
+                    .buttonStyle(.bordered).controlSize(.small).tint(Ink.accent)
+                    .accessibilityLabel("Restore split").help("Restore split  ⌘↩")
+                } else if expanded {
+                    ToolButton("arrow.down.right.and.arrow.up.left", "Restore split  ⌘↩", size: 22, selected: true) {
+                        workspace.zoom = nil
+                    }
+                } else if !compact {
+                    ToolButton("arrow.up.left.and.arrow.down.right", "Zoom Pane  ⌘↩", size: 22) {
                         workspace.focus(node.id)
-                        workspace.zoom = workspace.zoom == nil ? node.id : nil
+                        workspace.zoom = node.id
                     }
                 }
                 ToolButton("xmark", "Close Pane  ⌘W", size: 22) { workspace.close(node.id) }

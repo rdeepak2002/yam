@@ -41,7 +41,7 @@ struct ProjectSidebar: View {
                     .contextMenu { Button("Refresh Files") { refreshing &+= 1 } }
                 if focused && !digits.isEmpty { Text(digits).foregroundStyle(Ink.accent) }
                 Spacer()
-                if compact, let model, pane.source.isEmpty || workspace.state?.tab.root.children == nil || workspace.zoom != nil {
+                if compact, let model, pane.source.isEmpty || workspace.state?.tab.root.children == nil {
                     EditorShortcutsButton(model: model)
                 }
                 ToolButton("folder.badge.plus", "Open Folder…") { workspace.openFolder(key) }

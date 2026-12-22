@@ -394,7 +394,7 @@ struct EditorView: View {
     }
 
     @ViewBuilder private var toolbar: some View {
-        if workspace.state?.tab.root.children == nil || workspace.zoom != nil {
+        if workspace.state?.tab.root.children == nil {
             GeometryReader { geometry in
                 EditorToolbar(model: model, node: model.pane, width: geometry.size.width, split: false)
                     .padding(.horizontal, 10).frame(height: 30)
