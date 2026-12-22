@@ -86,10 +86,11 @@ struct LinkTests {
         access.allowInput = false
         access.shareAll(true, current: [])
         precondition(access.contains("new") && !access.allowInput)
-        let many = (0..<100).map { i in
-            SharedPane(id: String(i), space: "Studio", name: "Run \(i)", machine: "Builder",
-                       phase: "ready", agent: i == 73 ? "Codex" : nil, alert: i == 73 ? "Ready" : nil,
-                       input: true, spaceID: String(i % 4))
+        let many = (0..<100).map { (i: Int) -> SharedPane in
+            let agent: String? = i == 73 ? "Codex" : nil
+            let alert: String? = i == 73 ? "Ready" : nil
+            return SharedPane(id: String(i), space: "Studio", name: "Run \(i)", machine: "Builder",
+                              phase: "ready", agent: agent, alert: alert, input: true, spaceID: String(i % 4))
         }
         let groups = SharedSpace.sections(many)
         precondition(groups.map(\.id) == ["0", "1", "2", "3"])
@@ -140,7 +141,8 @@ struct LinkTests {
         precondition(matching.flatMap(\.panes) == [many[73]])
         precondition(SharedSpace.sections(many, matching: "Run 74", alertsOnly: true).isEmpty)
         let selection = PanelSelection(many, selected: "99")
-        precondition(selection.active == many.last && selection.siblings == groups[3].panes)
+        precondition(selection.active == many.last)
+        precondition(selection.siblings == groups[3].panes)
         precondition(selection.visible(paired: true, companion: "95") == [many[95], many[99]])
         // All four spaces have the same display name. Never borrow a panel from another one.
         precondition(selection.visible(paired: true, companion: "97") == [many[3], many[99]])
@@ -236,7 +238,7 @@ struct LinkTests {
         server.start(address: "0.0.0.0") { _ in fatalError() }
         precondition(!server.running && server.error != nil)
         var requests = 0
-        let busy = many.map {
+        let busy: [SharedPane] = many.map {
             SharedPane(id: $0.id, space: $0.space, name: $0.name, machine: $0.machine, phase: $0.phase,
                        agent: "Codex", alert: String(repeating: "Log 🎹\n", count: 140), input: true,
                        spaceID: $0.spaceID, activity: "working", extendedKeys: true)

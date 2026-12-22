@@ -46,10 +46,15 @@ def desktop(app, root, **settings):
     def require_foreground():
         # The socket can be ready before activation, and starting WebKit
         # can move another app in front. Only request focus on hosted CI.
-        # Both test windows use the same bundle, so target this exact process.
+        # Use a normal Launch Services request. macOS can reject setfront
+        # even when lsappinfo exits successfully. Verify the exact process
+        # afterwards since both test windows use the same app bundle.
         if not frontmost() and os.environ.get("GITHUB_ACTIONS") == "true":
-            print(f"Activating {root.name} YAM {instance}, current front {app_id('front')}", flush=True)
-            subprocess.run(["lsappinfo", "setfront", instance], check=True, timeout=3)
+            front = app_id("front")
+            if front:
+                subprocess.run(["lsappinfo", "info", "-only", "bundleID", front], timeout=3)
+            print(f"Activating {root.name} YAM {instance}", flush=True)
+            subprocess.run(["/usr/bin/open", "-a", str(app)], check=True, timeout=10)
         wait_for(frontmost, f"{root.name} YAM instance to own the keyboard", timeout=20)
 
     try:
