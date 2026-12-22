@@ -106,6 +106,8 @@ jobs:
       - name: Build the ad hoc Mac app
         id: build
         run: bash scripts/build.sh release
+      - name: Check terminal hyperlinks through Ghostty and tmux
+        run: python3 tests/terminal_links.py dist/YAM.app
       - name: Check terminal focus across panels and Mac windows
         run: python3 tests/terminal_focus.py dist/YAM.app
       - name: Exercise repeated panel splits, changes of focus and tab closure

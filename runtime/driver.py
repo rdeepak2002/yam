@@ -76,7 +76,13 @@ set -as terminal-features ',xterm-256color:RGB'
 set -sg escape-time 5
 set -g allow-passthrough on
 """)
-    os.execvp("tmux", [*tmux, "-u", "-f", str(config), "new-session", "-A",
+    # Advertise OSC 8 on each client, including reattaches to an existing server.
+    # Keep older SSH hosts that predate -T usable for ordinary terminal work.
+    features = ["-T", "hyperlinks"]
+    if not preset["local"] and subprocess.run(
+            ["tmux", *features, "-V"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
+        features = []
+    os.execvp("tmux", [*tmux, "-u", *features, "-f", str(config), "new-session", "-A",
                          "-s", "main", "-c", str(folder), str(driver), "_launch"])
 
 

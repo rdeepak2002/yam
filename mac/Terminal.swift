@@ -66,6 +66,15 @@ final class TerminalEngine {
                 let note = action.action.desktop_notification
                 let text = (note.body ?? note.title).map { String(cString: $0) } ?? "Needs attention"
                 DispatchQueue.main.async { [weak view] in view?.event("notify", text) }
+            case GHOSTTY_ACTION_OPEN_URL:
+                let link = action.action.open_url
+                // Let Ghostty handle its own text and HTML exports.
+                guard link.kind == GHOSTTY_ACTION_OPEN_URL_KIND_UNKNOWN ||
+                      link.kind == GHOSTTY_ACTION_OPEN_URL_KIND_OSC8 else { return false }
+                if let raw = link.url, link.len <= 65_536,
+                   let text = String(bytes: UnsafeRawBufferPointer(start: raw, count: Int(link.len)), encoding: .utf8) {
+                    DispatchQueue.main.async { [weak view] in view?.openLink(text) }
+                }
             case GHOSTTY_ACTION_RING_BELL:
                 DispatchQueue.main.async { [weak view] in view?.event("notify", "Terminal bell") }
             case GHOSTTY_ACTION_SHOW_CHILD_EXITED:
@@ -109,16 +118,19 @@ final class TerminalView: NSView {
     static let exitMessage = "Session ended. Press Return to reconnect."
     nonisolated(unsafe) fileprivate var surface: ghostty_surface_t?
     private let id: String
+    private let openWebLink: (URL) -> Bool
     private weak var workspace: Workspace?
     private var tracking: NSTrackingArea?
     private var ended = false
     var programCapturesMouse = false
     private var selecting = false
+    private var linkClick = false
     private var mobileRefresh: Task<Void, Never>?
     private var transferring = false
     private var deliveredDrag: Int?
 
-    init(_ pane: Node, workspace: Workspace) {
+    init(_ pane: Node, workspace: Workspace, openWebLink: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) }) {
+        self.openWebLink = openWebLink
         self.id = pane.id
         self.workspace = workspace
         super.init(frame: NSRect(x: 0, y: 0, width: 780, height: 490))
@@ -528,6 +540,19 @@ final class TerminalView: NSView {
         }
     }
 
+    fileprivate func openLink(_ text: String) {
+        guard let workspace else { return }
+        let pane = workspace.state?.panes.first { $0.id == id }
+        switch TerminalLink(text, directory: pane?.directory ?? "") {
+        case .web(let url):
+            if !openWebLink(url) { workspace.error = "Could not open the link in your browser." }
+        case .projectFile(let path):
+            if let pane { workspace.openFile(ProjectKey(pane), FileItem(path: path), builtIn: true) }
+        case nil:
+            workspace.error = "Terminal links can open web pages and files inside this project."
+        }
+    }
+
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         if let tracking { removeTrackingArea(tracking) }
@@ -536,16 +561,31 @@ final class TerminalView: NSView {
         tracking = area
         addTrackingArea(area)
     }
+    private func commandOnly(_ flags: NSEvent.ModifierFlags) -> Bool {
+        flags.intersection([.command, .control, .option, .shift]) == .command
+    }
+
     private func move(_ event: NSEvent) {
         guard let surface else { return }
         let point = convert(event.locationInWindow, from: nil)
-        ghostty_surface_mouse_pos(surface, point.x, bounds.height - point.y, modifiers(event.modifierFlags))
+        var flags = event.modifierFlags
+        // Ghostty requires the Shift override for link hit testing under tmux
+        // mouse tracking. Only apply it to position, never to a button or key.
+        if (linkClick || event.type == .mouseMoved), commandOnly(flags),
+           ghostty_surface_mouse_captured(surface) { flags.insert(.shift) }
+        ghostty_surface_mouse_pos(surface, point.x, bounds.height - point.y, modifiers(flags))
     }
     private func button(_ event: NSEvent, _ state: ghostty_input_mouse_state_e, _ button: ghostty_input_mouse_button_e) {
         guard let surface else { return }
         if state == GHOSTTY_MOUSE_PRESS { window?.makeFirstResponder(self) }
+        var flags = event.modifierFlags
+        if button == GHOSTTY_MOUSE_LEFT, state == GHOSTTY_MOUSE_RELEASE,
+           !linkClick || !commandOnly(flags) {
+            // Do not turn a selection into an open if Command changed mid-gesture.
+            flags.remove(.command)
+        }
         move(event)
-        _ = ghostty_surface_mouse_button(surface, state, button, modifiers(event.modifierFlags))
+        _ = ghostty_surface_mouse_button(surface, state, button, modifiers(flags))
     }
     override func mouseMoved(with event: NSEvent) { move(event) }
     // tmux requests mouse tracking for scrollback even at a plain prompt.
@@ -555,17 +595,24 @@ final class TerminalView: NSView {
         let bypass = selecting && TerminalEngine.shared.mouseReporting
         if bypass { binding("toggle_mouse_reporting") }
         defer { if bypass { binding("toggle_mouse_reporting") } }
+        if linkClick, state == GHOSTTY_MOUSE_PRESS, let surface {
+            // Ghostty caches a stationary pointer even if Command changed. Invalidate
+            // the cell before hit testing the press while reporting is suspended.
+            ghostty_surface_mouse_pos(surface, -1, -1, modifiers([]))
+        }
         if let state { button(event, state, GHOSTTY_MOUSE_LEFT) }
         else { move(event) }
     }
     override func mouseDown(with event: NSEvent) {
-        selecting = !programCapturesMouse || event.modifierFlags.contains(.shift)
+        linkClick = commandOnly(event.modifierFlags)
+        selecting = linkClick || !programCapturesMouse || event.modifierFlags.contains(.shift)
         leftEvent(event, GHOSTTY_MOUSE_PRESS)
     }
     override func mouseDragged(with event: NSEvent) { leftEvent(event, nil) }
     override func mouseUp(with event: NSEvent) {
         leftEvent(event, GHOSTTY_MOUSE_RELEASE)
         selecting = false
+        linkClick = false
     }
     override func rightMouseDown(with event: NSEvent) { button(event, GHOSTTY_MOUSE_PRESS, GHOSTTY_MOUSE_RIGHT) }
     override func rightMouseUp(with event: NSEvent) { button(event, GHOSTTY_MOUSE_RELEASE, GHOSTTY_MOUSE_RIGHT) }
