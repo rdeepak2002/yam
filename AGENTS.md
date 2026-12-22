@@ -8,7 +8,8 @@ The user has renamed the repository to `yam`. Keep the AI-generated disclosure f
 
 ### Current requests and verification
 
-- [x] Made rdeepak2002/yam public after scanning all 131 commits. Verified anonymous Git access and the published README. GitHub accepted the CI rerun. Two macos-26 jobs were cancelled for runner capacity before any steps ran. Moved portable checks to macos-26-intel and the Apple silicon desktop tests to xcode-27. Kept all three jobs and every test step.
+- [x] Made rdeepak2002/yam public after scanning all 131 commits. Verified anonymous Git access and the published README. GitHub cancelled two macos-26 jobs for runner capacity. The Intel fallback spent over eight minutes installing terminal dependencies without prebuilt Homebrew packages. Use the mobile job's xcode-27 Apple silicon runner for all three jobs. Verified the original 25 steps are unchanged.
+- [x] The keyboard and browser tests both timed out at first activation on macOS 27. Check for the exact test process in Launch Services at startup and after opening a panel. Limit explicit activation to GitHub Actions. Verified PID lookup and six simulated cases covering foreground, background, sibling and exited processes.
 
 - [x] Published 0.1.16. The release checks passed on the same artifacts across retries for capture startup and a lost foreground window. Confirmed six desktop rounds, conversation recovery, terminal focus, machine selection, uploads and browser control. Public site runs 50993542848 and 50993563801 succeeded. Verified the live page, script, 14 images, linked installer bytes and SHA-256.
 - [x] Installed and restarted Mac 0.1.16 build 17 with the terminal link fix, WebKit compatibility and Restore split in the expanded pane header. Backed up the previous app and workspace outside the repository. Verified the Dock target, running executable, 5 spaces, 9 tabs, 12 panes, selections, settings and the same 5 local terminal processes after restart.

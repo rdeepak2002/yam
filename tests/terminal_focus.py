@@ -35,31 +35,28 @@ def desktop(app, root, **settings):
         return subprocess.check_output([app / "Contents/Helpers/yam", *args],
                                        env=env, text=True, timeout=timeout, stderr=stderr).strip()
 
+    def app_id(*args):
+        return subprocess.check_output(["lsappinfo", "-nonames", *args], text=True, timeout=3).strip()
+
     def frontmost():
-        front = subprocess.check_output(["lsappinfo", "front"], text=True, timeout=3).strip()
-        if not front:
-            return False
-        info = subprocess.run(["lsappinfo", "info", "-only", "pid", front],
-                              capture_output=True, text=True, timeout=3)
-        return info.stdout.strip().partition("=")[2] == str(process.pid)
+        if process.poll() is not None:
+            raise RuntimeError(f"{root.name} YAM exited with status {process.returncode}")
+        return app_id("front") == instance
 
     def require_foreground():
-        # A cold runner can move another app in front while the first
-        # terminal or WebKit process starts. Only bring the test copy back
-        # on hosted CI. Never change focus on a developer's desktop here.
+        # The socket can be ready before activation, and starting WebKit
+        # can move another app in front. Only request focus on hosted CI.
+        # Both test windows use the same bundle, so target this exact process.
         if not frontmost() and os.environ.get("GITHUB_ACTIONS") == "true":
-            if process.poll() is not None:
-                raise RuntimeError("YAM exited during startup")
-            front = subprocess.check_output(["lsappinfo", "front"], text=True, timeout=3).strip()
-            if front:
-                subprocess.run(["lsappinfo", "info", "-only", "bundleID", front], timeout=3)
-            print("Reactivating the disposable YAM after startup", flush=True)
-            subprocess.run(["/usr/bin/open", "-a", str(app)], check=True, timeout=10)
+            print(f"Activating {root.name} YAM {instance}, current front {app_id('front')}", flush=True)
+            subprocess.run(["lsappinfo", "setfront", instance], check=True, timeout=3)
         wait_for(frontmost, f"{root.name} YAM instance to own the keyboard", timeout=20)
 
     try:
         wait_for((root / "yam.sock").exists, "workspace startup", timeout=30)
-        wait_for(frontmost, f"{root.name} YAM instance to become active", timeout=20)
+        instance = wait_for(lambda: app_id("find", f"pid={process.pid}"),
+                            f"{root.name} YAM to register with Launch Services", timeout=20)
+        require_foreground()
         yam.pid = process.pid
         yam.frontmost = frontmost
         yam.require_foreground = require_foreground
