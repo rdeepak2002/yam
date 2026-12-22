@@ -20,7 +20,8 @@ env:
 jobs:
   checks:
     name: Rust, Swift and integration tests
-    runs-on: macos-26
+    # The portable checks do not need the Apple silicon build queue.
+    runs-on: macos-26-intel
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -84,7 +85,8 @@ jobs:
 
   desktop:
     name: Mac app, installer and updates
-    runs-on: macos-26
+    # Both GhosttyKit and the bundled Python runtime target Apple silicon.
+    runs-on: xcode-27
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

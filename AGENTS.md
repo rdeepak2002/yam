@@ -8,6 +8,8 @@ The user has renamed the repository to `yam`. Keep the AI-generated disclosure f
 
 ### Current requests and verification
 
+- [x] Made rdeepak2002/yam public after scanning all 131 commits. Verified anonymous Git access and the published README. GitHub accepted the CI rerun. Two macos-26 jobs were cancelled for runner capacity before any steps ran. Moved portable checks to macos-26-intel and the Apple silicon desktop tests to xcode-27. Kept all three jobs and every test step.
+
 - [x] Published 0.1.16. The release checks passed on the same artifacts across retries for capture startup and a lost foreground window. Confirmed six desktop rounds, conversation recovery, terminal focus, machine selection, uploads and browser control. Public site runs 50993542848 and 50993563801 succeeded. Verified the live page, script, 14 images, linked installer bytes and SHA-256.
 - [x] Installed and restarted Mac 0.1.16 build 17 with the terminal link fix, WebKit compatibility and Restore split in the expanded pane header. Backed up the previous app and workspace outside the repository. Verified the Dock target, running executable, 5 spaces, 9 tabs, 12 panes, selections, settings and the same 5 local terminal processes after restart.
 - [x] Reproduced the unsupported-browser notice on a public Google Docs sample. Verified Docs and Sheets in an isolated WebKit pane on first load and reload. Only add the version when Safari and WebKit builds match. The local suite and terminal links on attachment and reattachment passed. The pane navigation test checks the restore button’s position, original browser and editor identities, open text and selection.
