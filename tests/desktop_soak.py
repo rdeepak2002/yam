@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import time
 
-from terminal_focus import desktop, wait_for
+from terminal_focus import READY_COMMAND, desktop, wait_for, wait_for_terminal
 
 
 def run(yam, root, rounds, interval):
@@ -31,8 +31,9 @@ def run(yam, root, rounds, interval):
         wait_for(read, f"terminal echo of {message}", timeout=15)
 
     base = call("choose", "command", "--local", "--cwd", str(root),
-                "--value", r"printf 'ready-base\n'; exec /bin/cat")
+                "--value", READY_COMMAND + r"printf 'ready-base\n'; exec /bin/cat")
     try:
+        wait_for_terminal(yam, base)
         expect(base, "ready-base")
         start = time.monotonic()
         for i in range(rounds):

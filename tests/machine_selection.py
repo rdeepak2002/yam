@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import uuid
 
-from terminal_focus import desktop, wait_for
+from terminal_focus import READY_COMMAND, desktop, wait_for, wait_for_terminal
 
 
 def check(app, root, host):
@@ -28,8 +28,9 @@ def check(app, root, host):
             yam("--from", parent, "target", host or "local", "--cwd", "/tmp")
             assert panels()[parent]["cwd"] == "/tmp"
             command = "printf 'parent-%s-%s\\n' \"$(uname -s)\" \"$PWD\"; exec /bin/cat"
-            parent = yam("--from", parent, "choose", "command", "--value", command)
+            parent = yam("--from", parent, "choose", "command", "--value", READY_COMMAND + command)
             sessions.append(parent)
+            wait_for_terminal(yam, parent)
             wait_for(lambda: ready(parent, "parent-" + ("Linux" if host else "Darwin") + "-/tmp"),
                      "parent terminal on selected machine", timeout=60)
             child = yam("--from", parent, "split", "selector", "--down")

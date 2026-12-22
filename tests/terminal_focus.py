@@ -10,6 +10,23 @@ import tempfile
 from window_lifecycle import wait_for
 
 
+# tmux can echo a command before Ghostty has attached. Wait for an OSC
+# title to travel through the Mac view and back to the workspace service
+# before splitting the first terminal in a freshly launched app.
+READY_TITLE = "YAM terminal ready"
+READY_COMMAND = rf"printf '\033]2;{READY_TITLE}\007'; "
+
+
+def wait_for_terminal(yam, pane, *, require_focus=False):
+    def ready():
+        tabs = json.loads(yam("list"))["spaces"][0]["tabs"]
+        return any(t["root"]["id"] == pane and t["root"]["title"] == READY_TITLE for t in tabs)
+
+    wait_for(ready, "terminal title in the Mac workspace", timeout=90)
+    if require_focus or os.environ.get("GITHUB_ACTIONS") == "true":
+        yam.require_foreground()
+
+
 @contextmanager
 def desktop(app, root, **settings):
     env = dict(os.environ, YAM_HOME=str(root), YAM_CWD=str(root), YAM_TRACE_FOCUS="1", YAM_TRACE_CAPTURE="1")
@@ -82,15 +99,7 @@ def desktop(app, root, **settings):
 def check(app, root):
     tmux = app / "Contents/Helpers/tmux"
     with desktop(app, root / "first") as yam:
-        # tmux marks a new client focused before the terminal can send it
-        # events. Wait for an OSC title to go through Ghostty, AppKit and
-        # the workspace service before moving the keyboard to another split.
-        pane = yam("tab", "command", "--value", r"printf '\033]2;YAM focus ready\007'; exec /bin/cat")
-
-        def ready():
-            tabs = json.loads(yam("list"))["spaces"][0]["tabs"]
-            return any(t["root"]["id"] == pane and t["root"]["title"] == "YAM focus ready" for t in tabs)
-
+        pane = yam("tab", "command", "--value", READY_COMMAND + "exec /bin/cat")
         last = None
 
         def focused(expected, smaller_than=None):
@@ -113,8 +122,8 @@ def check(app, root):
             return width if smaller_than is None or width < smaller_than else False
 
         try:
-            wait_for(ready, "terminal title in the Mac workspace", timeout=90)
-            yam.require_foreground()
+            # tmux marks new clients focused even in a background window.
+            wait_for_terminal(yam, pane, require_focus=True)
             width = wait_for(lambda: focused(True), "foreground terminal", timeout=15)
             yam("split", "selector")
             # Detaching the old full-width view also emits focus-out.
